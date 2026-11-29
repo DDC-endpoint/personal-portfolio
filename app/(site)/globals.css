@@ -64,7 +64,10 @@
   /*  Theme tokens — space-separated RGB channels so Tailwind's          */
   /*  rgb(var(--c-*) / <alpha-value>) tokens support opacity modifiers.  */
   /* ------------------------------------------------------------------ */
-  :root {
+  /* (Also [data-chapter-fixed="ivory"] in the light theme: the page's own
+     colours inside a navy chapter; see Chapters below.) */
+  :root,
+  html:not(.dark) [data-chapter-fixed="ivory"] {
     color-scheme: light;
 
     --c-ivory: 246 246 241; /* #F6F6F1  page background      */
@@ -87,20 +90,21 @@
     --electric: rgb(var(--c-electric));
   }
 
-  /* The dark theme, and the navy chapter (docs/v5/design.md § 5.2), which in
-     the light theme takes the dark theme's tokens. Which elements are navy:
-     - [data-chapter="navy"] on anything but a <section> (a card, the menu):
-       always;
-     - a chapter <section>, before ChapterBackdrop runs (no JS, or not yet
-       hydrated): when it's navy, and it paints its own navy (below);
-     - once ChapterBackdrop runs (html[data-chapter-now]): every chapter
-       <section> follows the chapter under the viewport's middle, so its text
-       turns as the backdrop does. Ivory sections carry data-chapter="ivory"
-       to take part. The top scrim follows it too. */
+  /* Chapters (docs/v5/design.md § 5.2, lib/chapters.js). A navy chapter in
+     the light theme takes the dark theme's tokens, so this block is shared:
+     - [data-chapter-fixed="navy"] (the menu, the footer card): always navy,
+       whatever the scroll;
+     - [data-chapter="navy"] before ChapterBackdrop runs (no JS, or not yet
+       hydrated): the element is navy, and paints its own navy (below);
+     - once ChapterBackdrop runs (html[data-chapter-now]), the tags only drive
+       the backdrop: all the page's content (every child of body but the
+       curtain and anything fixed) takes the chapter under the viewport's
+       middle, tagged or not, so its text turns as the backdrop does. */
   .dark,
-  [data-chapter="navy"]:not(section),
-  html:not([data-chapter-now]) section[data-chapter="navy"],
-  html[data-chapter-now="navy"] :is(section[data-chapter], .top-fade) {
+  [data-chapter-fixed="navy"],
+  html:not([data-chapter-now]) [data-chapter="navy"],
+  html[data-chapter-now="navy"] body > :not(.curtain, [data-chapter-fixed]),
+  .dark [data-chapter-fixed="ivory"] {
     color-scheme: dark;
 
     --c-ivory: 11 31 58; /* #0B1F3A  navy background — white inverts to navy */
@@ -116,16 +120,17 @@
 
   /* A navy chapter in the dark theme: the dark text tokens, on a deeper ink
      (#06142A), so the shift still reads without flashing bright. */
-  .dark [data-chapter="navy"]:not(section),
-  .dark:not([data-chapter-now]) section[data-chapter="navy"],
-  .dark[data-chapter-now="navy"] :is(section[data-chapter], .top-fade) {
+  .dark [data-chapter-fixed="navy"],
+  .dark:not([data-chapter-now]) [data-chapter="navy"],
+  .dark[data-chapter-now="navy"] body > :not(.curtain, [data-chapter-fixed]) {
     --c-ivory: 6 20 42; /* #06142A */
   }
 
   /* While ChapterBackdrop runs, the body stops painting, so the backdrop (a
      fixed z-index:-1 layer) shows through it: body's background is painted
-     above negative z-index layers, html's (on the canvas) below them. */
-  html[data-chapter-now] body { background-color: transparent; }
+     above negative z-index layers, html's (on the canvas) below them. At
+     once: a fade here would veil the backdrop as the page hydrates. */
+  html[data-chapter-now] body { background-color: transparent; transition: color 0.45s ease; }
   /* The canvas, where the backdrop doesn't reach (a scrollbar gutter with no
      bar drawn, an overscroll bounce), takes the chapter's colour too. */
   html[data-chapter-now="navy"] { background-color: rgb(11 31 58); }
@@ -156,13 +161,18 @@
 
   /* Chapters (see the tokens above). Text that only inherits its colour takes
      the remapped ink: body's was resolved on :root. */
-  :where([data-chapter]) { color: rgb(var(--c-ink)); }
-  /* A navy section paints its own navy until ChapterBackdrop runs (no JS, or
-     before hydration); then the backdrop is its colour. */
-  :where(section[data-chapter="navy"]) { background-color: rgb(var(--c-ivory)); }
-  :where(html[data-chapter-now]) :where(section[data-chapter]) { background-color: transparent; }
-  /* Text and rules ease with the backdrop (ChapterBackdrop's 600 ms). */
-  :where(html[data-chapter-now]) :where(section[data-chapter], section[data-chapter] *, section[data-chapter] *::before, section[data-chapter] *::after) {
+  :where([data-chapter], [data-chapter-fixed], html[data-chapter-now] body > *) { color: rgb(var(--c-ink)); }
+  /* A navy chapter paints its own navy until ChapterBackdrop runs (no JS, or
+     before hydration); then the backdrop is its colour, at once. */
+  :where([data-chapter="navy"]) { background-color: rgb(var(--c-ivory)); }
+  :where(html[data-chapter-now]) :where([data-chapter]) { background-color: transparent; transition-property: border-color; }
+  /* Text and rules ease with the backdrop (600 ms), only while the chapter
+     changes (ChapterBackdrop sets data-chapter-switching for it), so hovers
+     and script-driven colours keep their own timing the rest of the time. */
+  :where(html[data-chapter-switching] body > :not(.curtain, [data-chapter-fixed])),
+  :where(html[data-chapter-switching] body > :not(.curtain, [data-chapter-fixed])) *,
+  :where(html[data-chapter-switching] body > :not(.curtain, [data-chapter-fixed])) *::before,
+  :where(html[data-chapter-switching] body > :not(.curtain, [data-chapter-fixed])) *::after {
     transition: background-color 0.6s ease, border-color 0.6s ease, color 0.6s ease, fill 0.6s ease, stroke 0.6s ease;
   }
 }
@@ -172,6 +182,11 @@
    page loaded mid-chapter doesn't fade in from ivory. */
 .chapter-backdrop { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; background-color: rgb(var(--c-ivory)); transition: none; }
 .chapter-backdrop[data-live] { transition: background-color 0.6s ease; }
+/* On a navy chapter the grain screens in, as in the dark theme, and so does
+   the nav bar in the light theme (TEMP until Task 6 rebuilds the nav): its
+   text is ivory there, and multiply would hide it. */
+html[data-chapter-now="navy"] .grain { mix-blend-mode: screen; opacity: 0.07; }
+html:not(.dark)[data-chapter-now="navy"] body > .mix-blend-multiply { mix-blend-mode: screen; }
 
 /* The ink flood (ThemeToggle): the old theme stays put as a still snapshot,
    and the new one floods over it through an ink-blot mask that grows out of

@@ -3,11 +3,13 @@ import { useEffect, useRef } from "react";
 import { backdropRgb, chapterAt } from "@/lib/chapters";
 
 // The chapter backdrop (docs/v5/design.md § 5.2): a fixed layer under the
-// page that eases between ivory and navy (600 ms, globals.css) as each chapter
-// <section> crosses the middle of the viewport, and names the chapter on
-// <html> as data-chapter-now, which switches the sections' text tokens with
-// it (globals.css). While it runs, the body stops painting its own ivory, so
-// this layer shows.
+// page that eases between ivory and navy (600 ms, globals.css) as each
+// data-chapter="navy" element crosses the middle of the viewport, and names
+// the chapter on <html> as data-chapter-now, which switches the whole page's
+// tokens with it (globals.css): tagged or not, everything but the curtain and
+// data-chapter-fixed elements. For the 600 ms after a change it also sets
+// data-chapter-switching, which eases the page's text and rules alongside.
+// While it runs, the body stops painting its own ivory, so this layer shows.
 //
 // Driven by the window's scroll event: Lenis moves the native scroll position,
 // so this follows it, and it works as well with no Lenis (reduced motion). A
@@ -16,9 +18,10 @@ import { backdropRgb, chapterAt } from "@/lib/chapters";
 // the sections' bounds are measured on mount and again when the page or the
 // viewport changes size.
 //
-// Only <section>s count, so a navy card or the menu (data-chapter="navy"
-// styling on a div) never turns the page navy.
-const SECTIONS = "section[data-chapter]";
+// A navy card or the menu uses data-chapter-fixed="navy" instead, so it
+// never turns the page navy and never follows the scroll.
+const CHAPTERS = "[data-chapter]";
+const EASE_MS = 600;
 
 export default function ChapterBackdrop() {
   const ref = useRef(null);
@@ -31,11 +34,13 @@ export default function ChapterBackdrop() {
     let chapter = null;
     let dark = null;
     let frame = 0;
+    let live = false; // easing: not for the first colour, nor reduced motion
+    let switching = 0;
 
     const measure = () => {
       const y = window.scrollY;
       half = window.innerHeight / 2;
-      sections = [...document.querySelectorAll(SECTIONS)].map((s) => {
+      sections = [...document.querySelectorAll(CHAPTERS)].map((s) => {
         const r = s.getBoundingClientRect();
         return { top: r.top + y, bottom: r.bottom + y, chapter: s.dataset.chapter };
       });
@@ -45,6 +50,11 @@ export default function ChapterBackdrop() {
       const next = chapterAt(sections, window.scrollY + half);
       const isDark = root.classList.contains("dark");
       if (next === chapter && isDark === dark) return;
+      if (live && next !== chapter) {
+        root.dataset.chapterSwitching = "";
+        clearTimeout(switching);
+        switching = setTimeout(() => delete root.dataset.chapterSwitching, EASE_MS);
+      }
       chapter = next;
       dark = isDark;
       root.dataset.chapterNow = next;
@@ -66,11 +76,13 @@ export default function ChapterBackdrop() {
     update();
 
     // Ease only from here on, and never under reduced motion: the first
-    // colour lands at once.
-    let live = 0;
+    // colour lands at once. (A reload's restored scroll position is already
+    // in place when this runs, so a page reloaded mid-chapter starts on it.)
+    let liveFrame = 0;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      live = requestAnimationFrame(() => {
-        live = requestAnimationFrame(() => {
+      liveFrame = requestAnimationFrame(() => {
+        liveFrame = requestAnimationFrame(() => {
+          live = true;
           el.dataset.live = "";
         });
       });
@@ -89,12 +101,14 @@ export default function ChapterBackdrop() {
 
     return () => {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(live);
+      cancelAnimationFrame(liveFrame);
+      clearTimeout(switching);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", remeasure);
       resize.disconnect();
       theme.disconnect();
       delete root.dataset.chapterNow;
+      delete root.dataset.chapterSwitching;
     };
   }, []);
 

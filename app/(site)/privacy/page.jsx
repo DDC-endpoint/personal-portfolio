@@ -128,12 +128,13 @@ export default function PrivacyPage() {
         </section>
         {/* TEMP (Task 4 e2e) — Task 16 moves this to Home. A chapter pair for
             e2e/chapters.spec.js: the page eases to navy as the second one
-            crosses the middle of the viewport. */}
+            crosses the middle of the viewport. The first is untagged: ivory
+            is the default. */}
         {[
           ["ivory", "An ivory chapter", "The page's own colours: navy ink on ivory."],
           ["navy", "A navy chapter", "The tokens remap: ivory ink on navy, deeper ink in the dark theme."],
         ].map(([chapter, title, body]) => (
-          <section key={chapter} data-chapter={chapter} data-testid={`chapter-${chapter}`} className="min-h-screen px-6 md:px-10 py-24 md:py-36">
+          <section key={chapter} data-chapter={chapter === "navy" ? "navy" : undefined} data-testid={`chapter-${chapter}`} className="min-h-screen px-6 md:px-10 py-24 md:py-36">
             <div className="grid grid-cols-12 gap-6">
               <div className="col-span-12 md:col-span-3">
                 <div className="section-label">Chapter</div>
