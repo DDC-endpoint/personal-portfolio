@@ -1,0 +1,32 @@
+"use client";
+import { useEffect, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { View } from "@react-three/drei";
+
+// SceneView's live part, loaded with the 3D code on the "full" tier only.
+// The View's div is the tracked box: it fills the scene's area, receives
+// the pointer events for the scene, and names it for assistive tech
+// (the canvas itself is aria-hidden).
+export default function SceneViewport({ label, onFirstFrame, children }) {
+  return (
+    <View className="absolute inset-0" role="img" aria-label={label}>
+      {children}
+      <FirstFrame onFrame={onFirstFrame} />
+    </View>
+  );
+}
+
+// Calls onFrame once, after the View has drawn its first frame: the View
+// renders at priority 1, this runs at 2. The canvas only draws on demand,
+// so mounting asks for that frame.
+function FirstFrame({ onFrame }) {
+  const invalidate = useThree((s) => s.invalidate);
+  const done = useRef(false);
+  useEffect(() => invalidate(), [invalidate]);
+  useFrame(() => {
+    if (done.current) return;
+    done.current = true;
+    onFrame();
+  }, 2);
+  return null;
+}

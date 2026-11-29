@@ -4,6 +4,8 @@ import "./globals.css";
 import MotionProvider from "@/components/MotionProvider";
 import PageTransitions from "@/components/transition/PageTransitions";
 import { SiteCursor } from "@/components/ClientEnhancements";
+import TierProvider from "@/components/three/TierProvider";
+import Stage from "@/components/three/Stage";
 import { ldJson } from "@/lib/jsonld";
 import { siteGraph } from "@/lib/structuredData";
 import { SHARE } from "@/lib/shareImages";
@@ -82,11 +84,16 @@ export default function RootLayout({ children }) {
         <div className="grain" aria-hidden />
         <div className="top-fade" aria-hidden />
         <MotionProvider>
-          {children}
-          {/* The page transition's curtain (and the first-load loader): persists
-              across client-side page changes, so it can cover one page and reveal the next. */}
-          <PageTransitions />
-          <SiteCursor />
+          {/* The device tier (lib/deviceTier.js): which visitors get the 3D stage. */}
+          <TierProvider>
+            {children}
+            {/* The page transition's curtain (and the first-load loader): persists
+                across client-side page changes, so it can cover one page and reveal the next. */}
+            <PageTransitions />
+            {/* The one WebGL canvas every scene draws in, fixed over the page. */}
+            <Stage />
+            <SiteCursor />
+          </TierProvider>
         </MotionProvider>
         {/* The site's structured data: the WebSite, Damian and his business
             (lib/structuredData.js). Pages add their own nodes by @id. */}
