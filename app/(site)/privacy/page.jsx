@@ -2,6 +2,8 @@ import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
 import WipeLines from "@/components/WipeLines";
+// TEMP (Task 4 e2e) — Task 16 moves this to Home
+import ChapterBackdrop from "@/components/ChapterBackdrop";
 import { EMAIL } from "@/lib/site";
 import { SHARE } from "@/lib/shareImages";
 
@@ -74,6 +76,8 @@ export default function PrivacyPage() {
   const external = `group inline-flex items-center gap-2 ${link}`;
   return (
     <>
+      {/* TEMP (Task 4 e2e) — Task 16 moves this to Home */}
+      <ChapterBackdrop />
       <ClientEnhancements />
       <Nav />
       <main className="relative">
@@ -122,6 +126,26 @@ export default function PrivacyPage() {
             </div>
           </div>
         </section>
+        {/* TEMP (Task 4 e2e) — Task 16 moves this to Home. A chapter pair for
+            e2e/chapters.spec.js: the page eases to navy as the second one
+            crosses the middle of the viewport. */}
+        {[
+          ["ivory", "An ivory chapter", "The page's own colours: navy ink on ivory."],
+          ["navy", "A navy chapter", "The tokens remap: ivory ink on navy, deeper ink in the dark theme."],
+        ].map(([chapter, title, body]) => (
+          <section key={chapter} data-chapter={chapter} data-testid={`chapter-${chapter}`} className="min-h-screen px-6 md:px-10 py-24 md:py-36">
+            <div className="grid grid-cols-12 gap-6">
+              <div className="col-span-12 md:col-span-3">
+                <div className="section-label">Chapter</div>
+              </div>
+              <div className="col-span-12 md:col-span-9 md:col-start-4 max-w-2xl border-t border-rule pt-8">
+                <h2 className="font-display text-4xl md:text-6xl text-ink">{title}</h2>
+                <p className="mt-4 text-base md:text-lg leading-relaxed text-ink-soft">{body}</p>
+                <p className="mt-6 font-mono text-[12px] tracking-[0.08em] text-electric">electric accent</p>
+              </div>
+            </div>
+          </section>
+        ))}
         <Footer />
       </main>
     </>
