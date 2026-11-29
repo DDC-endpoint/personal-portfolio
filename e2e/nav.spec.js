@@ -26,7 +26,7 @@ for (const [path, current] of PAGES) {
       await expect(links).toHaveText(LINKS);
       expect(await hrefs(links)).toEqual(HREFS);
       await expect(menu.locator('[aria-current="page"]')).toHaveText(current);
-      // No Services (or Portfolio) button under the links any more.
+      // No Services (or Work) button under the links any more.
       await expect(menu.locator("a")).toHaveCount(4);
     } else {
       const links = header.locator("nav a");

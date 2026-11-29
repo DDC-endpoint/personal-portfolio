@@ -304,7 +304,7 @@ test.describe("the curtain", () => {
 // a real (visible) click: the footer has no page links (Phase 6 gate). Clear
 // of the corners: next dev's tools button sits in the bottom-right corner
 // (bottom-left before Next 16) and would take the click.
-const PATHS = { Home: "/", Portfolio: "/portfolio", Services: "/services", Privacy: "/privacy" };
+const PATHS = { Home: "/", Work: "/portfolio", Services: "/services", Privacy: "/privacy" };
 async function pageLink(page, name) {
   await page.evaluate((href) => {
     document.querySelector("[data-test-page-link]")?.remove();
