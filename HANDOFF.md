@@ -360,7 +360,8 @@ components/
   About.jsx             — bio, "What I build" + "How I work" + Services link
   Services.jsx          — full /services page content (6 sections, pricing, hero corner Portfolio button, WhatsApp + email CTAs)
   Leadership.jsx        — prefect/interact roles
-  Skills.jsx            — tech skills
+  Skills.jsx            — § 03 Stack: the terminal (skills/Terminal.jsx) and, under it, the GitHub contribution card (skills/Contributions.jsx)
+  skills/Contributions.jsx — (v5) GitHub contribution calendar card: total headline, a cell a day, month labels, streaks, best day, legend; reveal + hover tooltip. Data: lib/contributions.json (snapshot, `npm run contributions` → scripts/fetch-contributions.mjs); numbers: lib/contribCalendar.js
   Projects.jsx          — selected work (live = motion.a, soon = motion.div dimmed to 75% + GlitchField bg)
   GlitchField.jsx       — canvas glitch/decrypt field behind "soon" cards (aria-hidden, JetBrains Mono, IntersectionObserver-gated)
   Reveal.jsx            — scroll-reveal wrapper; `as` prop renders it as a semantic tag (e.g. <li>) instead of a div

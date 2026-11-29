@@ -29,6 +29,7 @@ Most site-wide content lives in **`lib/site.js`** (single source of truth) — y
 - **Projects:** edit the `projects` array in `components/Projects.jsx` (set `status: "soon"` for an upcoming, dimmed card with the glitch backdrop).
 - **Timeline:** edit `entries` in `components/Timeline.jsx`.
 - **Skills:** edit `groups` in `components/Skills.jsx`.
+- **GitHub contributions (§ 03, the card under the terminal):** a snapshot of the last year of contributions in `lib/contributions.json`. Refresh it before a deploy with `npm run contributions` (uses `GITHUB_TOKEN`, else the `gh` CLI's login; the token is never written to the repo), then commit the JSON. The numbers are `lib/contribCalendar.js`, the card `components/skills/Contributions.jsx`.
 - **Photography (Lens):** drop originals in `assets/photography-originals/`, run `npm run optimize-photos`, then add entries to the `photos` array in `components/Lens.jsx`.
 - **Contact / socials:** edit `EMAIL`, `WHATSAPP`, and `SOCIALS` in `lib/site.js`.
 

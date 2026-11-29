@@ -131,6 +131,7 @@ Full spec in [`hero-portrait.md`](hero-portrait.md). In short:
 - On entering view, the four groups (`code/`, `design/`, `tooling/`, `curious-about/`) type out column by column in ivory and electric, ending on a blinking cursor prompt. Exact contents are in `copy.md`.
 - The skills data is unchanged.
 - Reduced motion: shown fully typed.
+- **GitHub contribution card (added 2026-11-29, `v5`; see `decisions.md`):** under the terminal, a paper card with the year's total as the serif headline ("3,386 *contributions*."), GitHub's day grid with month labels and today outlined, then longest streak, current streak, best day and a Less-More legend. The columns reveal left to right at 40 % in view as the total counts up; hovering a day shows its count and date. Phones scroll the grid sideways, starting at the latest weeks. Reduced motion and no JS: the finished card.
 
 ### 5. Projects: "Selected Work" (wow; Phase 6: the carousel)
 

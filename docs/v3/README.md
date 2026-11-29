@@ -248,6 +248,7 @@ The deploy and post-deploy checks below were overtaken: V3 was deployed (CI auto
   - It types once, at 40% in view, and ends on a blinking block cursor.
   - Every string is real text in the server HTML that "types" by un-clipping (`--n`, `.term-t`).
   - Interruptions (a layout swap, a stalled tab) end it finished. The accent is `--c-term-accent` (`#60A5FA`).
+- **Later, on `v5` (2026-11-29): the GitHub contribution card under the terminal** (`components/skills/Contributions.jsx`, `lib/contribCalendar.js`, data `lib/contributions.json`). Refresh the data with `npm run contributions` and commit it before a PR. Details: `decisions.md` → "§ 03 gets a GitHub contribution card".
 - **Footer B:**
   - © and the trading name, the tagline with Home · Services · Privacy, and the version.
   - The columns are centred on phones.
