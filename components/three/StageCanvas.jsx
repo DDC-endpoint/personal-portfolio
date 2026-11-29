@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 import { medianOf } from "@/lib/deviceTier";
+import { getLenis, onLenis } from "@/lib/lenis";
 import { useTierControl } from "./TierProvider";
 
 // The one WebGL canvas for the whole site, loaded by Stage.jsx. Fixed over
@@ -27,6 +28,42 @@ function probeFrames(invalidate, done) {
   return () => cancelAnimationFrame(raf);
 }
 
+// The canvas is fixed and draws on demand, so a scene's View only re-reads
+// its DOM box when a frame is asked for. While the page scrolls and at least
+// one live scene is on screen, each scroll step asks for one. Lenis is the
+// one scroll source (it reports native scrolls too); a page without it
+// (none under reduced motion, where there's no stage anyway) just doesn't
+// redraw on scroll.
+function redrawOnScroll(control, invalidate) {
+  const onScreen = new Set();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) e.isIntersecting ? onScreen.add(e.target) : onScreen.delete(e.target);
+  });
+  const unwatch = control.watchScenes({
+    add: (el) => io.observe(el),
+    delete: (el) => {
+      io.unobserve(el);
+      onScreen.delete(el);
+    },
+  });
+  const onScroll = () => {
+    if (onScreen.size) invalidate();
+  };
+  let offScroll;
+  const follow = (lenis) => {
+    offScroll?.();
+    offScroll = lenis?.on("scroll", onScroll);
+  };
+  follow(getLenis());
+  const offLenis = onLenis(follow);
+  return () => {
+    offLenis();
+    offScroll?.();
+    unwatch();
+    io.disconnect();
+  };
+}
+
 export default function StageCanvas() {
   const control = useTierControl();
   const stop = useRef([]);
@@ -39,11 +76,12 @@ export default function StageCanvas() {
     const canvas = gl.domElement;
     // A lost context removes the stage: the tier drops to "lite", Stage
     // unmounts and every scene shows its fallback.
-    const onLost = () => control.contextLost();
+    const onLost = () => control.stageLost();
     canvas.addEventListener("webglcontextlost", onLost);
     stop.current.push(
       () => canvas.removeEventListener("webglcontextlost", onLost),
-      probeFrames(invalidate, (ms) => control.reportFrameMs(ms))
+      probeFrames(invalidate, (ms) => control.reportFrameMs(ms)),
+      redrawOnScroll(control, invalidate)
     );
   };
 

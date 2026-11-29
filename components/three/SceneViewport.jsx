@@ -6,10 +6,17 @@ import { View } from "@react-three/drei";
 // SceneView's live part, loaded with the 3D code on the "full" tier only.
 // The View's div is the tracked box: it fills the scene's area, receives
 // the pointer events for the scene, and names it for assistive tech
-// (the canvas itself is aria-hidden).
-export default function SceneViewport({ label, onFirstFrame, children }) {
+// (the canvas itself is aria-hidden). Until the first frame it's inert:
+// the fallback underneath is what shows, so its links take the clicks and
+// its alt text is what's read.
+export default function SceneViewport({ label, live, onFirstFrame, children }) {
   return (
-    <View className="absolute inset-0" role="img" aria-label={label}>
+    <View
+      className={live ? "absolute inset-0" : "pointer-events-none absolute inset-0"}
+      role="img"
+      aria-label={label}
+      aria-hidden={live ? undefined : "true"}
+    >
       {children}
       <FirstFrame onFrame={onFirstFrame} />
     </View>

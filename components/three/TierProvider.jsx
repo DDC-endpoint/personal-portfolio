@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { tierFromSignals, tierOverride } from "@/lib/deviceTier";
+import { onReveal } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 // The device tier for the whole site (lib/deviceTier.js has the rules).
@@ -8,22 +9,33 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 // the server HTML and the hydration render both show the scenes' fallbacks.
 // Then: the device signals decide "full", "lite" or "none"; on "full" the
 // Stage mounts and times its first frames (reportFrameMs), which may drop
-// the tier to "lite"; a lost WebGL context (contextLost) drops it for good.
+// the tier to "lite"; a stage that fails (a lost WebGL context, or an error
+// inside the canvas: stageLost) drops it for good.
 const TierContext = createContext("pending");
+const ReadyContext = createContext(false);
 const ControlContext = createContext(null);
 
 export const useTier = () => useContext(TierContext);
 
-// The Stage's channel back: { reportFrameMs(ms), contextLost() }.
+// True once the tier is "full" and the first page has been revealed: the
+// 3D code (the Stage's and every scene's) loads only then, so it never
+// competes with the first paint.
+export const useStageReady = () => useContext(ReadyContext);
+
+// The 3D side's channel back:
+//   reportFrameMs(ms), stageLost(): the Stage's frame probe and failures;
+//   trackScene(el) -> untrack: a live scene's box, for the Stage to watch;
+//   watchScenes({ add(el), delete(el) }) -> unwatch: the Stage's side of it.
 export const useTierControl = () => useContext(ControlContext);
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
-// Can this browser open a WebGL context at all? The probe context is
+// Can this browser open the context the renderer needs? three asks for
+// WebGL 2 only, so a WebGL 1 browser gets no 3D. The probe context is
 // released at once: phones cap how many a page may hold.
-function hasWebGL() {
+function hasWebGL2() {
   try {
-    const gl = document.createElement("canvas").getContext("webgl2") ?? document.createElement("canvas").getContext("webgl");
+    const gl = document.createElement("canvas").getContext("webgl2");
     if (!gl) return false;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return true;
@@ -34,7 +46,9 @@ function hasWebGL() {
 
 export default function TierProvider({ children }) {
   const [tier, setTier] = useState("pending");
+  const [revealed, setRevealed] = useState(false);
   const probe = useRef({ frameMs: undefined, lost: false, override: undefined, webgl: undefined });
+  const scenes = useRef({ els: new Set(), watchers: new Set() });
   // Re-decides if the visitor turns reduced motion on or off. Its value
   // is only a dependency: the hydration render reads `false`, so the
   // decision reads the media query itself.
@@ -43,7 +57,7 @@ export default function TierProvider({ children }) {
   const decide = useCallback(() => {
     const p = probe.current;
     const reduced = window.matchMedia(REDUCED).matches;
-    if (!reduced && p.webgl === undefined) p.webgl = hasWebGL();
+    if (!reduced && p.webgl === undefined) p.webgl = hasWebGL2();
     const device = p.override
       ? {} // an override skips the device check, never reduced motion or WebGL
       : { memoryGb: navigator.deviceMemory, cores: navigator.hardwareConcurrency, frameMs: p.frameMs };
@@ -59,15 +73,33 @@ export default function TierProvider({ children }) {
     setTier(decide());
   }, [decide, reducedPref]);
 
+  // The first reveal only: the stage outlives page changes.
+  useEffect(() => onReveal(() => setRevealed(true)), []);
+
   const control = useMemo(
     () => ({
       reportFrameMs(ms) {
         probe.current.frameMs = ms;
         setTier(decide());
       },
-      contextLost() {
+      stageLost() {
         probe.current.lost = true;
         setTier(decide());
+      },
+      trackScene(el) {
+        const s = scenes.current;
+        s.els.add(el);
+        for (const w of s.watchers) w.add(el);
+        return () => {
+          s.els.delete(el);
+          for (const w of s.watchers) w.delete(el);
+        };
+      },
+      watchScenes(watcher) {
+        const s = scenes.current;
+        for (const el of s.els) watcher.add(el);
+        s.watchers.add(watcher);
+        return () => s.watchers.delete(watcher);
       },
     }),
     [decide]
@@ -75,7 +107,9 @@ export default function TierProvider({ children }) {
 
   return (
     <ControlContext.Provider value={control}>
-      <TierContext.Provider value={tier}>{children}</TierContext.Provider>
+      <TierContext.Provider value={tier}>
+        <ReadyContext.Provider value={tier === "full" && revealed}>{children}</ReadyContext.Provider>
+      </TierContext.Provider>
     </ControlContext.Provider>
   );
 }

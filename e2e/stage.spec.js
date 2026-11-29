@@ -20,12 +20,6 @@ test("the stage's canvas mounts once the curtain is idle", async ({ page }) => {
   await page.goto("/");
   await idle(page);
   await expect(canvas(page)).toHaveCount(1, { timeout: 15_000 });
-  // Fixed over the page and click-through.
-  const style = await stage(page).evaluate((el) => {
-    const s = getComputedStyle(el);
-    return { position: s.position, pointerEvents: s.pointerEvents, zIndex: s.zIndex };
-  });
-  expect(style).toEqual({ position: "fixed", pointerEvents: "none", zIndex: "30" });
   expect(errors).toEqual([]);
 });
 
@@ -34,6 +28,10 @@ test("?tier=full keeps the canvas past the frame probe", async ({ page }) => {
   await page.goto("/?tier=full");
   await idle(page);
   await expect(canvas(page)).toHaveCount(1, { timeout: 15_000 });
+  // Fixed over the page and click-through.
+  await expect(stage(page)).toHaveCSS("position", "fixed");
+  await expect(stage(page)).toHaveCSS("pointer-events", "none");
+  await expect(stage(page)).toHaveCSS("z-index", "30");
   await page.waitForTimeout(SETTLE);
   await expect(canvas(page)).toHaveCount(1);
   expect(errors).toEqual([]);
@@ -80,4 +78,28 @@ test("a lost context removes the canvas and the scenes fall back", async ({ page
     await expect(scene.locator("[data-scene-fallback]")).toBeVisible();
   }
   expect(errors).toEqual([]);
+});
+
+// The renderer can't get its context (here: WebGL 2 refused to the stage's
+// canvas only, after the tier's probe got one). The stage's error stays in
+// the stage: the tier drops to "lite" and the page carries on.
+test("a canvas that fails to start drops the stage, not the page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      if (type === "webgl2" && this.closest("[data-stage]")) return null;
+      return getContext.call(this, type, ...rest);
+    };
+  });
+  await page.goto("/?tier=full");
+  await idle(page);
+  await page.waitForTimeout(SETTLE);
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator("h1")).toContainText("Damian");
+  await expect(page.locator("main")).toBeVisible();
+  // Neither Next's exception screen nor its error overlay.
+  await expect(page.getByText(/Application error|client-side exception/i)).toHaveCount(0);
+  // (In dev, React logs the caught error, so the overlay may show its
+  // collapsed issue badge; its dialog stays closed.)
+  await expect(page.locator("nextjs-portal [data-nextjs-dialog]")).toBeHidden();
 });
