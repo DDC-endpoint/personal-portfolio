@@ -17,8 +17,15 @@ import { WordSpan } from "./SplitLines";
 //   visitors, crawlers and reduced motion see it at once.
 // - It plays once, when it's in view, the page has been revealed (the
 //   first-load curtain, lib/motion.js → onReveal) and, given `startEvent`,
-//   once window has dispatched that event (see `fired` below for an event
-//   that came first). `delay` is in seconds.
+//   once window has dispatched that event while this instance is mounted
+//   (an event before mount doesn't count: each mount waits for its own).
+//   `delay` is in seconds.
+// - startFailsafeMs (default 6000): a heading in view and revealed that is
+//   still waiting for its startEvent after this long plays anyway, so its
+//   text can't stay invisible forever if the event never comes. A caller
+//   whose event producer is mounted alongside it (About, with the Hero's
+//   "ddc:handoff") passes null to disable it: a visitor resting mid-scroll
+//   with the heading in view must not see it wipe before the handoff.
 // - At the start the text is measured into its real wrapped lines (as
 //   SplitLines does, after the display font). Each line keeps an invisible
 //   copy of its real text for the layout; an overlay on top holds the text
@@ -34,21 +41,6 @@ import { WordSpan } from "./SplitLines";
 //   pattern as SplitLines; aria-label would name nothing on a p, div or span.
 // - Children other than text and <span>s render as they are, without the
 //   wipe (a console warning in development says so).
-
-// startEvent bookkeeping. One window listener per event name, added the
-// first time any WipeLines asks for it, records that the event has fired, so
-// an instance mounted after it (a remount, a later heading) still plays. An
-// event dispatched before anything listened can't be seen: as a failsafe, a
-// heading that's in view and revealed plays anyway after
-// START_FAILSAFE_MS without its event, rather than staying invisible.
-const fired = new Set();
-const watched = new Set();
-function watchEvent(name) {
-  if (watched.has(name)) return;
-  watched.add(name);
-  window.addEventListener(name, () => fired.add(name));
-}
-export const START_FAILSAFE_MS = 6000;
 
 const joinWords = (words, render) => words.map(render).reduce((acc, el, i) => (i ? [...acc, " ", el] : [el]), []);
 
@@ -85,7 +77,7 @@ function writeSegments(segs, text) {
   }
 }
 
-export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, startEvent }) {
+export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, startEvent, startFailsafeMs = 6000 }) {
   const reduce = useReducedMotion();
   const ref = useRef(null);
   const words = useMemo(() => tokenize(children), [children]);
@@ -102,17 +94,15 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
   const [started, setStarted] = useState(!startEvent);
   useEffect(() => {
     if (!startEvent) return;
-    watchEvent(startEvent);
-    if (fired.has(startEvent)) return setStarted(true);
     const go = () => setStarted(true);
     window.addEventListener(startEvent, go, { once: true });
     return () => window.removeEventListener(startEvent, go);
   }, [startEvent]);
   useEffect(() => {
-    if (started || !inView || !revealed) return;
-    const t = setTimeout(() => setStarted(true), START_FAILSAFE_MS);
+    if (started || !inView || !revealed || startFailsafeMs == null) return;
+    const t = setTimeout(() => setStarted(true), startFailsafeMs);
     return () => clearTimeout(t);
-  }, [started, inView, revealed]);
+  }, [started, inView, revealed, startFailsafeMs]);
 
   useEffect(() => {
     if (!words && process.env.NODE_ENV !== "production") {

@@ -149,6 +149,7 @@ test.describe("footer and privacy", () => {
     // WipeLines: an sr-only copy plus the aria-hidden visual layer, so the
     // heading is checked by its accessible name, not its textContent.
     await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
+    await expect(page.locator('main h1 > [aria-hidden="true"]')).toHaveText("Privacy");
     await expect(page).toHaveTitle("Privacy | Damian De Cruz");
     expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe("https://damiandc.com/privacy");
     const text = await page.locator("main").textContent();
