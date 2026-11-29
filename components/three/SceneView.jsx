@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import StageBoundary from "./StageBoundary";
 import { useStageReady, useTierControl } from "./TierProvider";
 
 // One 3D scene's place in the page (docs/v5/design.md § 7). The server HTML
@@ -38,10 +39,14 @@ export default function SceneView({ className = "", fallback, label, children })
       <div data-scene-fallback="" className={live ? "contents invisible" : "contents"}>
         {fallback}
       </div>
+      {/* Its chunk failing to load, or the scene throwing, drops the tier
+          like the Stage's own failures: the fallback stays. */}
       {ready && (
-        <SceneViewport label={label} live={live} onFirstFrame={onFirstFrame}>
-          {children}
-        </SceneViewport>
+        <StageBoundary onError={control.stageLost}>
+          <SceneViewport label={label} live={live} onFirstFrame={onFirstFrame}>
+            {children}
+          </SceneViewport>
+        </StageBoundary>
       )}
     </div>
   );

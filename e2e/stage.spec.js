@@ -10,6 +10,10 @@ const idle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("d
 // probe takes 60 frames: long enough to trust what the stage does next.
 const SETTLE = 2500;
 
+// The page the scene tests run on: Home, once the hero headset (plan
+// Task 12) gives it a SceneView.
+const SCENE_PAGE = "/";
+
 // Headless Chromium draws WebGL with SwiftShader, a software renderer: Home
 // runs at ~33 ms a frame there, so on desktop the frame probe rightly drops
 // the tier to "lite" about 2 s after the canvas mounts. Tests that need the
@@ -101,5 +105,36 @@ test("a canvas that fails to start drops the stage, not the page", async ({ page
   await expect(page.getByText(/Application error|client-side exception/i)).toHaveCount(0);
   // (In dev, React logs the caught error, so the overlay may show its
   // collapsed issue badge; its dialog stays closed.)
+  await expect(page.locator("nextjs-portal [data-nextjs-dialog]")).toBeHidden();
+});
+
+// Aborts the chunk holding a scene's live part (SceneViewport): the one
+// defining that module, not the small next/dynamic loader that names it.
+async function blockSceneViewport(page) {
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (body.includes('SceneViewport.jsx [app-client] (ecmascript)"')) return route.abort();
+    return route.fulfill({ response: res, body });
+  });
+}
+
+// A scene's own 3D chunk failing to load stays in the scene: its fallback
+// stays, the tier drops to "lite" (so the canvas goes too) and the page
+// carries on. Until Home has a scene this skips (it was proved on a
+// throwaway page with one).
+test("a scene whose 3D chunk fails keeps its fallback, not an error page", async ({ page }) => {
+  await blockSceneViewport(page);
+  await page.goto(SCENE_PAGE + "?tier=full");
+  await idle(page);
+  test.skip((await page.locator("[data-scene]").count()) === 0, "no SceneView on this page yet");
+  await page.waitForTimeout(SETTLE);
+  await expect(stage(page)).toHaveCount(0);
+  for (const scene of await page.locator("[data-scene]").all()) {
+    await expect(scene).toHaveAttribute("data-scene", "fallback");
+    await expect(scene.locator("[data-scene-fallback]")).toBeVisible();
+  }
+  await expect(page.locator("h1")).toContainText("Damian");
+  await expect(page.getByText(/Application error|client-side exception/i)).toHaveCount(0);
   await expect(page.locator("nextjs-portal [data-nextjs-dialog]")).toBeHidden();
 });
