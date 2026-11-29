@@ -182,7 +182,7 @@ test.describe("the curtain", () => {
     // Sampled on from full cover, so the first panel to lift is caught moving.
     const lift = await startOrder(page, ["covered", "lifting"]);
     const at = await page.evaluate(() => window.__atCover);
-    expect(at).toEqual({ url: "/services", label: "Portfolio" });
+    expect(at).toEqual({ url: "/services", label: "Work" });
     expect(lift["2"]).toBeLessThan(lift["1"]);
     expect(lift["2"]).toBeLessThan(lift["3"]);
     await idle(page);

@@ -6,7 +6,7 @@ const PAGES = [
   ["/services", "Services"],
   ["/privacy", "Privacy"],
 ];
-const LINKS = ["Home", "Portfolio", "Services", "Privacy"];
+const LINKS = ["Home", "Work", "Services", "Privacy"];
 const HREFS = ["/", "/portfolio", "/services", "/privacy"];
 
 const hrefs = (loc) => loc.evaluateAll((els) => els.map((a) => a.getAttribute("href")));
