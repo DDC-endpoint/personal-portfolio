@@ -17,17 +17,38 @@ import { WordSpan } from "./SplitLines";
 //   visitors, crawlers and reduced motion see it at once.
 // - It plays once, when it's in view, the page has been revealed (the
 //   first-load curtain, lib/motion.js → onReveal) and, given `startEvent`,
-//   once window has dispatched that event. `delay` is in seconds.
+//   once window has dispatched that event (see `fired` below for an event
+//   that came first). `delay` is in seconds.
 // - At the start the text is measured into its real wrapped lines (as
 //   SplitLines does, after the display font). Each line keeps an invisible
 //   copy of its real text for the layout; an overlay on top holds the text
 //   swapped each frame (straight to the DOM, never React state), clipped at
-//   the block so wider noise glyphs never run ahead of it. The block's x is
+//   the block (and, once it has left, at the line's real right edge) so wider
+//   noise glyphs never run ahead of it or overflow the line. The block's x is
 //   read from the real characters' positions, so it rides the final glyphs.
 // - When done it renders the natural flow again, the same markup as the
 //   server's, so a later resize wraps like any heading.
-// - The root's data-wipe is idle, running or done. Its aria-label is always
-//   the real text, and the animated lines are aria-hidden.
+// - The root's data-wipe is idle, running or done.
+// - Screen readers always get the real text: an sr-only copy comes first and
+//   the whole visual layer (hidden, noise or done) is aria-hidden. The same
+//   pattern as SplitLines; aria-label would name nothing on a p, div or span.
+// - Children other than text and <span>s render as they are, without the
+//   wipe (a console warning in development says so).
+
+// startEvent bookkeeping. One window listener per event name, added the
+// first time any WipeLines asks for it, records that the event has fired, so
+// an instance mounted after it (a remount, a later heading) still plays. An
+// event dispatched before anything listened can't be seen: as a failsafe, a
+// heading that's in view and revealed plays anyway after
+// START_FAILSAFE_MS without its event, rather than staying invisible.
+const fired = new Set();
+const watched = new Set();
+function watchEvent(name) {
+  if (watched.has(name)) return;
+  watched.add(name);
+  window.addEventListener(name, () => fired.add(name));
+}
+export const START_FAILSAFE_MS = 6000;
 
 const joinWords = (words, render) => words.map(render).reduce((acc, el, i) => (i ? [...acc, " ", el] : [el]), []);
 
@@ -81,10 +102,23 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
   const [started, setStarted] = useState(!startEvent);
   useEffect(() => {
     if (!startEvent) return;
+    watchEvent(startEvent);
+    if (fired.has(startEvent)) return setStarted(true);
     const go = () => setStarted(true);
     window.addEventListener(startEvent, go, { once: true });
     return () => window.removeEventListener(startEvent, go);
   }, [startEvent]);
+  useEffect(() => {
+    if (started || !inView || !revealed) return;
+    const t = setTimeout(() => setStarted(true), START_FAILSAFE_MS);
+    return () => clearTimeout(t);
+  }, [started, inView, revealed]);
+
+  useEffect(() => {
+    if (!words && process.env.NODE_ENV !== "production") {
+      console.warn("WipeLines: children must be text and <span>s; rendering them without the wipe.");
+    }
+  }, [words]);
 
   // Reduced motion, or children it can't split: the text simply shows.
   const state = reduce || !words ? "done" : phase;
@@ -159,7 +193,9 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
         const x = d.xs[c] + (st.block - c) * (d.xs[c + 1] - d.xs[c]);
         d.block.style.visibility = crossing ? "visible" : "hidden";
         d.block.style.transform = `translate(${x}px, -100%)`;
-        d.overlay.style.clipPath = crossing ? `inset(-1em calc(100% - ${x}px) -1em -1em)` : "";
+        // Clipped from the line's start on: at the block while it crosses,
+        // then at the real right edge (x = xs[len]) while the noise resolves.
+        d.overlay.style.clipPath = elapsed >= 0 ? `inset(-1em calc(100% - ${x}px) -1em -1em)` : "";
         // New noise when a character is passed or resolves, else every tick.
         const last = d.last;
         if (!last || last.revealed !== st.revealed || last.resolved !== st.resolved || now - last.at >= TICK_MS) {
@@ -184,44 +220,47 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
   }
 
   return (
-    <Tag ref={ref} data-wipe={state} aria-label={label} aria-busy={state === "running" ? "true" : undefined} className={className}>
-      {state === "running" && run ? (
-        run.lines.map((line, li) => (
-          <span key={li} className="block">
-            <span data-wipe-line="" aria-hidden="true" className="relative inline-block whitespace-nowrap">
-              <span data-layout="" className="invisible">
-                <span data-baseline="" className="inline-block" />
-                {joinWords(line, (wi) => (
-                  <WordSpan key={wi} word={run.words[wi]} />
-                ))}
+    <Tag ref={ref} data-wipe={state} className={className}>
+      <span className="sr-only">{label}</span>
+      <span aria-hidden="true" className={state === "idle" ? "block js:motion-safe:invisible" : "block"}>
+        {state === "running" && run ? (
+          run.lines.map((line, li) => (
+            <span key={li} className="block">
+              <span data-wipe-line="" className="relative inline-block whitespace-nowrap">
+                <span data-layout="" className="invisible">
+                  <span data-baseline="" className="inline-block" />
+                  {joinWords(line, (wi) => (
+                    <WordSpan key={wi} word={run.words[wi]} />
+                  ))}
+                </span>
+                <span data-overlay="" className="absolute left-0 top-0 whitespace-nowrap">
+                  {line.map((wi, k) => (
+                    <Fragment key={wi}>
+                      {k ? <span data-seg="" /> : null}
+                      <span className="inline-block whitespace-nowrap">
+                        {run.words[wi].map((p, j) => (
+                          <span key={j} data-seg="" className={p.className || undefined} />
+                        ))}
+                      </span>
+                    </Fragment>
+                  ))}
+                </span>
+                <span
+                  data-wipe-block=""
+                  className="absolute left-0 w-[0.6em] h-[0.7em] supports-[height:1cap]:h-[1cap] bg-electric"
+                  style={{ visibility: "hidden" }}
+                />
               </span>
-              <span data-overlay="" className="absolute left-0 top-0 whitespace-nowrap">
-                {line.map((wi, k) => (
-                  <Fragment key={wi}>
-                    {k ? <span data-seg="" /> : null}
-                    <span className="inline-block whitespace-nowrap">
-                      {run.words[wi].map((p, j) => (
-                        <span key={j} data-seg="" className={p.className || undefined} />
-                      ))}
-                    </span>
-                  </Fragment>
-                ))}
-              </span>
-              <span
-                data-wipe-block=""
-                className="absolute left-0 w-[0.6em] h-[0.7em] supports-[height:1cap]:h-[1cap] bg-electric"
-                style={{ visibility: "hidden" }}
-              />
             </span>
+          ))
+        ) : (
+          <span>
+            {joinWords(words, (w, i) => (
+              <WordSpan key={i} word={w} />
+            ))}
           </span>
-        ))
-      ) : (
-        <span className={state === "idle" ? "js:motion-safe:invisible" : undefined}>
-          {joinWords(words, (w, i) => (
-            <WordSpan key={i} word={w} />
-          ))}
-        </span>
-      )}
+        )}
+      </span>
     </Tag>
   );
 }

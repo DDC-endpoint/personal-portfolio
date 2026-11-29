@@ -1,23 +1,27 @@
 import { test, expect } from "@playwright/test";
-import { trackErrors } from "./helpers";
+import { blockCurtain, trackErrors } from "./helpers";
 
 // WipeLines (components/WipeLines.jsx), probed on /privacy's h1 until
 // Task 27 converts the rest of the page.
 const TEXT = "Privacy";
 const heading = (page) => page.locator("main h1");
 const blocks = (page) => page.locator("main h1 [data-wipe-block]");
+// What's on screen: everything but the sr-only copy is aria-hidden.
+const visual = (page) => page.locator('main h1 > [aria-hidden="true"]');
+const shown = (page) => visual(page).evaluate((el) => el.textContent);
 const idle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 9000 });
 
-// Records every frame of the h1 while it isn't done: its data-wipe, its text,
-// whether a block is showing, and where the curtain was at that moment.
+// Records every frame of the h1 until it's done: the frame's time, its
+// data-wipe, its text, whether a block is showing, and where the curtain was.
 async function recordWipe(page) {
   await page.addInitScript(() => {
     window.__wipe = [];
-    const snap = () => {
+    const snap = (at) => {
       const h = document.querySelector("main h1[data-wipe]");
       if (!h) return requestAnimationFrame(snap);
       const block = [...h.querySelectorAll("[data-wipe-block]")].some((b) => b.style.visibility === "visible");
       window.__wipe.push({
+        at,
         state: h.dataset.wipe,
         text: [...h.querySelectorAll("[data-overlay]")].map((o) => o.textContent).join("\n"),
         block,
@@ -33,8 +37,23 @@ test("the server HTML has the full heading text, hidden only under js:", async (
   const html = await (await page.request.get("/privacy")).text();
   const h1 = html.match(/<h1([^>]*)>([\s\S]*?)<\/h1>/);
   expect(h1[1]).toContain('data-wipe="idle"');
-  expect(h1[1]).toContain(`aria-label="${TEXT}"`);
-  expect(h1[2].replace(/<[^>]+>/g, "")).toBe(TEXT);
+  const sr = `<span class="sr-only">${TEXT}</span>`;
+  expect(h1[2].startsWith(sr)).toBe(true);
+  const rest = h1[2].slice(sr.length);
+  expect(rest).toMatch(/^<span aria-hidden="true"/);
+  expect(rest).toContain("js:motion-safe:invisible");
+  expect(rest.replace(/<[^>]+>/g, "")).toBe(TEXT);
+});
+
+test("screen readers get the real text while the heading waits", async ({ page }) => {
+  // Hydration held: the page stays the server HTML, visual layer hidden.
+  await blockCurtain(page);
+  await page.goto("/privacy");
+  const h1 = heading(page);
+  await expect(h1).toHaveAttribute("data-wipe", "idle");
+  await expect(visual(page)).toBeHidden();
+  await expect(h1).toHaveAccessibleName(TEXT);
+  await expect(page.getByRole("heading", { level: 1, name: TEXT, exact: true })).toHaveCount(1);
 });
 
 test("plays after the curtain clears and ends on the real text", async ({ page }) => {
@@ -45,8 +64,9 @@ test("plays after the curtain clears and ends on the real text", async ({ page }
   const h1 = heading(page);
   await h1.scrollIntoViewIfNeeded();
   await expect(h1).toHaveAttribute("data-wipe", "done", { timeout: 3000 });
-  expect(await h1.evaluate((el) => el.textContent)).toBe(TEXT);
-  await expect(page.getByRole("heading", { level: 1, name: TEXT })).toBeVisible();
+  expect(await shown(page)).toBe(TEXT);
+  await expect(h1).toHaveAccessibleName(TEXT);
+  await expect(page.getByRole("heading", { level: 1, name: TEXT, exact: true })).toBeVisible();
   await expect(blocks(page)).toHaveCount(0);
 
   const frames = await page.evaluate(() => window.__wipe);
@@ -57,6 +77,13 @@ test("plays after the curtain clears and ends on the real text", async ({ page }
   // Mid-wipe: the block rides the line and the letters behind it are noise.
   expect(running.some((f) => f.block)).toBe(true);
   expect(running.some((f) => f.text.length > 0 && f.text !== TEXT.slice(0, f.text.length))).toBe(true);
+  // Done only once the last character has resolved (lib/wipe.js: endMs +
+  // resolveMs), not when the block leaves: one line of 7 characters runs
+  // 7 × 22 + 300 = 454 ms. The last running frame still holds noise. The
+  // tolerance is one frame's quantisation, downward only.
+  const done = frames.find((f) => f.state === "done");
+  expect(done.at - running[0].at).toBeGreaterThanOrEqual(7 * 22 + 300 - 17);
+  expect(running.at(-1).text).not.toBe(TEXT);
   expect(errors).toEqual([]);
 });
 
@@ -70,7 +97,8 @@ test.describe("reduced motion", () => {
     const h1 = heading(page);
     await expect(h1).toHaveAttribute("data-wipe", "done", { timeout: 1000 });
     await expect(h1).toBeVisible();
-    expect(await h1.evaluate((el) => el.textContent)).toBe(TEXT);
+    expect(await shown(page)).toBe(TEXT);
+    await expect(h1).toHaveAccessibleName(TEXT);
     await expect(blocks(page)).toHaveCount(0);
     const frames = await page.evaluate(() => window.__wipe);
     expect(frames.some((f) => f.state === "running")).toBe(false);
@@ -83,7 +111,7 @@ test.describe("no JavaScript", () => {
 
   test("the heading is visible", async ({ page }) => {
     await page.goto("/privacy");
-    await expect(heading(page)).toBeVisible();
-    await expect(heading(page)).toHaveText(TEXT);
+    await expect(visual(page)).toBeVisible();
+    expect(await shown(page)).toBe(TEXT);
   });
 });
