@@ -11,6 +11,33 @@ describe("lineTiming", () => {
   });
 });
 
+describe("custom opts", () => {
+  const opts = { charMs: 10, resolveMs: 100, lineStaggerMs: 50 };
+
+  it("lineTiming honours opts", () => {
+    expect(lineTiming([5, 3], opts)).toEqual([
+      { startMs: 0, endMs: 50 },
+      { startMs: 50, endMs: 80 },
+    ]);
+  });
+
+  it("wipeState honours opts", () => {
+    expect(wipeState(5, 30, opts)).toEqual({ block: 3, revealed: 3, resolved: 0 });
+    expect(wipeState(5, 150, opts).resolved).toBe(5);
+    expect(wipeState(5, 149, opts).resolved).toBe(4);
+  });
+});
+
+describe("line end", () => {
+  it("last character resolves at endMs + resolveMs, not endMs", () => {
+    const len = 7;
+    const { endMs } = lineTiming([len])[0];
+    expect(wipeState(len, endMs + WIPE.resolveMs).resolved).toBe(len);
+    expect(wipeState(len, endMs + WIPE.resolveMs - 1).resolved).toBeLessThan(len);
+    expect(wipeState(len, endMs).resolved).toBeLessThan(len);
+  });
+});
+
 describe("wipeState", () => {
   it("reveals nothing at t=0", () => {
     expect(wipeState(10, 0)).toEqual({ block: 0, revealed: 0, resolved: 0 });
@@ -60,5 +87,18 @@ describe("wipeText", () => {
   it("is only as long as revealed", () => {
     expect(wipeText("abcdef", { revealed: 3, resolved: 1, block: 3 })).toHaveLength(3);
     expect(wipeText("abcdef", { revealed: 3, resolved: 1, block: 3 })[0]).toBe("a");
+  });
+});
+
+describe("wipeText edge cases", () => {
+  it("never outruns the text when revealed exceeds its length", () => {
+    expect(wipeText("ab", { revealed: 5, resolved: 5, block: 5 })).toBe("ab");
+    expect(wipeText("ab", { revealed: 5, resolved: 0, block: 5 })).toHaveLength(2);
+  });
+
+  it("uses the injected rand for noise", () => {
+    expect(wipeText("abc", { revealed: 3, resolved: 1, block: 3 }, () => 0)).toBe(
+      "a" + NOISE[0] + NOISE[0],
+    );
   });
 });
