@@ -33,6 +33,12 @@ Merged to `main` by PR #7 (`2c7556f`, 2026-10-30) and deployed; the live site wa
 
 **Keep `v5` level with `main`.** After any PR merges to `main` (including a small fix from its own branch), fast-forward `v5` to `main` and push both. `v5` commits that aren't on `main` yet, docs included, go to `main` by PR, not by resetting `v5`. As of 2026-10-31, `v5` and `main` are the same commit.
 
+## V5 overhaul (in progress): start at `docs/v5/README.md`
+
+As of 2026-11-30, the V5 redesign is designed and planned, and both are approved by Damian: [`docs/v5/design.md`](docs/v5/design.md) and [`docs/v5/plan.md`](docs/v5/plan.md), 29 tasks. The build hasn't started. The next step is plan Task 1, executed subagent-driven.
+
+**V5 ships as one launch.** All of it is built on `v5` and reaches `main` in a single PR, after a perf pass on `v5`. While V5 is being built, the fast-forward rule above is paused: a live fix goes to `main` from its own branch, and `main` is then **merged into** `v5`. Once V5 launches, fast-forward as usual.
+
 ## GitHub username: `DDC-endpoint`
 
 On 2026-10-31 the GitHub account was renamed from `EnderGuardian25` to **`DDC-endpoint`**: PR #8 (`4896c22`) moved every link to it. `github.com` redirects the old name, but GitHub Pages does not, so `enderguardian25.github.io/...` is a 404. Project links use `ddc-endpoint.github.io/...`, and the repo is `DDC-endpoint/personal-portfolio`. Don't reintroduce the old name.

@@ -260,7 +260,7 @@
 
 **Files:**
 - Modify: `lib/projects.js`, `lib/portfolio.js`
-- Create: `lib/caseStudies.js`, `public/projects/ai-studio.webp` (copied from `C:\Users\Damian\AppData\Local\Temp\claude\ddc56477c3465b2d\e1c80845-de97-4229-b5af-764eb6c24d8e\scratchpad\ai-studio.webp`, already 1440×900 with metadata stripped; re-encode it through sharp to be sure)
+- Create: `lib/caseStudies.js`, `public/projects/ai-studio.webp` (copied from `c:\Users\Damian\Downloads\ai-studio-1440x900.webp`, already 1440×900 with metadata stripped; re-encode it through sharp to be sure. It's the DevTools 1440×900 viewport cropped from `Screenshot 2026-11-30 022804.png`, which was shown at 95% and scaled back up)
 - Test: `tests/unit/projects.test.js`, `tests/unit/caseStudies.test.js`
 
 **Interfaces:**
