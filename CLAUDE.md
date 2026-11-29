@@ -41,6 +41,7 @@ On 2026-10-31 the GitHub account was renamed from `EnderGuardian25` to **`DDC-en
 
 - Dev: `npm run dev` (http://localhost:3000). Use `lab.localhost:3000` to exercise the lab subdomain locally.
 - Tests: `npm test` (Vitest, `tests/unit/`), `npm run e2e` (Playwright against `next dev`, `e2e/`).
+- § 03's GitHub contribution card reads a committed snapshot, `lib/contributions.json`; the site never calls GitHub. Refresh it with `npm run contributions` (needs `GITHUB_TOKEN` or a `gh` login; the token is never written) and commit the JSON before a PR to `main`.
 - Never run `npm run build` while `next dev` is running — they share `.next` and clobber each other.
 - The lab is served at **lab.damiandc.com** via `proxy.js`; `damiandc.com/lab` returns a 404 by design. Don't "fix" that 404.
 

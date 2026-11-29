@@ -2,6 +2,7 @@
 import SplitLines from "./SplitLines";
 import { DecodeLabel } from "./Scramble";
 import Terminal from "./skills/Terminal";
+import Contributions from "./skills/Contributions";
 
 export default function Skills() {
   return (
@@ -19,6 +20,9 @@ export default function Skills() {
 
       {/* The terminal spans the section's full width (Damian). */}
       <Terminal />
+
+      {/* The GitHub contribution calendar, under the terminal (Damian). */}
+      <Contributions />
     </section>
   );
 }
