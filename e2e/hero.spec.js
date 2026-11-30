@@ -187,7 +187,7 @@ test.describe("the arrival", () => {
   test("the photo rises from below the screen's bottom edge and lands on its rest box in about 1 s", async ({ page }) => {
     const errors = trackErrors(page);
     await page.addInitScript(() => {
-      window.__rise = { frames: [], uncoveredBefore: false };
+      window.__rise = { frames: [] };
       const step = () => {
         const h = document.querySelector("#top[data-hero]");
         const img = h?.querySelector("[data-hero-photo]"), rise = h?.querySelector("[data-hero-rise]");
