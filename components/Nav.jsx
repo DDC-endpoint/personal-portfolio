@@ -19,10 +19,26 @@ import { NAV_PRIMARY, TALK } from "@/lib/site";
 //   (data-chapter-fixed): the button reads "Close", the links and the pill
 //   step aside, and the logo is inert (the menu's focus trap holds the
 //   button and the menu only).
+// - The bar's colours follow what is behind it. Its chapter switches with
+//   the menu, but the visible text (logo, button) holds its colour until
+//   the menu's fade reaches the point where the other colour reads better
+//   (--swap, from the fade curves in Menu.jsx: a delayed 0s colour
+//   transition on [data-swap], on the same clock as the fade; globals.css).
+//   On closing, the bar stays above the fading menu until it has gone
+//   (--lift).
+// - From 320px wide: the pill never wraps and the gaps tighten below sm.
 // - No JS: the button is hidden and a plain link opens the menu as a
 //   :target (Menu).
 
 const label = "font-mono text-[11px] uppercase tracking-[0.18em] text-ink";
+// Where ivory and navy text read equally well (WCAG contrast ~3.9 each) is
+// the overlay at ~57% opacity: 72ms into the fade-in (0.45s,
+// cubic-bezier(0.22, 1, 0.36, 1)) and 79ms into the fade-out (0.3s ease).
+// Reduced motion has no fade, so no wait.
+const SWAP = {
+  open: "[--swap:72ms] [--lift:0s]",
+  closed: "[--swap:79ms] [--lift:0.3s]",
+};
 
 export default function Nav() {
   const [open, setOpen] = useState(false);
@@ -38,15 +54,15 @@ export default function Nav() {
     <>
       <header
         data-chapter-fixed={open ? "navy" : undefined}
-        className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? "z-[57]" : "z-50"}`}
+        className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? `z-[57] ${SWAP.open}` : `z-50 ${SWAP.closed}`} [transition:z-index_0s_linear_var(--lift)] motion-reduce:[--swap:0s] motion-reduce:[--lift:0s]`}
       >
         {/* 80px tall: the phone timeline's year strip sticks right under it (top-20). */}
-        <div className="h-20 px-6 md:px-10 flex items-center justify-between gap-6">
-          <a href={logoHref} inert={open || undefined} className="font-mono text-[12px] uppercase tracking-[0.24em] text-ink py-2">
+        <div className="h-20 px-6 md:px-10 flex items-center justify-between gap-3 sm:gap-6">
+          <a href={logoHref} inert={open || undefined} data-swap="" className="font-mono text-[12px] uppercase tracking-[0.24em] text-ink py-2">
             DDC<span className="sr-only"> Damian De Cruz</span>
           </a>
 
-          <div className="flex items-center gap-4 md:gap-8">
+          <div className="flex items-center gap-3 sm:gap-4 md:gap-8">
             <nav aria-label="Primary" className={`hidden md:flex items-center gap-8 transition-[opacity,visibility] duration-300 motion-reduce:transition-none ${aside}`}>
               {NAV_PRIMARY.map((l) => (
                 <a
@@ -63,7 +79,7 @@ export default function Nav() {
             <a
               href={TALK.href}
               data-pill=""
-              className={`group inline-flex items-center gap-2 rounded-full border border-current px-4 py-2 ${label} transition-[opacity,visibility,background-color,color] duration-300 motion-reduce:transition-none hover:bg-ink hover:text-ivory focus-visible:bg-ink focus-visible:text-ivory ${aside}`}
+              className={`group inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-current px-3 sm:px-4 py-2 ${label} transition-[opacity,visibility,background-color,color] duration-300 motion-reduce:transition-none hover:bg-ink hover:text-ivory focus-visible:bg-ink focus-visible:text-ivory ${aside}`}
             >
               {TALK.label}
               <span aria-hidden="true" className="transition-transform duration-500 group-hover:translate-x-0.5">
@@ -75,8 +91,9 @@ export default function Nav() {
               type="button"
               aria-expanded={open}
               aria-controls="site-menu"
+              data-swap=""
               onClick={() => setOpen((o) => !o)}
-              className={`hidden js:inline-flex items-center gap-3 py-2 ${label}`}
+              className={`hidden js:inline-flex items-center gap-2 sm:gap-3 py-2 ${label}`}
             >
               <span className="w-[5ch] text-right">{open ? "Close" : "Menu"}</span>
               <span aria-hidden="true" className="relative block w-5 h-2.5">

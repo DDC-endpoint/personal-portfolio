@@ -51,7 +51,7 @@ test("underlined links keep their underline and never scramble", async ({ page }
   await page.goto("/");
   const work = page.locator('header nav a[href="/portfolio"]');
   await work.hover();
-  expect(new Set(await samples(work))).toEqual(new Set(["PORTFOLIO"]));
+  expect(new Set(await samples(work))).toEqual(new Set(["WORK"]));
   const pricing = page.locator("#about a[href='/services']");
   await pricing.scrollIntoViewIfNeeded();
   await pricing.hover();

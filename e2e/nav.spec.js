@@ -126,6 +126,67 @@ test("the menu opens as a navy dialog, traps focus, and Esc closes it", async ({
   expect(errors).toEqual([]);
 });
 
+// aria-modal keeps a screen reader inside the dialog, away from the bar's
+// button, and iOS VoiceOver has no Esc: the dialog holds its own close.
+test("the dialog has its own close for screen readers, off the Tab order", async ({ page }) => {
+  await page.goto("/privacy");
+  await settle(page);
+  await openMenu(page);
+  const close = page.getByRole("dialog").getByRole("button", { name: /close/i });
+  await expect(close).toHaveCount(1);
+  await expect(close).toHaveAttribute("tabindex", "-1");
+  // Tab never lands on it.
+  const count = await menu(page).locator("a[href], button").count();
+  for (let i = 0; i < count + 2; i++) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).not.toBe("Close menu");
+  }
+  // A screen reader activates it with a click event (it is sr-only, so no
+  // pointer can reach it).
+  await close.dispatchEvent("click");
+  await expect(menu(page)).toBeHidden();
+  await expect(button(page)).toHaveAttribute("aria-expanded", "false");
+  expect(await focusIn(page)).toBe("button");
+});
+
+test("the bar's text swaps colour as the menu's fade passes half way, not before", async ({ page }) => {
+  await page.goto("/privacy");
+  await settle(page);
+  // Every frame of each fade: the overlay's opacity and the button's colour.
+  const sample = () =>
+    page.evaluate(() => {
+      window.__s = [];
+      const m = document.getElementById("site-menu");
+      const b = document.querySelector('header button[aria-controls="site-menu"]');
+      const t0 = performance.now();
+      const tick = () => {
+        const cs = getComputedStyle(m);
+        window.__s.push([cs.visibility === "hidden" ? 0 : Number(cs.opacity), getComputedStyle(b).color]);
+        if (performance.now() - t0 < 700) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  const frames = async () => {
+    await page.waitForTimeout(800);
+    return page.evaluate(() => window.__s);
+  };
+  const IVORY = "rgb(246, 246, 241)";
+  const NAVY = "rgb(11, 31, 58)";
+  await sample();
+  await button(page).click();
+  for (const [o, c] of await frames()) {
+    // Navy text while the overlay is mostly see-through, ivory once mostly navy.
+    if (o < 0.3) expect(c).toBe(NAVY);
+    if (o > 0.8) expect(c).toBe(IVORY);
+  }
+  await sample();
+  await page.keyboard.press("Escape");
+  for (const [o, c] of await frames()) {
+    if (o > 0.8) expect(c).toBe(IVORY);
+    if (o < 0.3) expect(c).toBe(NAVY);
+  }
+});
+
 test("the menu's links wipe in each time it opens", async ({ page }) => {
   await page.goto("/privacy");
   await settle(page);
@@ -196,6 +257,32 @@ test("a menu link to the page you're on closes the menu and scrolls there", asyn
   await menu(page).getByRole("link", { name: "Home", exact: true }).click();
   await expect(menu(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 5000 }).toBeLessThan(5);
+});
+
+test("at 320px the bar fits on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/privacy");
+  await settle(page);
+  const pill = page.locator("header [data-pill]");
+  expect((await pill.boundingBox()).height).toBeLessThan(40);
+  const fits = await page.evaluate(() => {
+    const bar = document.querySelector("header > div");
+    return bar.scrollWidth <= bar.clientWidth;
+  });
+  expect(fits).toBe(true);
+});
+
+test("on a short screen the menu scrolls below the bar, not under it", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/privacy");
+  await settle(page);
+  await openMenu(page);
+  const area = await page.evaluate(() => {
+    const s = document.querySelector("#site-menu > div");
+    return { top: s.getBoundingClientRect().top, scrolls: s.scrollHeight > s.clientHeight };
+  });
+  expect(area.top).toBeGreaterThanOrEqual(80);
+  expect(area.scrolls).toBe(true);
 });
 
 test.describe("no JS", () => {

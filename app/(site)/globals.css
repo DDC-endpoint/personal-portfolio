@@ -189,6 +189,12 @@
 .chapter-backdrop[data-live] { transition: background-color 0.6s ease; }
 /* On a navy chapter the grain screens in, as in the dark theme. */
 html[data-chapter-now="navy"] .grain { mix-blend-mode: screen; opacity: 0.07; }
+/* The nav bar's logo and menu button (Nav.jsx): as the menu fades in or
+   out, their colour holds until --swap, then jumps, so it changes when the
+   fade makes the other colour the readable one. Scrolling between chapters,
+   they ease with the rest of the page. */
+[data-swap] { transition: color 0s linear var(--swap, 0s); }
+html[data-chapter-switching] [data-swap] { transition: color 0.6s ease; }
 
 /* The ink flood (ThemeToggle): the old theme stays put as a still snapshot,
    and the new one floods over it through an ink-blot mask that grows out of

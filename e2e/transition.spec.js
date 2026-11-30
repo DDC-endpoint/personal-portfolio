@@ -401,8 +401,7 @@ test.describe("transitions", () => {
     expect(at.state).not.toBe("wave"); // the wave waits for the lift, not the other way round
   });
 
-  test("Home → /services from the mobile menu", async ({ page }, info) => {
-    test.skip(info.project.name !== "mobile", "the menu is phone-only");
+  test("Home → /services from the menu", async ({ page }) => {
     await page.goto("/");
     await settle(page);
     await page.getByRole("button", { name: "Menu" }).click();
@@ -697,8 +696,7 @@ test.describe("details", () => {
     });
   }
 
-  test("phone menu: gone on arrival, the page scrolls and isn't inert", async ({ page }, info) => {
-    test.skip(info.project.name !== "mobile", "the menu is phone-only");
+  test("the menu: gone on arrival, the page scrolls and isn't inert", async ({ page }) => {
     await page.goto("/privacy");
     await settle(page);
     await page.getByRole("button", { name: "Menu" }).click();

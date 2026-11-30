@@ -31,7 +31,9 @@ import { lockScroll, unlockScroll } from "@/lib/scrollLock";
 //   released in a layout effect, so the scroll is back before the curtain
 //   (or a link to the page you're on, which scrolls) starts.
 
-const FOCUSABLE = 'a[href]:not([data-nojs]), button:not([disabled])';
+// The keyboard's stops: not the no-JS close link, nor the screen-reader close
+// button (tabindex -1).
+const FOCUSABLE = 'a[href]:not([data-nojs]), button:not([disabled]):not([tabindex="-1"])';
 
 export default function Menu({ open, onClose }) {
   const pathname = usePathname();
@@ -123,8 +125,15 @@ export default function Menu({ open, onClose }) {
       data-chapter-fixed="navy"
       data-lenis-prevent=""
       data-open={open ? "" : undefined}
-      className={`fixed inset-0 z-[56] flex flex-col overflow-y-auto overscroll-contain bg-ivory text-ink px-6 md:px-10 pt-24 md:pt-32 pb-8 md:pb-10 nojs:hidden nojs:target:flex motion-reduce:!transition-none ${state}`}
+      className={`fixed inset-0 z-[56] bg-ivory text-ink nojs:hidden nojs:target:block motion-reduce:!transition-none ${state}`}
     >
+      {/* A close inside the dialog for screen readers: aria-modal keeps them
+          in here, away from the bar's button, and iOS VoiceOver has no Esc.
+          Off the Tab order (the trap holds the bar's button instead); no JS
+          has the link below. */}
+      <button type="button" tabIndex={-1} onClick={onClose} className="sr-only nojs:hidden">
+        Close menu
+      </button>
       {/* No JS: the bar is under the menu, so the menu has its own close. */}
       <a
         href="#"
@@ -134,60 +143,66 @@ export default function Menu({ open, onClose }) {
         Close<span className="sr-only"> menu</span>
       </a>
 
-      <nav aria-label="Pages" className="my-auto py-6">
-        <ol className="flex flex-col gap-1 md:gap-2">
-          {NAV_LINKS.map((l, i) => (
-            <li key={l.href}>
-              <a
-                href={l.href}
-                aria-current={current(l.href)}
-                onClick={onLink}
-                className="group inline-flex items-baseline gap-4 md:gap-6 font-display text-[3.75rem] md:text-[7.5rem] leading-[1.05] md:leading-[1] tracking-tight text-ink transition-colors duration-300 hover:text-electric focus-visible:text-electric aria-[current=page]:text-electric"
-              >
-                <span aria-hidden="true" className={`${label} w-6 tabular-nums`}>
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                {wipeKey ? (
-                  <WipeLines key={wipeKey} as="span" className="block" delay={0.06 + i * 0.07}>
-                    {l.label}
-                  </WipeLines>
-                ) : (
-                  <span className="block">{l.label}</span>
-                )}
-              </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {/* The scroll area starts below the 80px bar, so on a short screen
+          (a phone held sideways) nothing scrolls under the bar's text. */}
+      <div className="absolute inset-x-0 top-20 bottom-0 overflow-y-auto overscroll-contain">
+        <div className="min-h-full flex flex-col px-6 md:px-10 pt-4 md:pt-12 pb-8 md:pb-10">
+          <nav aria-label="Pages" className="my-auto py-6">
+            <ol className="flex flex-col gap-1 md:gap-2">
+              {NAV_LINKS.map((l, i) => (
+                <li key={l.href}>
+                  <a
+                    href={l.href}
+                    aria-current={current(l.href)}
+                    onClick={onLink}
+                    className="group inline-flex items-baseline gap-4 md:gap-6 font-display text-[3.75rem] md:text-[7.5rem] [@media(max-height:32rem)]:text-[3rem] leading-[1.05] md:leading-[1] tracking-tight text-ink transition-colors duration-300 hover:text-electric focus-visible:text-electric aria-[current=page]:text-electric"
+                  >
+                    <span aria-hidden="true" className={`${label} w-6 tabular-nums`}>
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    {wipeKey ? (
+                      <WipeLines key={wipeKey} as="span" className="block" delay={0.06 + i * 0.07}>
+                        {l.label}
+                      </WipeLines>
+                    ) : (
+                      <span className="block">{l.label}</span>
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
 
-      <div className={`grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-12 items-end border-t border-rule pt-6 md:pt-8 motion-reduce:!transition-none ${late}`}>
-        <div className="col-span-2 md:col-span-5">
-          <p className={label}>Elsewhere</p>
-          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-            {SOCIALS.map((s) => (
-              <li key={s.label}>
-                <a
-                  href={s.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-mono text-[12px] uppercase tracking-[0.14em] text-ink link-line hover:text-electric transition-colors duration-300"
-                >
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="md:col-span-4">
-          <p className={label}>Email</p>
-          <a href={`mailto:${EMAIL}`} className="mt-3 inline-block font-mono text-[12px] tracking-[0.08em] text-ink link-line hover:text-electric transition-colors duration-300">
-            {EMAIL}
-          </a>
-        </div>
-        {/* No JS: the toggle needs a script, so it isn't offered. */}
-        <div className="md:col-span-3 flex items-center justify-end gap-4 nojs:hidden">
-          <p className={label}>Theme</p>
-          <ThemeToggle />
+          <div className={`grid grid-cols-2 gap-x-6 gap-y-6 md:grid-cols-12 items-end border-t border-rule pt-6 md:pt-8 motion-reduce:!transition-none ${late}`}>
+            <div className="col-span-2 md:col-span-5">
+              <p className={label}>Elsewhere</p>
+              <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                {SOCIALS.map((s) => (
+                  <li key={s.label}>
+                    <a
+                      href={s.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono text-[12px] uppercase tracking-[0.14em] text-ink link-line hover:text-electric transition-colors duration-300"
+                    >
+                      {s.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="md:col-span-4">
+              <p className={label}>Email</p>
+              <a href={`mailto:${EMAIL}`} className="mt-3 inline-block font-mono text-[12px] tracking-[0.08em] text-ink link-line hover:text-electric transition-colors duration-300">
+                {EMAIL}
+              </a>
+            </div>
+            {/* No JS: the toggle needs a script, so it isn't offered. */}
+            <div className="md:col-span-3 flex items-center justify-end gap-4 nojs:hidden">
+              <p className={label}>Theme</p>
+              <ThemeToggle />
+            </div>
+          </div>
         </div>
       </div>
     </div>
