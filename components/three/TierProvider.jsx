@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import LayoutAnchor from "./LayoutAnchor";
 import { tierFromSignals, tierOverride } from "@/lib/deviceTier";
 import { onReveal } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -12,10 +13,21 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 // the tier to "lite"; a stage that fails (a lost WebGL context, or an error
 // inside the canvas: stageLost) drops it for good.
 const TierContext = createContext("pending");
+const LayoutContext = createContext(null);
 const ReadyContext = createContext(false);
 const ControlContext = createContext(null);
 
 export const useTier = () => useContext(TierContext);
+
+// The tier the pinned sections' layout follows (Selected Work's arc or deck,
+// the Lens's collage or grid): the first "full" or "lite" decided in this
+// document, null until then (and for a visitor whose first decision is
+// "none"). It never changes after: a later drop (the frame probe, a lost
+// context) switches the 3D off but keeps the layout, so the page never
+// re-flows under a reader, and Home rendered again after a page change (Back
+// to a place below #work) has the layout it was left with. Its first value
+// moves the page below #work: LayoutAnchor keeps the visitor's place.
+export const useLayoutTier = () => useContext(LayoutContext);
 
 // True once the tier is "full" and the first page has been revealed: the
 // 3D code (the Stage's and every scene's) loads only then, so it never
@@ -46,6 +58,7 @@ function hasWebGL2() {
 
 export default function TierProvider({ children }) {
   const [tier, setTier] = useState("pending");
+  const [layoutTier, setLayoutTier] = useState(null);
   const [revealed, setRevealed] = useState(false);
   const probe = useRef({ frameMs: undefined, lost: false, override: undefined, webgl: undefined });
   const scenes = useRef({ els: new Set(), watchers: new Set() });
@@ -72,6 +85,11 @@ export default function TierProvider({ children }) {
     if (probe.current.override === undefined) probe.current.override = tierOverride(window.location.search);
     setTier(decide());
   }, [decide, reducedPref]);
+
+  // The first "full" or "lite" is the layout's, for good.
+  useEffect(() => {
+    if (tier === "full" || tier === "lite") setLayoutTier((t) => t ?? tier);
+  }, [tier]);
 
   // The first reveal only: the stage outlives page changes.
   useEffect(() => onReveal(() => setRevealed(true)), []);
@@ -108,7 +126,11 @@ export default function TierProvider({ children }) {
   return (
     <ControlContext.Provider value={control}>
       <TierContext.Provider value={tier}>
-        <ReadyContext.Provider value={tier === "full" && revealed}>{children}</ReadyContext.Provider>
+        <LayoutContext.Provider value={layoutTier}>
+          <ReadyContext.Provider value={tier === "full" && revealed}>
+            <LayoutAnchor layoutTier={layoutTier}>{children}</LayoutAnchor>
+          </ReadyContext.Provider>
+        </LayoutContext.Provider>
       </TierContext.Provider>
     </ControlContext.Provider>
   );

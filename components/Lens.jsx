@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Reveal from "./Reveal";
 import SplitLines from "./SplitLines";
 import LensTile from "./lens/LensTile";
 import Viewer from "./lens/Viewer";
 import LensCollage from "./lens/LensCollage";
 import NoteBody from "./lens/NoteBody";
-import { useTier } from "./three/TierProvider";
+import { useLayoutTier, useTier } from "./three/TierProvider";
 import { DecodeLabel } from "./Scramble";
 import { FRAMES, LENS_NOTE, LENS_INTRO } from "@/lib/lens";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -31,7 +31,9 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 //            photos themselves, flat, at the same places, moved by the same
 //            scroll. A tier dropped after the first decision (the frame
 //            probe, a lost context) keeps this layout, so the page never
-//            re-flows under a reader (as Selected Work's arc).
+//            re-flows under a reader (as Selected Work's arc; TierProvider →
+//            useLayoutTier, and LayoutAnchor keeps the visitor's place when
+//            it first applies).
 //
 // In the collage:
 // - One button per frame ([data-frame="<n>"], with the frame's photo window
@@ -47,29 +49,30 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 
 const WIDE = "(min-width: 768px)";
 
+// The viewport's width class, read on the client (null in the server HTML
+// and while hydrating; a client-side page change reads it at once, so Back to
+// Home renders the collage in its first commit, as Selected Work does).
+const subscribeWide = (fn) => {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", fn);
+  return () => mq.removeEventListener("change", fn);
+};
+const wideNow = () => window.matchMedia(WIDE).matches;
+const wideServer = () => null;
+
 export default function Lens() {
   const sectionRef = useRef(null);
   const tier = useTier();
   const reduced = useReducedMotion();
-  const [wide, setWide] = useState(null);
+  const wide = useSyncExternalStore(subscribeWide, wideNow, wideServer);
   // The tier the layout follows: the first "full" or "lite" decided.
-  const [layoutTier, setLayoutTier] = useState(null);
+  const layoutTier = useLayoutTier();
   const [open, setOpen] = useState(null);
   const [origin, setOrigin] = useState(null);
   const returnTo = useRef(null);
   const restoring = useRef(false);
   const nearestRef = useRef(null);
 
-  useLayoutEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  useLayoutEffect(() => {
-    if (layoutTier === null && (tier === "full" || tier === "lite")) setLayoutTier(tier);
-  }, [tier, layoutTier]);
 
   const mode =
     reduced || tier === "none" ? "grid" : tier === "pending" || wide === null || layoutTier === null ? "static" : layoutTier === "full" ? "collage" : "grid";

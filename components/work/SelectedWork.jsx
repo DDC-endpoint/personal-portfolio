@@ -7,7 +7,7 @@ import BrowserFrame from "../projects/BrowserFrame";
 import EndCard from "../projects/EndCard";
 import Reveal from "../Reveal";
 import SceneView from "../three/SceneView";
-import { useTier } from "../three/TierProvider";
+import { useLayoutTier, useTier } from "../three/TierProvider";
 import WipeLines from "../WipeLines";
 import { DecodeLabel } from "../Scramble";
 import { ARC, centreIndex, dwell, progressForRotation, rotationForProgress } from "@/lib/arc";
@@ -42,7 +42,10 @@ const ArcScene = lazy(() => import("./ArcScene"));
 //           the stage is lost later, the list is a strip of DOM cards in the
 //           frame that the scroll slides instead. A tier dropped after the
 //           first decision (the frame probe, a lost context) keeps this
-//           layout, so the page never re-flows under a reader.
+//           layout, so the page never re-flows under a reader
+//           (TierProvider → useLayoutTier). The switch from "static" adds
+//           the pin's height above everything below #work after load:
+//           LayoutAnchor keeps the visitor's place (a #target, a reload).
 //   deck    phones, or a device that started "lite": ArcDeck.jsx, a swipe deck
 //           with inertia and an "01 / 06" counter. On "full" its cards are
 //           the 3D scene (bent as they move); otherwise the list is the deck.
@@ -183,13 +186,9 @@ export default function SelectedWork() {
   const reduced = useReducedMotion();
   const wide = useSyncExternalStore(subscribeWide, wideNow, wideServer);
   // The tier the layout follows: the first "full" or "lite" decided.
-  const [layoutTier, setLayoutTier] = useState(() => (tier === "full" || tier === "lite" ? tier : null));
+  const layoutTier = useLayoutTier();
   const [centre, setCentre] = useState(back?.i ?? 0);
   const centreRef = useRef(back?.i ?? 0);
-
-  useLayoutEffect(() => {
-    if (layoutTier === null && (tier === "full" || tier === "lite")) setLayoutTier(tier);
-  }, [tier, layoutTier]);
 
   const mode =
     reduced || tier === "none" ? "still" : tier === "pending" || wide === null || layoutTier === null ? "static" : wide && layoutTier === "full" ? "arc" : "deck";

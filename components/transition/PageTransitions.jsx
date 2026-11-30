@@ -9,6 +9,7 @@ import { TIMING } from "@/lib/curtain";
 import { NAV_LINKS } from "@/lib/site";
 import { coverStarts, markRevealed, shouldPlayIntro } from "@/lib/motion";
 import { getLenis } from "@/lib/lenis";
+import { targetTop } from "@/lib/scrollTarget";
 import { ZOOM_TYPE, findZoomEdge } from "@/lib/zoom";
 import { arm, canZoom, clearLanding, disarm, holdScroll, isHeld, registerNav, scrollRestoration, setLanding } from "./zoomState";
 
@@ -53,7 +54,6 @@ import { arm, canZoom, clearLanding, disarm, holdScroll, isHeld, registerNav, sc
 // curtain takes, disarms the zoom first. Without view transitions (or with
 // reduced motion) a zoom link comes back here as a normal one (curtain).
 
-const NAV_OFFSET = 80; // the fixed nav, as SmoothScroll's in-page links
 const PHOTO_WAIT_MS = 400; // the reveal waits this long for Home's hero photo
 const FAILSAFE_MS = 15000; // the CSS failsafe has started hiding the curtain (globals.css)
 const SMOOTH_MS = 20; // a frame this quick: the main thread is keeping up
@@ -99,19 +99,6 @@ const whenIdle = (fn) => {
   const id = setTimeout(fn, 200);
   return () => clearTimeout(id);
 };
-
-// Where the page should sit for `hash` ("" is the top; null: no such target).
-function targetTop(hash) {
-  if (!hash) return 0;
-  let id = hash.slice(1);
-  try {
-    id = decodeURIComponent(id);
-  } catch {
-    // a malformed escape: look the id up as written
-  }
-  const el = document.getElementById(id);
-  return el ? el.getBoundingClientRect().top + window.scrollY - NAV_OFFSET : null;
-}
 
 // The new page is in: put it at `top` and move focus to it.
 function land(top) {

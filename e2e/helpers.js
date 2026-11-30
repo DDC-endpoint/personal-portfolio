@@ -29,8 +29,9 @@ export async function blockCurtain(page, { delay, until } = {}) {
 // Work (#work[data-arc-mode]) and the Lens (#lens[data-lens-mode]) both
 // decide after load, with the device tier, and their pins add thousands of
 // px: an absolute offset below them read before that is wrong. "static" is
-// only their pre-tier state, so once both have left it the layout is final;
-// then one frame for it to settle.
+// only their pre-tier state, so once both have left it the layout is final
+// (and the page has been scrolled to keep the visitor's place: LayoutAnchor
+// does that in the same commit); then one frame for it to settle.
 export async function layoutSettled(page) {
   await page.waitForFunction(() => {
     const w = document.querySelector("#work")?.dataset.arcMode;
