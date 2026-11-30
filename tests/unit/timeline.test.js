@@ -1,5 +1,8 @@
 import { ENTRIES, litCount, circuitPoints, traceAt, counterYear, padLabel, reachableEnd } from "@/lib/timeline";
 
+// Entries are looked up by title, so inserting one can't shift the others.
+const entry = (title) => ENTRIES.find((e) => e.title === title);
+
 test("fourteen entries, oldest first, the leadership roles placed by their years", () => {
   expect(ENTRIES.map((e) => `${e.year} · ${e.title}`)).toEqual([
     "2018 · Where it began",
@@ -17,7 +20,7 @@ test("fourteen entries, oldest first, the leadership roles placed by their years
     "2026 · Personal Dashboard",
     "2026 · This portfolio",
   ]);
-  expect(ENTRIES[6]).toEqual({
+  expect(entry("Head Prefect")).toEqual({
     year: "2024–2025",
     title: "Head Prefect",
     place: "St. Joseph's College, Colombo 10",
@@ -49,16 +52,16 @@ test("years are non-decreasing by counterYear", () => {
 });
 
 test("copy is verbatim from copy.md", () => {
-  expect(ENTRIES[0]).toEqual({
+  expect(entry("Where it began")).toEqual({
     year: "2018",
     title: "Where it began",
     place: "Self-taught · Scratch, Micro:bit & Arduino",
     detail: "My first taste of making things: block-coding in Scratch, then wiring up a Micro:bit and an Arduino.",
   });
-  expect(ENTRIES[2].detail).toBe(
+  expect(entry("Edexcel A-Levels").detail).toBe(
     "Pearson Edexcel IAL in Mathematics, Physics and Chemistry, alongside serving as Senior Prefect and Interact Club President."
   );
-  expect(ENTRIES[13].detail).toBe(
+  expect(entry("This portfolio").detail).toBe(
     "Designed and built this site as a living journal of my work. I'll keep refining it through the rest of university."
   );
   for (const e of ENTRIES) {
@@ -116,9 +119,10 @@ test("the counter shows each entry's first year", () => {
   ]);
 });
 
-test("pads are labelled P01 to P10", () => {
+test("pads are labelled P01 to P14", () => {
   expect(padLabel(0)).toBe("P01");
   expect(padLabel(9)).toBe("P10");
+  expect(padLabel(13)).toBe("P14");
 });
 
 // The circuit's raw scroll progress runs from the list top at 70% down the

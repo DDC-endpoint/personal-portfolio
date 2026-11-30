@@ -122,12 +122,16 @@ export default function Timeline() {
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <h3 className="font-display text-3xl md:text-5xl leading-tight text-ink">{e.title}</h3>
                         {e.badge && (
-                          <span
-                            data-badge
-                            className="rounded-full border border-electric px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-electric"
-                          >
-                            {e.badge}
-                          </span>
+                          <>
+                            <span className="sr-only">, leadership role</span>
+                            <span
+                              data-badge
+                              aria-hidden="true"
+                              className="rounded-full border border-electric px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-electric"
+                            >
+                              {e.badge}
+                            </span>
+                          </>
                         )}
                       </div>
                       <p className="mt-3 max-w-xl text-base md:text-lg text-ink-soft">{e.detail}</p>

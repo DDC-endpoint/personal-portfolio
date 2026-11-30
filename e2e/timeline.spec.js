@@ -8,6 +8,12 @@ const ELECTRIC = "rgb(59, 130, 246)";
 
 // Scrolls so the circuit's scroll progress is p (offsets "start 0.7" → "end 0.55").
 async function scrollToProgress(page, p) {
+  // Selected Work pins into its tall arc layout ~280 ms after load, which moves everything below #work; wait for it (desktop only, phones use the deck, which never pins).
+  await page.waitForFunction(() => {
+    if (!matchMedia("(min-width: 768px)").matches) return true;
+    const w = document.querySelector("#work");
+    return w && w.getBoundingClientRect().height > innerHeight * 2;
+  });
   await page.evaluate((pp) => {
     const r = document.querySelector("[data-timeline-list]").getBoundingClientRect();
     const top = r.top + window.scrollY, vh = innerHeight;
