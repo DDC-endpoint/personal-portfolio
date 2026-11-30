@@ -383,7 +383,8 @@ test.describe("the headset", () => {
   });
 
   // Render on demand: draw calls only during the draw and each scan's
-  // sweep; none in the scan's rest, and none at all off screen.
+  // sweep; none in the scan's rest, and none at all off screen. Only the
+  // stage canvas's own draws count.
   test("renders on demand: idle in the scan's rest and off screen", async ({ page }) => {
     const errors = trackErrors(page);
     await page.addInitScript(() => {
@@ -392,27 +393,35 @@ test.describe("the headset", () => {
       for (const k of ["drawArrays", "drawElements"]) {
         const f = gl[k];
         gl[k] = function (...a) {
-          window.__draws.push(performance.now());
+          if (this.canvas.closest?.("[data-stage]")) window.__draws.push(performance.now());
           return f.apply(this, a);
         };
       }
       new MutationObserver(() => {
-        if (window.__drawnAt === undefined && document.querySelector("[data-hero-stage]")?.dataset.headset === "drawn") window.__drawnAt = performance.now();
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-headset"] });
+        const stage = document.querySelector("[data-hero-stage]");
+        if (window.__drawnAt === undefined && stage?.dataset.headset === "drawn") window.__drawnAt = performance.now();
+        if (window.__warmAt === undefined && stage?.hasAttribute("data-headset-warm")) window.__warmAt = performance.now();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-headset", "data-headset-warm"] });
     });
     await page.goto("/?tier=full");
     await drawn(page);
-    // The second period (from the end of the draw): its sweep, then its rest,
-    // with a margin each side.
+    // The in-game layer is readied on idle after the draw (its light bake
+    // draws too): measure the first whole scan period after that, its sweep
+    // then its rest, with a margin each side. Periods run from the draw's end.
+    await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 15_000 });
     const P = SCAN.periodS * 1000, S = SCAN.sweepS * 1000;
-    const sweep = [P + 100, P + S - 200];
-    const rest = [P + S + 200, 2 * P - 200];
-    await page.waitForFunction((end) => window.__drawnAt !== undefined && performance.now() > window.__drawnAt + end, rest[1] + 100, { timeout: 15_000 });
+    const { drawnAt, warmAt } = await page.evaluate(() => ({ drawnAt: window.__drawnAt, warmAt: window.__warmAt }));
+    const k = Math.ceil((warmAt - drawnAt + 100) / P);
+    const sweep = [k * P + 100, k * P + S - 200];
+    const rest = [k * P + S + 200, (k + 1) * P - 200];
+    await page.waitForFunction((end) => performance.now() > window.__drawnAt + end, rest[1] + 100, { timeout: 20_000 });
     const count = ([a, b]) => page.evaluate(([a, b]) => window.__draws.filter((t) => t >= window.__drawnAt + a && t < window.__drawnAt + b).length, [a, b]);
     expect(await count(sweep)).toBeGreaterThan(0);
     expect(await count(rest)).toBe(0);
-    // Off screen: nothing, not even the scan.
-    await page.evaluate(() => scrollTo({ top: 3000, behavior: "instant" }));
+    // Off screen: scrolled just past the hero's bottom edge, so the hero
+    // alone has left the viewport. Nothing, not even the scan.
+    const below = await page.locator("#top[data-hero]").evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY + 1);
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), below);
     await page.waitForTimeout(800);
     const n = await page.evaluate(() => window.__draws.length);
     await page.waitForTimeout(P);

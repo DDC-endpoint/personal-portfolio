@@ -198,9 +198,9 @@ function logoTextures(onChange, alive) {
 // Builds the headset from the loaded glTF scene; it allocates GPU resources,
 // so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// showGame, dispose }: showGame(on) shows or hides the in-game layer (hidden
-// while the trail is known to be empty, so it costs nothing; the first show
-// bakes its studio light).
+// showGame, prewarm, dispose }: showGame(on) shows or hides the in-game layer
+// (hidden while the trail is known to be empty, so it costs nothing);
+// prewarm(camera, scene) readies it ahead of its first show.
 export function buildHeadset(source, gl, { invalidate, trail = false }) {
   source.updateMatrixWorld(true);
   // Each part's geometry in the headset's own frame (the build bakes every
@@ -221,10 +221,13 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     box.union(parts[n].boundingBox);
   }
 
+  // This build's own trail mask. Task 14 may swap uTrail's value for its
+  // trail texture; that one is its owner's to dispose, this one is ours.
+  const mask = solidMask(trail);
   const uniforms = {
     uDraw: { value: 0 },
     uScan: { value: -1 },
-    uTrail: { value: solidMask(trail) },
+    uTrail: { value: mask },
     uStage: { value: new Vector4(0, 0, 1, 1) },
     uInk: { value: new Vector3(90 / 255, 107 / 255, 130 / 255) },
     uElectric: { value: new Vector3(37 / 255, 99 / 255, 235 / 255) },
@@ -318,17 +321,22 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   for (const n of ["logoL", "logoR"]) add(n, logo, 3);
   add("visor", visor, 4);
 
-  // The studio light, baked the first time the in-game layer shows: the
-  // bake is the costliest step of the build, and the wireframe the hero
-  // arrives with doesn't need it. The render target itself is what holds
-  // the GPU memory (disposing only its .texture frees nothing), and the
-  // room's geometries and materials are uploaded to bake it, so both go.
+  // The studio light for the in-game layer. The wireframe the hero arrives
+  // with doesn't need it, and the bake is the costliest step of the build,
+  // so it's left out of the build: prewarm() bakes it (and compiles the
+  // in-game shaders) once the draw is done, on idle (HeadsetScene.jsx), and
+  // showGame bakes it itself only if that hasn't happened yet. Either way it
+  // runs once. The render target itself is what holds the GPU memory
+  // (disposing only its .texture frees nothing); the room's geometries and
+  // materials are uploaded to bake it, and its InstancedMesh's instance
+  // matrix buffer is freed only by the mesh's own dispose(), not the room's.
   let envRT = null;
   const bakeEnv = () => {
     if (envRT || disposed) return;
     const pmrem = new PMREMGenerator(gl);
     const room = new RoomEnvironment();
     envRT = pmrem.fromScene(room, 0.04);
+    room.traverse((o) => o.isInstancedMesh && o.dispose());
     room.dispose();
     pmrem.dispose();
     for (const m of [shell, logo]) {
@@ -336,9 +344,25 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
       m.needsUpdate = true;
     }
   };
+
+  // Bakes the light and compiles the in-game layer's shaders against the
+  // scene it will draw in (its lights), without showing it, so the first
+  // showGame(true) costs nothing. A no-op after dispose.
+  let warm = false;
+  const prewarm = (camera, scene) => {
+    if (warm || disposed) return;
+    warm = true;
+    bakeEnv();
+    gl.compile(game, camera, scene);
+  };
+
+  // showGame(on): shows or hides the in-game layer; after prewarm() it's only
+  // a visibility toggle. The headset (and so showGame) doesn't exist until
+  // HeadsetScene's build has run (its state is null before that); after
+  // dispose() it's safe to call and does nothing visible.
   const showGame = (on) => {
     if (on) bakeEnv();
-    game.visible = on;
+    game.visible = on && !disposed;
   };
   showGame(trail);
 
@@ -347,8 +371,10 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     for (const g of Object.values(parts)) g.dispose();
     for (const d of disposables) d.dispose();
     envRT?.dispose();
-    uniforms.uTrail.value.dispose();
+    // Our own mask, whatever uTrail holds now: a swapped-in trail texture
+    // belongs to whoever swapped it in.
+    mask.dispose();
   };
 
-  return { root, uniforms, showGame, dispose };
+  return { root, uniforms, showGame, prewarm, dispose };
 }

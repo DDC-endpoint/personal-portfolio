@@ -26,7 +26,8 @@ import { buildHeadset, tokenRgb } from "./headsetMaterials";
 // came late, components/hero/useHeadsetStill.js), so the live headset takes
 // over from the still with no erase. The first scan follows it, and a scan
 // restarts whenever the stage comes back on screen. When the draw has
-// finished, the stage gets data-headset="drawn".
+// finished, the stage gets data-headset="drawn", and once the in-game layer
+// has been readied on idle, data-headset-warm.
 const MODEL = "/models/headset.glb";
 const FOV = 20;
 const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
@@ -48,7 +49,7 @@ export default function HeadsetScene({ stageRef }) {
   }, [gltf, gl, invalidate, flags]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0 });
+  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0, idle: null });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -113,10 +114,40 @@ export default function HeadsetScene({ stageRef }) {
 
   useEffect(() => {
     const stage = stageRef.current;
-    return () => delete stage?.dataset.headset;
+    return () => {
+      delete stage?.dataset.headset;
+      delete stage?.dataset.headsetWarm;
+    };
   }, [stageRef]);
 
-  // Before the View draws (priority 1): the uniforms for this frame.
+  // Once drawn, the in-game layer is readied on idle (headsetMaterials.js →
+  // prewarm), so the visitor's first trail never waits on its light bake or
+  // its shaders. Cancelled if the scene goes first.
+  useEffect(() => {
+    const c = clock.current;
+    return () => {
+      c.idle?.();
+      c.idle = null;
+    };
+  }, [headset]);
+  const prewarmOnIdle = (state) => {
+    const c = clock.current;
+    if (c.idle) return;
+    const run = () => {
+      headset.prewarm(state.camera, state.scene);
+      if (stageRef.current) stageRef.current.dataset.headsetWarm = "";
+    };
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(run, { timeout: 2000 });
+      c.idle = () => window.cancelIdleCallback(id);
+    } else {
+      const id = setTimeout(run, 200);
+      c.idle = () => clearTimeout(id);
+    }
+  };
+
+  // The uniforms for this frame. The default priority (0) runs before the
+  // View, which draws the scene at priority 1.
   useFrame((state) => {
     const c = clock.current;
     const stage = stageRef.current;
@@ -134,6 +165,7 @@ export default function HeadsetScene({ stageRef }) {
       if (p < 1) invalidate();
       else {
         stage.dataset.headset = "drawn";
+        prewarmOnIdle(state);
         if (!flags.still) c.scanFrom = now;
       }
     }
