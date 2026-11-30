@@ -1,0 +1,276 @@
+import { test, expect } from "@playwright/test";
+import { trackErrors } from "./helpers";
+import { homeStrip, END_CARD } from "../lib/projects.js";
+import { rotationForProgress, centreIndex } from "../lib/arc.js";
+
+// Home's Selected Work as the 3D arc shelf (docs/v5/design.md § 6.3, plan
+// Task 18): components/work/SelectedWork.jsx, ArcScene.jsx, ArcDeck.jsx.
+// Headless Chromium draws WebGL in software, so the device probe drops the
+// tier to "lite" a moment after the canvas mounts: the arc's own tests force
+// ?tier=full (lib/deviceTier.js → tierOverride).
+const STRIP = homeStrip();
+const COUNT = STRIP.length + 1; // + the end card
+const TITLES = [...STRIP.map((p) => p.title), END_CARD.line];
+
+const work = (page) => page.locator("#work");
+const links = (page) => page.locator("#work [data-arc-list] a");
+const label = (page) => page.locator("#work [data-arc-label]");
+const counter = (page) => page.locator("#work [data-arc-counter]");
+const settle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
+
+// The card the pinned track's progress (0 at its top, 1 at its end) puts in
+// the centre.
+const centreNow = (page, count) =>
+  page
+    .evaluate(() => {
+      const r = document.querySelector("#work [data-arc-track]").getBoundingClientRect();
+      return -r.top / (r.height - innerHeight);
+    })
+    .then((p) => centreIndex(rotationForProgress(p, count), count));
+
+// Scrolls so the pinned track is at progress p.
+const scrollToProgress = (page, p) =>
+  page.evaluate((p) => {
+    const t = document.querySelector("#work [data-arc-track]");
+    const top = t.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: Math.round(top + p * (t.offsetHeight - innerHeight)), behavior: "instant" });
+  }, p);
+
+// A horizontal touch swipe through the DevTools protocol, so it arrives as
+// real touch input (pointer events of type "touch", touch-action applies).
+async function swipe(page, { x, y, dx }) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = (px) => [{ x: px, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point(x) });
+  const steps = 8;
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: point(x + (dx * i) / steps) });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+test.describe("desktop", () => {
+  test.skip(({ isMobile }) => isMobile, "the pinned arc is desktop's");
+
+  test("the list mirrors the shelf: six links, from /work/aloys-travels to the end card", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await expect(work(page)).toHaveAttribute("data-arc", "");
+    await expect(links(page)).toHaveCount(COUNT);
+    await expect(links(page).first()).toHaveAttribute("href", "/work/aloys-travels");
+    for (const [i, p] of STRIP.entries()) {
+      await expect(links(page).nth(i)).toHaveAttribute("href", `/work/${p.slug}`);
+      await expect(links(page).nth(i)).toHaveAttribute("data-arc-card", p.slug);
+    }
+    await expect(links(page).last()).toHaveAttribute("href", END_CARD.href);
+    expect(errors).toEqual([]);
+  });
+
+  test("desktop pins the section for count × pinVhPerCard of scroll", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    const { track, vh } = await page.evaluate(() => ({
+      track: document.querySelector("#work [data-arc-track]").offsetHeight,
+      vh: innerHeight,
+    }));
+    // ARC.pinVhPerCard is 100: one screen of scroll per card, plus the
+    // pinned screen itself.
+    expect(Math.abs(track - vh * (COUNT + 1))).toBeLessThanOrEqual(2);
+    // The frame sticks while the track scrolls past.
+    await scrollToProgress(page, 0.5);
+    await expect.poll(() => page.locator("#work [data-arc-frame]").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  });
+
+  test("scrolling through #work turns the label from Aloys Travels to the second project", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 0);
+    await expect(label(page)).toContainText(TITLES[0]);
+    await expect(label(page)).toContainText(STRIP[0].year);
+    await expect(label(page)).toContainText(STRIP[0].tags[0]);
+    await scrollToProgress(page, 1 / (COUNT - 1));
+    await expect(label(page)).toContainText(TITLES[1]);
+    await expect(label(page)).not.toContainText(TITLES[0]);
+    // The label re-wipes on the change.
+    await expect(label(page).locator("[data-wipe]").first()).toHaveAttribute("data-wipe", "done", { timeout: 5000 });
+    expect(errors).toEqual([]);
+  });
+
+  test("Tab into the list, then ArrowRight: the label shows the second project", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    // The link just before the list in tab order.
+    await page.locator('#work a[href="/portfolio"]').focus();
+    await page.keyboard.press("Tab");
+    await expect(links(page).first()).toBeFocused();
+    await expect(label(page)).toContainText(TITLES[0]);
+    await page.keyboard.press("ArrowRight");
+    await expect(links(page).nth(1)).toBeFocused();
+    await expect(label(page)).toContainText(TITLES[1]);
+    // The arc turned to it: the scroll now puts card 1 in the centre.
+    await expect.poll(() => centreNow(page, COUNT)).toBe(1);
+    await page.keyboard.press("ArrowLeft");
+    await expect(links(page).first()).toBeFocused();
+    await expect(label(page)).toContainText(TITLES[0]);
+  });
+
+  test("the 3D shelf goes live, and the list stays focusable but visually hidden", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await settle(page);
+    await scrollToProgress(page, 0);
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    const box = await page.locator("#work [data-arc-list]").boundingBox();
+    expect(box.width).toBeLessThanOrEqual(1);
+    await links(page).first().focus();
+    await expect(links(page).first()).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+
+  test("hovering the centre card traces it; clicking it goes to /work/<slug>", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await settle(page);
+    await scrollToProgress(page, 0);
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    // The fan-out has landed.
+    await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 5000 });
+    const frame = await page.locator("#work [data-arc-frame]").boundingBox();
+    // The camera looks at the centre card: it sits in the middle of the frame.
+    const [x, y] = [frame.x + frame.width / 2, frame.y + frame.height / 2];
+    await page.mouse.move(x, y);
+    await expect(work(page)).toHaveAttribute("data-arc-hover", STRIP[0].slug);
+    await page.mouse.move(frame.x + 4, frame.y + frame.height - 4);
+    await expect(work(page)).not.toHaveAttribute("data-arc-hover", /.+/);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(/\/work\/aloys-travels$/, { timeout: 10_000 });
+  });
+
+  test("render on demand: the settled arc stops drawing", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__draws = [];
+      const gl = WebGL2RenderingContext.prototype;
+      for (const k of ["drawArrays", "drawElements"]) {
+        const f = gl[k];
+        gl[k] = function (...a) {
+          if (this.canvas.closest?.("[data-stage]")) window.__draws.push(performance.now());
+          return f.apply(this, a);
+        };
+      }
+    });
+    await page.goto("/?tier=full");
+    await settle(page);
+    await scrollToProgress(page, 0.3);
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 5000 });
+    // It drew to get here; at rest, with no pointer on it, it stops (once
+    // the screenshots, uploaded one per idle moment, have faded in: under a
+    // loaded run that can take a few seconds).
+    expect(await page.evaluate(() => window.__draws.length)).toBeGreaterThan(0);
+    await expect
+      .poll(() => page.evaluate(() => window.__draws.filter((t) => t > performance.now() - 1000).length), { timeout: 15_000 })
+      .toBe(0);
+    const n = await page.evaluate(() => window.__draws.length);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__draws.length)).toBe(n);
+    // A scroll step turns it, and it draws again.
+    await scrollToProgress(page, 0.4);
+    await expect.poll(() => page.evaluate(() => window.__draws.length)).toBeGreaterThan(n);
+  });
+
+  test("?tier=lite: DOM cards are visible, with no page errors", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=lite");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+    await page.locator("#work").scrollIntoViewIfNeeded();
+    await expect(page.locator("[data-stage] canvas")).toHaveCount(0);
+    const first = links(page).first();
+    await expect(first).toBeVisible();
+    await expect(first.locator("img")).toBeVisible();
+    await expect(counter(page)).toHaveText("01 / 06");
+    expect(errors).toEqual([]);
+  });
+
+  test("resizing 1440→900 while pinned mid-section: no horizontal scroll, and the label follows the centre", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 0.5);
+    await expect(label(page)).toContainText(TITLES[await centreNow(page, COUNT)]);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const i = await centreNow(page, COUNT);
+    await expect(label(page)).toContainText(TITLES[i]);
+    await expect(counter(page)).toHaveText(`${String(i + 1).padStart(2, "0")} / 06`);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("phones", () => {
+  test.skip(({ isMobile }) => !isMobile, "the deck is the phone's");
+
+  for (const tier of ["full", "lite"]) {
+    test(`the deck shows, and a swipe left turns the counter to 02 / 06 (?tier=${tier})`, async ({ page }) => {
+      const errors = trackErrors(page);
+      await page.goto(`/?tier=${tier}`);
+      await settle(page);
+      await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+      const deck = page.locator("#work [data-arc-deck]");
+      await deck.scrollIntoViewIfNeeded();
+      await expect(deck).toBeVisible();
+      await expect(counter(page)).toHaveText("01 / 06");
+      if (tier === "full") await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+      const b = await deck.boundingBox();
+      await swipe(page, { x: b.x + b.width * 0.75, y: b.y + b.height / 2, dx: -b.width * 0.4 });
+      await expect(counter(page)).toHaveText("02 / 06");
+      await expect(label(page)).toContainText(TITLES[1]);
+      // Not pinned on a phone.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("no canvas: the cards are a still row of links", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await page.waitForTimeout(2500);
+    await expect(page.locator("[data-stage]")).toHaveCount(0);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "still");
+    await page.locator("#work").scrollIntoViewIfNeeded();
+    await expect(links(page)).toHaveCount(COUNT);
+    await links(page).first().scrollIntoViewIfNeeded();
+    await expect(links(page).first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("no JS", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the list is a visible row of DOM cards, with every title, link and image", async ({ page }) => {
+    await page.goto("/");
+    await expect(links(page)).toHaveCount(COUNT);
+    const first = links(page).first();
+    await first.scrollIntoViewIfNeeded();
+    await expect(first).toBeVisible();
+    await expect(first.locator("img")).toHaveAttribute("src", /\/projects\/aloys-travels\.webp(\?|$)/);
+    for (const [i, t] of TITLES.entries()) await expect(links(page).nth(i)).toContainText(t);
+    // A row: the second card sits beside the first.
+    const [a, b] = [await links(page).nth(0).boundingBox(), await links(page).nth(1).boundingBox()];
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});

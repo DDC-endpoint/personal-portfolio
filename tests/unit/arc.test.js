@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARC, BEND_GAIN, DECK, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor } from "../../lib/arc.js";
+import { ARC, BEND_GAIN, DECK, DWELL, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor, dwell } from "../../lib/arc.js";
 
 describe("arcPose", () => {
   it("puts the card at the rotation at the front centre, facing the camera", () => {
@@ -174,5 +174,35 @@ describe("bendFor", () => {
   it("returns 0 for NaN or infinite velocity", () => {
     expect(bendFor(NaN)).toBe(0);
     expect(bendFor(Infinity)).toBe(0);
+  });
+});
+
+describe("dwell", () => {
+  it("keeps whole and half cards where they are", () => {
+    for (const r of [0, 0.5, 1, 2.5, 5]) expect(dwell(r)).toBeCloseTo(r, 10);
+  });
+  it("lingers near a whole card: a quarter card on is less than a quarter shown", () => {
+    expect(dwell(1.25)).toBeLessThan(1.25);
+    expect(dwell(1.75)).toBeGreaterThan(1.75);
+  });
+  it("is monotonic, so it never turns the shelf backwards", () => {
+    let prev = dwell(0);
+    for (let r = 0.01; r <= 5; r += 0.01) {
+      const v = dwell(r);
+      expect(v).toBeGreaterThanOrEqual(prev);
+      prev = v;
+    }
+  });
+  it("leaves the centre card as it was", () => {
+    for (let r = 0; r <= 5; r += 0.05) expect(centreIndex(dwell(r), 6)).toBe(centreIndex(r, 6));
+  });
+  it("has slope 1 - strength at a whole card", () => {
+    const h = 1e-5;
+    expect((dwell(2 + h) - dwell(2 - h)) / (2 * h)).toBeCloseTo(1 - DWELL, 4);
+  });
+  it("is the identity at strength 0, and finite for bad input", () => {
+    expect(dwell(1.3, 0)).toBeCloseTo(1.3);
+    expect(dwell(NaN)).toBe(0);
+    expect(Number.isFinite(dwell(1.3, NaN))).toBe(true);
   });
 });

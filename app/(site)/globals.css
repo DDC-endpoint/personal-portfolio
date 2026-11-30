@@ -406,6 +406,24 @@ main[tabindex="-1"]:focus-visible { outline: none; }
 }
 @keyframes term-blink { 50% { opacity: 0; } }
 
+/* Home's arc shelf (components/work/SelectedWork.jsx). While its 3D scene is
+   live the list of card links is for the keyboard and screen readers only:
+   visually hidden but still focusable. SceneView hides its fallback layer
+   then, so the list opts back in to visibility, and the strip's slide (a
+   transform the script writes) is dropped. */
+[data-arc] [data-scene="live"] [data-arc-list] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  visibility: visible;
+  transform: none !important;
+}
+
 /* /portfolio (Phase 6). Each card rises as its row enters (WorkCard sets
    data-in and --in-delay); only with JS and motion allowed, with a failsafe
    in case scripts never run, at 15 s as the curtain's (a slow load's cards

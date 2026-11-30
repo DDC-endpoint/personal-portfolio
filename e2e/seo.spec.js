@@ -110,9 +110,9 @@ test.describe("snippet hygiene and alt text", () => {
 
   test("decorative text can't become a snippet", async ({ page }) => {
     await page.goto("/");
-    // the scrambled curtain, the skeletons' decorative text, the year counter
+    // the scrambled curtain, the arc shelf's "01 / 06" counter, the year counter
     await expect(page.locator(".morph-loader")).toHaveAttribute("data-nosnippet", "");
-    await expect(page.locator('[data-card="0"] [data-nosnippet]')).toHaveCount(1);
+    await expect(page.locator("#work [data-arc-counter]")).toHaveAttribute("data-nosnippet", "");
     for (const c of await page.locator("[data-counter]").all()) await expect(c).toHaveAttribute("data-nosnippet", "");
     // /portfolio's upcoming cards: every "loading…" in a build loop sits in
     // a nosnippet (none while every project is live, V5; this guards the

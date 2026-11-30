@@ -3,22 +3,34 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import WorkRow from "./WorkRow";
 import { PROJECTS } from "@/lib/projects";
 import { WORK } from "@/lib/services";
-import { nearestToCentre } from "@/lib/strip";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 // /services § 03 Recent work: full-width editorial rows (WorkRow), each a
 // Projects browser frame (skeleton, decode, screenshot) beside its text,
 // swapping sides down the list. One row is active at a time, picked like
-// Projects.jsx (see its header comment), minus the strip:
+// Home's old Projects strip did, minus the strip:
 //   fine pointer: the row whose screenshot is under the pointer (Damian:
 //                 not the whole row), re-checked on scroll so a
 //                 resting pointer works (Damian's stationary-hover rule)
 //   touch:        the card nearest the centre of the screen
 //   keyboard:     the row whose link has focus (a Tab press hands control
 //                 to focus)
-// Reduced motion: every screenshot shows (ProjectCard's CSS).
+// Reduced motion: every screenshot shows (WorkRow's CSS).
 
 const FINE = "(hover: hover) and (pointer: fine)";
+
+// Index of the centre closest to the middle of `extent`, or -1 when none lies
+// within half an extent of it (nothing is on screen). From Home's retired
+// strip (lib/strip.js), until Task 26 reworks this section.
+function nearestToCentre(centres, extent) {
+  const mid = extent / 2;
+  let best = -1, bestD = mid;
+  centres.forEach((c, i) => {
+    const d = Math.abs(c - mid);
+    if (d <= bestD) [best, bestD] = [i, d];
+  });
+  return best;
+}
 
 const CARDS = WORK.map((w, i) => ({
   ...PROJECTS.find((p) => p.slug === w.slug),
