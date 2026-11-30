@@ -120,3 +120,46 @@ test("a More projects card click lands on its case study", async ({ page }) => {
   await expect(page).toHaveURL(/\/work\/danella-de-cruz$/, { timeout: 10_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Danella De Cruz", exact: true })).toHaveCount(1);
 });
+
+// The scroll-in entrance must land however the visitor arrives at a block:
+// Chrome applies a mask block's clip-path (inset(0 0 100% 0)) to its observed
+// rect, so it only counted as in view while its top edge was. An instant jump,
+// a reload or a restored position that leaves the top above the viewport left
+// it hidden until the 15 s failsafe (lib/inView.js).
+test.describe("the More projects cards land after an instant jump", () => {
+  const cardsIn = (page) => page.locator("[data-more-projects] [data-enter]");
+  // the last card: on a phone the first one has scrolled off the top by then
+  const allIn = (page) => cardsIn(page).last().evaluate((el) => el.hasAttribute("data-in"));
+  const jumpToBottom = (page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  test("scrollTo the bottom reveals them within 1.5 s", async ({ page }) => {
+    await page.goto("/work/aloys-travels");
+    await expect(cardsIn(page).first()).toBeAttached();
+    await page.waitForTimeout(2500); // hydrated, curtain cleared
+    expect(await allIn(page)).toBe(false);
+    await jumpToBottom(page);
+    await expect.poll(() => allIn(page), { timeout: 1500 }).toBe(true);
+  });
+
+  test("a reload at the bottom reveals them within 1.5 s", async ({ page }) => {
+    await page.goto("/work/aloys-travels");
+    await page.waitForTimeout(2500);
+    await jumpToBottom(page);
+    await page.waitForTimeout(300);
+    await page.reload();
+    await expect.poll(() => allIn(page), { timeout: 5000 }).toBe(true); // reload replays the intro curtain
+  });
+
+  test("Back to a case study scrolled to the bottom reveals them", async ({ page }) => {
+    await page.goto("/work/aloys-travels");
+    await page.waitForTimeout(2500);
+    await jumpToBottom(page);
+    await expect.poll(() => allIn(page), { timeout: 1500 }).toBe(true);
+    await more(page).first().click();
+    await expect(page).not.toHaveURL(/aloys-travels/);
+    await page.waitForTimeout(1500);
+    await page.goBack();
+    await expect(page).toHaveURL(/aloys-travels/);
+    await expect.poll(() => allIn(page), { timeout: 5000 }).toBe(true);
+  });
+});

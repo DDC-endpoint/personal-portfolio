@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { onReveal } from "@/lib/motion";
+import { whenInView } from "@/lib/inView";
 import { useArmed } from "@/components/transition/zoomState";
 
 // A case-study entrance (docs/v5/design.md § 9): a block rises into place
@@ -25,17 +26,11 @@ export default function Enter({ kind = "rise", delay = 0, zoom, as: Tag = "div",
       return;
     }
     let off = () => {};
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        off = onReveal(() => setLanded(true));
-      },
-      { rootMargin: "0px 0px -8% 0px" }
-    );
-    io.observe(el);
+    const stop = whenInView(el, 0.08, () => {
+      off = onReveal(() => setLanded(true));
+    });
     return () => {
-      io.disconnect();
+      stop();
       off();
     };
   }, []);

@@ -769,3 +769,16 @@ test("FAQ questions are named by their text alone", async ({ page, isMobile }) =
   expect(toggles).toHaveLength(7);
   for (const name of toggles) expect(name).toMatch(/\?$/);
 });
+
+// An instant jump that leaves a price card's top above the viewport (its body
+// still showing) must still raise it: the mask block's own clip-path hides its
+// top edge from the observer (lib/inView.js).
+test("the last price card rises after an instant jump past its top", async ({ page }) => {
+  await page.goto("/services");
+  await page.waitForTimeout(2500);
+  const rows = page.locator("#what-i-do [data-enter='mask']");
+  const last = rows.nth(SERVICES_LIST.length - 1);
+  await expect(last).not.toHaveAttribute("data-in", "");
+  await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().top + 30));
+  await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
+});

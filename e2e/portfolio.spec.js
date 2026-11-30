@@ -479,3 +479,15 @@ test("“See the full portfolio” on /services lands here", async ({ page }) =>
   await expect(page).toHaveURL(/\/portfolio$/);
   await expect(heading(page)).toContainText("Work");
 });
+
+test("a card whose top an instant jump skipped still reveals within 1.5 s", async ({ page }) => {
+  await page.goto("/portfolio");
+  await ready(page);
+  await page.waitForTimeout(2500);
+  // a card well down the grid (the last ones end above the viewport at the page's max scroll)
+  const last = cardOf(page, "Kahatagaha Graphite");
+  await expect(last).not.toHaveAttribute("data-in", "");
+  // land with the card's top above the viewport and its body in view
+  await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().bottom - 80));
+  await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
+});
