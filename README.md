@@ -7,7 +7,7 @@ Personal portfolio + landing page, plus a freelance **`/services`** page. Built 
 - **Aesthetic:** Editorial / Swiss-modern — light, minimalist, professional, with a full **dark mode** (navy palette) toggled from the nav and persisted to `localStorage` (no-flash inline script sets it before first paint).
 - **Palette:** Ivory (`#F6F6F1`) + deep ink blue (`#0B1F3A`) + electric blue (`#2563EB`) + sky tint. All colours are CSS-variable-backed tokens, so the whole site re-themes by flipping one class.
 - **Typography:** Instrument Serif (display, italic accents) + Manrope (body) + JetBrains Mono (labels). All via `next/font/google`.
-- **Motion:** Oversized hero beside an electric-blue ASCII portrait that builds itself as the decrypt intro curtain lifts on every load and turns into a full-colour photo under the cursor lens, section labels and mono buttons that decode, scroll reveals, a custom dot+ring cursor, an animated canvas "glitch/decrypt" field behind upcoming projects, and Lenis smooth scroll. All motion respects `prefers-reduced-motion`, and above-the-fold content stays SSR-visible so entrances never cost LCP.
+- **Motion:** A 3D wireframe headset and visor over the hoodie cut-out in the hero, a cursor trail, a 3D arc shelf for Selected Work, a drifting 3D photo collage for the Lens, section labels and mono buttons that decode, scroll reveals, a custom cursor, a curtain between pages, Lenis smooth scroll. The 3D has two tiers: `full` (WebGL) and `lite` (no canvas, DOM fallbacks). Reduced motion gets the finished state.
 - **Lighthouse:** Accessibility / Best Practices / SEO all **100**; Performance **100 on desktop** for both pages (verified on a production build).
 
 ## Run locally
@@ -26,11 +26,11 @@ Open http://localhost:3000 (falls back to 3001 if in use).
 Most site-wide content lives in **`lib/site.js`** (single source of truth) — year, email, WhatsApp, nav links, and socials. Edit there, not in individual components.
 
 - **Résumé:** the CV is **not** committed or served — it contains personal details (address, DOB, referee contacts) and lives in `assets/private/` (gitignored). The Résumé section's "Request CV" button opens a mailto instead. If you ever publish a PDF again, use a sanitized version (no home address, DOB, or referee contact details).
-- **Projects:** edit the `projects` array in `components/Projects.jsx` (set `status: "soon"` for an upcoming, dimmed card with the glitch backdrop).
-- **Timeline:** edit `entries` in `components/Timeline.jsx`.
+- **Projects:** edit `lib/projects.js` (data for Selected Work, `/portfolio` and Recent Work) and `lib/caseStudies.js` (each `/work/<slug>` page). Screenshots come from `npm run capture-projects`.
+- **Timeline:** edit `ENTRIES` in `lib/timeline.js` (the leadership roles are entries with a "Leadership" badge).
 - **Skills:** edit `groups` in `components/Skills.jsx`.
 - **GitHub contributions (§ 03, the card under the terminal):** a snapshot of the last year of contributions in `lib/contributions.json`. Refresh it before a deploy with `npm run contributions` (uses `GITHUB_TOKEN`, else the `gh` CLI's login; the token is never written to the repo), then commit the JSON. The numbers are `lib/contribCalendar.js`, the card `components/skills/Contributions.jsx`.
-- **Photography (Lens):** drop originals in `assets/photography-originals/`, run `npm run optimize-photos`, then add entries to the `photos` array in `components/Lens.jsx`.
+- **Photography (Lens):** drop originals in `assets/photography-originals/`, run `npm run optimize-photos`, then add entries to `FRAMES` in `lib/lens.js`.
 - **Contact / socials:** edit `EMAIL`, `WHATSAPP`, and `SOCIALS` in `lib/site.js`.
 
 ## Deploy
@@ -71,7 +71,7 @@ One nginx server block proxies **`damiandc.com`, `www.damiandc.com`, and `lab.da
 
 ## V5 (in progress on branch `v5`)
 
-V5 replaces most of the V3 home page and ships as one launch. The plan and build status are in `docs/v5/README.md`. Some notes above (the ASCII portrait and lens in the Motion line, `components/Projects.jsx` and `components/Lens.jsx` in Customize) describe V3 and are out of date on `v5`.
+V5 replaces most of the V3 home page and ships as one launch. The plan and build status are in `docs/v5/README.md`.
 
 - **Hero:** a 3D wireframe headset and visor over a hoodie cut-out photo, with a HUD and a cursor trail. The ASCII portrait and its lens are removed.
 - **Selected Work:** a 3D arc shelf, with a case study per project at `/work/<slug>`.

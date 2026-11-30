@@ -9,7 +9,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **In progress: Tasks 1–20 done and reviewed; Task 21 built, fix round 1 under re-review.** See "Build progress" below. |
+| Build | **In progress: Tasks 1–27 (plus 23b) done and reviewed; Task 28 in its docs fix round; Task 29 left.** See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -46,13 +46,23 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 18 | 3D arc shelf for Selected Work | `9d28f94`..`5c28f44` |
 | 19 | Skills terminal builds itself | `2899af9`..`49d9063` (`e309ff9`, a chapters test retarget, sits inside) |
 | 20 | Timeline with Leadership milestones | `dee7cb7`..`db8536d` |
+| 21 | Lens drifting collage (3D) | `51bdbbe`..`917f22b` |
+| 22 | Portfolio offset grid | `0177b5b`..`4cbeb63` |
+| 23 | Portfolio list mode with pointer preview | `0a1359d`..`e669c7f` |
+| 23b | Loader text, solid blob, fuller reload (added by Damian; design § 5.6) | `b4af619`..`abfa17e` |
+| 24 | `/work/<slug>` case-study pages | `8213259`..`d50eebc` |
+| 25 | Card → project zoom and back | `7489879`..`a72da29` (`4806785`, a Task 23b test fix, sits inside) |
+| 26 | `/services` to V5 | `8aef604`..`c944316` |
+| 27 | `/privacy` and 404 | `35f3068`..`620e718` |
+| 28 | Remove the retired V3 pieces, docs | `5ca7df1`.. (docs fix round in progress) |
 
-**Where it stopped (2026-11-30): Task 21 (Lens drifting collage), fix round 1.**
-- Built as `51bdbbe` (opus). The review came back **Needs fixes**: one Important (captions clamped or layered onto other photos) and eight minors. The findings are in `.superpowers/sdd/plan/task-21-findings-r1.md`.
-- Fix round 1 is on a fresh sonnet implementer: `fdcb0ff` (Lens.jsx split, behaviour unchanged) and `9ca34b3` (the fixes). Its report is appended to `task-21-report.md`.
-  - Check that the report has the full-suite run (finding M6) and the retaken screenshots. Then run a scoped re-review on `51bdbbe..HEAD` and close Task 21.
-- Task 20's timeline e2e failures were the tests, not the Timeline. Selected Work switches to its tall pinned layout about 280 ms after load, and the tests scrolled before that. Specs that scroll by absolute offsets now wait for the layout (`layoutSettled()` in `e2e/helpers.js`).
-- Next: Task 22.
+**Where it stopped (2026-12-01): Task 28's docs fix round.**
+- The review approved the deletions. One round fixes the stale V3 sections in `HANDOFF.md` and `README.md`.
+- Then: Task 29 (visual check and copy review pack), then the final whole-branch review (`subagent-driven-development` → `references/final-review.md`).
+- The ledger holds the deferred minors and `OBSERVE` items the final review must triage.
+- Test notes:
+  - Specs that scroll by absolute offsets wait for the layout (`layoutSettled()` in `e2e/helpers.js`), because pinned sections land after load.
+  - The machine is often shared with another session's Next servers. Run the full e2e at `--workers=3` and rerun the known load flakes alone.
 
 **Model tiers (Damian, 2026-11-30):** smaller work gets cheaper models.
 - Haiku: pure-lib or small tasks, tiny fix rounds.

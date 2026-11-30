@@ -35,7 +35,7 @@ Merged to `main` by PR #7 (`2c7556f`, 2026-10-30) and deployed; the live site wa
 
 ## V5 overhaul (in progress): start at `docs/v5/README.md`
 
-As of 2026-11-30, the V5 redesign is designed and planned, and both are approved by Damian: [`docs/v5/design.md`](docs/v5/design.md) and [`docs/v5/plan.md`](docs/v5/plan.md), 29 tasks. The build is under way, subagent-driven: Tasks 1–20 are done and reviewed; Task 21 is built and its fix round 1 awaits a scoped re-review (see the README's "Where it stopped"). **Resume from the "Build progress" section of `docs/v5/README.md`**, which points to the local SDD ledger (`.superpowers/sdd/plan/progress.md`).
+As of 2026-11-30, the V5 redesign is designed and planned, and both are approved by Damian: [`docs/v5/design.md`](docs/v5/design.md) and [`docs/v5/plan.md`](docs/v5/plan.md), 29 tasks. The build is under way, subagent-driven: Tasks 1–27 (and the added 23b) are done and reviewed; Task 28 is in its docs fix round, and Task 29 is left (see the README's "Where it stopped"). **Resume from the "Build progress" section of `docs/v5/README.md`**, which points to the local SDD ledger (`.superpowers/sdd/plan/progress.md`).
 
 **What V5 replaced (Task 28 removed the V3 leftovers):** the ASCII portrait and lens are now a 3D headset hero; the nav availability pill is the HUD status; the Selected Work card grid is a 3D arc shelf; Leadership is Timeline milestones; the Lens is a drifting collage. Gone: `lib/portrait.js`, `lib/cursor.js`, `onCover`, `Availability.jsx`, `cardDecode`, `miniPortrait` and their scripts. `public/hero/portrait.webp` stays as the structured-data Person image.
 

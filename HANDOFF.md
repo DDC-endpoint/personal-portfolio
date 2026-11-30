@@ -193,7 +193,7 @@ Both pages were 100/100/100/100 on a11y/BP/SEO/Agentic but **performance** sat a
 - Recent Work (`§ 03`): **See the full portfolio →** link + **3 project cards in a 1×3 row** (`sm:grid-cols-3`, hairline `gap-px bg-rule` dividers) — This Portfolio (`/`) · Spades Solutions · Aloys Travels. `work[]` array lives at the top of `Services.jsx`
 - Not in the homepage navbar — surfaced via hero corner button (desktop) and nav hamburger overlay (mobile)
 
-### Navigation
+### Navigation (V3, replaced in V5: see § 5.3 of `docs/v5/design.md` and `components/nav/Menu.jsx`)
 - **Two separate, mirrored navbars** — the homepage uses `Nav.jsx`; `/services` uses its own `ServicesNav.jsx`. Both carry: section links · theme toggle · `Available · 2026` badge (desktop right + mobile overlay) · and a cross-link to the *other* page in the mobile overlay.
 - `Nav.jsx` (homepage): logo `"Portfolio '26"` → `#top`; links About · Work · Timeline · Résumé · Contact (`NAV_LINKS`); `usePathname()` + `resolveHref()` rewrites `#anchor` → `/#anchor` on non-home routes (defensive — only the homepage currently uses it); mobile overlay has a **Services →** cross-link button
 - `ServicesNav.jsx` (`/services`): logo `"Services '26"` → `#top`; centred section links (Pricing · Process · Work · FAQ → `#what-i-do`, `#process`, `#recent`, `#faq`); theme toggle; mobile overlay has a **Portfolio →** cross-link button. **No desktop nav cross-link button** — the Portfolio CTA lives in the services hero corner instead (mirrors how the homepage's Services CTA lives in its hero corner)
@@ -317,7 +317,7 @@ All tokens are CSS-variable-backed (`rgb(var(--c-*) / <alpha-value>)`) so `/opac
 Plan: `docs/v3/plan-phase-1.md`; spec: `docs/v3/design.md` + `docs/v3/hero-portrait.md`.
 - **Hero portrait (retired in V5; `process-portrait` and `lib/portrait.js` are gone, the file stays for structured data):** `public/hero/portrait.webp` (800×1000, EXIF-free) was made by the old `process-portrait` script. The original headshot stays outside the repo. The canvas samples it with `createImageBitmap` (off the main thread). Don't switch back to `drawImage` + `getImageData` on the full image: that readback was a ~65 ms task on a throttled phone.
 - **Loader:** `IntroStamp` stays (every load of Home). As it lifts (`INTRO_OFFSET`), the portrait plays a 2.4 s wave from the face and the hero text floats in as before. Its states are exposed as `data-state` on `[data-portrait]`: `loading → wave → static`, `skipped` (late) or `error`.
-- **Lens:** over the portrait, the cursor ring (`.cursor-ring.is-lens`, 240 px) grows into a lens over the full-colour photo. On touch, dragging moves a canvas-drawn lens.
+- **Lens (V3, replaced in V5 by the drifting collage, design § 6.6: `components/lens/`, 10 photos from `lib/lens.js`; `lib/cursor.js` is gone):** over the portrait, the cursor ring (`.cursor-ring.is-lens`, 240 px) grows into a lens over the full-colour photo. On touch, dragging moves a canvas-drawn lens.
 - **Decode language:** the 8 § labels on Home decode on entry. Mono buttons (the hero SERVICES buttons, "Request CV") scramble on hover and focus. Underlined links (nav, "Services & pricing") don't (Damian). `/services` gets these in Phase 4.
 - **Lighthouse (prod builds, devtools throttling):** at parity with `main`. Desktop scores 100, and mobile is 79–81 with LCP about 2.1 s on both.
 - **Fixed in V3 (in `main` since 2026-10-28):** under reduced motion, components that branched markup on framer's `useReducedMotion()` (`SplitLines`, `Parallax`, `Timeline`, `ScrollProgress`) failed hydration (React #418), and the rebuild reset the theme to light. They now use `lib/useReducedMotion.js`, a hydration-safe hook. Any new component that changes its markup for reduced motion must use it too. The fix reaches the live site with the first deploy after the merge; check it then (see `docs/v3/README.md` → "After the merge to `main`").
@@ -373,17 +373,17 @@ components/
   MotionProvider.jsx    — <MotionConfig reducedMotion="user"> wrapper
   ClientEnhancements.jsx— lazy-loads Cursor + SmoothScroll (ssr:false)
   SmoothScroll.jsx      — Lenis init + delegated anchor click interception on document (lenis.scrollTo, offset -80)
-  Hero.jsx              — oversized name, kicker, scroll parallax, desktop corner Services button; (V3) portrait stage + mobile Services button
+  Hero.jsx              — oversized name, kicker, V5: 3D headset hero with the hoodie cut-out and HUD (components/hero/)
   About.jsx             — bio, "What I build" + "How I work" + Services link
   Services.jsx          — full /services page content (6 sections, pricing, hero corner Portfolio button, WhatsApp + email CTAs)
   Skills.jsx            — § 03 Stack: the terminal (skills/Terminal.jsx) and, under it, the GitHub contribution card (skills/Contributions.jsx)
   skills/Contributions.jsx — (v5) GitHub contribution calendar card: total headline, a cell a day, month labels, streaks, best day, legend; reveal + hover tooltip. Data: lib/contributions.json (snapshot, `npm run contributions` → scripts/fetch-contributions.mjs); numbers: lib/contribCalendar.js
-  Projects.jsx          — selected work (live = motion.a, soon = motion.div dimmed to 75% + GlitchField bg)
+  work/SelectedWork.jsx — (V5) Selected Work: the 3D arc shelf (ArcDeck, ArcScene); data in lib/projects.js, case studies in lib/caseStudies.js
+  portfolio/            — (V5) /portfolio: the project list and grid
   GlitchField.jsx       — canvas glitch/decrypt field behind "soon" cards (aria-hidden, JetBrains Mono, IntersectionObserver-gated)
   Reveal.jsx            — scroll-reveal wrapper; `as` prop renders it as a semantic tag (e.g. <li>) instead of a div
   Timeline.jsx          — chronological milestones
-  Resume.jsx            — CV download (id="resume")
-  Lens.jsx              — phone photography gallery
+  Lens.jsx              — (V5) § Lens: the drifting collage (components/lens/); photos in lib/lens.js
   Contact.jsx           — email + socials (data from lib/site.js)
   Footer.jsx            — v:03 / Always evolving
 
@@ -444,7 +444,10 @@ proxy.js                — Next proxy/middleware: routes lab.damiandc.com → /
 
 ---
 
-## Sections (in order)
+## Sections (in order) (V3, replaced in V5)
+
+V5's home order is Hero → About → Selected Work → Skills → Timeline (with Leadership) → Lens → Contact → Footer (`docs/v5/design.md` § 6). There is no Résumé section.
+
 `§ 01 About` · `§ 02 Beyond the Code` · `§ 03 Stack` · `§ 04 Selected Work` · `§ 05 Timeline` · `§ 06 Résumé` · `§ 07 Lens` · `§ 08 Contact`
 
 > Note: Hero has no `§` label. Section numbering starts at About.
@@ -462,21 +465,26 @@ proxy.js                — Next proxy/middleware: routes lab.damiandc.com → /
 - Mobile Services link: in the nav hamburger overlay (no separate hero button — removed as redundant)
 - Section padding: `pt-44 md:pt-52`
 
-### Nav (homepage — `Nav.jsx`)
+### Nav (homepage — `Nav.jsx`) (V3, replaced in V5)
+V5 nav (design § 5.3): "DDC" on the left; on the right Work, Services, a "Let's talk →" pill and a menu button. On phones Work and Services move into the full-screen menu (`components/nav/Menu.jsx`), which also holds the socials, the business email and the theme toggle. The availability pill is gone; the hero's "● ONLINE" status replaces it.
+
+V3 notes:
 - Links: About · Work · Timeline · Résumé · Contact (from `NAV_LINKS` in `lib/site.js`)
 - Logo: `DDC / Portfolio '26` → `#top` (→ `/` if ever rendered off-home)
 - (V3, retired in V5) "Available · 2026" pill with a pulse dot, NOT a link. V5 has the HUD status instead
-- `<ThemeToggle />` — sun/moon, next to availability on desktop
-- Mobile: hamburger (3 lines → X), full-screen overlay with italic large links + a **Services →** cross-link button + Availability
+- `<ThemeToggle />` — sun/moon (in V5 it lives in the menu)
+- Mobile: hamburger (3 lines → X), full-screen overlay with italic large links + a **Services →** cross-link button
 
-### ServicesNav (`/services` — `ServicesNav.jsx`)
+### ServicesNav (`/services` — `ServicesNav.jsx`) (V3, replaced in V5: `/services` uses the V5 nav and menu)
 - Logo: `DDC / Services '26` → `#top`
 - Links: Pricing · Process · Work · FAQ (→ `#what-i-do`, `#process`, `#recent`, `#faq`) — local `SERVICES_LINKS` array in the component, smooth-scrolled by SmoothScroll/Lenis
-- Right: `<ThemeToggle />` + `<Availability />` (`hidden md:inline-flex`). The Portfolio CTA is NOT here — it lives in the services hero corner (`Services.jsx`), mirroring the homepage hero
-- Mobile: hamburger → full-screen overlay with italic large links + a **Portfolio →** cross-link button + Availability (same a11y pattern as Nav)
+- Right: `<ThemeToggle />` (V3 also had the `Availability` pill here; it is deleted). The Portfolio CTA is NOT here — it lives in the services hero corner (`Services.jsx`), mirroring the homepage hero
+- Mobile: hamburger → full-screen overlay with italic large links + a **Portfolio →** cross-link button (same a11y pattern as Nav)
 - `PortfolioButton` helper carries `mix-blend-normal isolate` (legacy from when it lived in the multiply-blended header; harmless in the overlay)
 
-### Projects
+### Projects (V3 card table, replaced in V5)
+V5: Selected Work is a 3D arc shelf (design § 6.3, `components/work/`), `/portfolio` lists every project, and each has a case study at `/work/<slug>` (design § 9, `lib/caseStudies.js`). The data is in `lib/projects.js`. The table below is the V3 list.
+
 | # | Title | Status | Notes |
 |---|---|---|---|
 | 01 | This Portfolio | Live | href: #top — "You're here ↑" |
@@ -511,7 +519,9 @@ Note (2026-08-26): Ranmal Flora (formerly `03`) removed from Projects and Servic
 4. Senior Prefect — St. Joseph's College, Colombo 10 (2022–23)
 5. Club President — SJC Interact (2022–23)
 
-### Lens (§ 07)
+### Lens (§ 07) (V3, replaced in V5)
+V5 Lens is a drifting 3D collage of the 10 photos in `lib/lens.js` (design § 6.6, `components/lens/`), with a DOM grid as the fallback. Photos are added to `FRAMES` in `lib/lens.js`, not to `components/Lens.jsx`. The notes below are V3.
+
 - Private IG mirror — curated phone photography hosted on the site itself (IG account `@nothing._.ddc` stays private)
 - Photo entries live in the `photos` array at the top of `components/Lens.jsx` — `{ n, src, caption, location }`. Set `src: null` for a placeholder card.
 - All shots tagged as "shot on Nothing Phone (3a) Pro" in the section blurb.
@@ -522,7 +532,7 @@ Note (2026-08-26): Ranmal Flora (formerly `03`) removed from Projects and Servic
 1. Drop raw phone JPEG into `assets/photography-originals/` (gitignored).
 2. Run `npm run optimize-photos` (uses sharp).
 3. Output `.jpg` lands in `public/photography/` (resized to max 1600px wide).
-4. Add a new entry to the `photos` array in `components/Lens.jsx` pointing at `/photography/<filename>.jpg`.
+4. Add a new entry to `FRAMES` in `lib/lens.js` pointing at `/photography/<filename>.jpg`.
 5. URL-encode any spaces or parens in filenames (e.g. `IMG_x (1).jpg` → `IMG_x%20(1).jpg`).
 
 ### Contact (§ 08)
