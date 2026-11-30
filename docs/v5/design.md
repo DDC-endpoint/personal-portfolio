@@ -137,6 +137,16 @@ DDC                                  Work · Services   [Let's talk →]   ☰
 - **Request CV** (the existing `mailto:` from `Resume.jsx`) moves here. The Résumé section leaves Home.
 - **Contact details:** the email and socials come from `lib/site.js`.
 
+### 5.6 The loader's text (Damian, 2026-11-30)
+
+The curtain itself, and the page-name labels it shows on normal link clicks, stay as they are (§ 5.4). The change is limited to the morph loader on the first load and the reload.
+
+- **The blob is solid.** Its fill goes from 7% to 100% electric (the theme token, so `#3B82F6` in the dark theme). The ghost outline and the settle ring stay.
+- **No number in the blob.** Load progress moves to a small HUD line under the text, such as `LOADING 074%`, in JetBrains Mono. The curtain still waits for 100 before it lifts.
+- **The words switch to the HUD voice.** The name stays. The coordinates make way for the hero's status, read from `lib/site.js` (`HUD.player`, `STATUS`), so the two never disagree. For example: `P1 · ONLINE — BUILDING WEBSITES`.
+- **The electric wipe replaces the scramble.** The name and the status line arrive with the same cursor wipe the V5 headings use, not glyph noise.
+- **The reload is fuller.** Later loads in the same tab show the solid blob as well. It settles quickly while the name and status wipe in, in about 0.8 s. The reload has no progress line.
+
 ## 6. Home
 
 New order: Hero → About → Selected Work → Skills (+ GitHub card) → Timeline (with Leadership) → Lens → Contact → Footer. The `Leadership` and `Resume` sections are removed as standalone sections.

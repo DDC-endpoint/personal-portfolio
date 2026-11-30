@@ -739,6 +739,52 @@
 - [ ] **Step 5:** Screenshot list mode with the preview; view it.
 - [ ] **Step 6:** Commit: `feat(v5): portfolio list mode`.
 
+### Task 23b: Loader text, solid blob and a fuller reload
+
+Added by Damian on 2026-11-30. The spec is `design.md` § 5.6. This is a small task: one component, its CSS, and its tests.
+
+**Files:**
+- Modify: `components/MorphLoader.jsx`, `app/(site)/globals.css` (the `.morph-loader` rules), `lib/loader.js` (remove `decodeText` and `splitParts` if nothing else uses them; keep the count logic)
+- Test: `tests/unit/loader.test.js`, `e2e/loader.spec.js`
+
+**Not touched:**
+- the curtain (`lib/curtain.js`, `components/transition/`) and its page-name labels;
+- the count's readiness rules (`LOAD`, `stepCount`, `firstPaintCount`): the curtain still holds until 100.
+- Check that the lab's loader entry (`components/lab/registry.jsx`) still renders.
+
+**Interfaces:**
+- Produces:
+  - `[data-blob]` has a 100% electric fill: `fill-electric`, the theme token. `[data-ghost]` and `[data-ring]` are unchanged.
+  - The blob has no count inside it.
+  - The progress line: on a full load, `[data-progress]` sits under the status and reads `LOADING NNN%`, zero-padded to 3 digits, in mono. It's driven by the same count the curtain waits on. The server HTML's first-paint count (`firstPaintCount`) writes into it.
+  - The text:
+    - `[data-name]` is "DAMIAN DE CRUZ".
+    - `[data-status]` (replacing `[data-coords]`) is built from `HUD.player` and `STATUS` in `lib/site.js`, for example `P1 · ONLINE — BUILDING WEBSITES`.
+    - No coordinates.
+  - The effect: the name, then the status, arrive with the electric cursor wipe, reusing the `lib/wipe.js` timing and the `WipeLines` block geometry. No glyph noise in the loader.
+  - The reload (`data-kind="short"`) shows the solid blob as well; it settles in about 0.8 s while the name and status wipe in. There is no progress line on the reload.
+  - Still states: reduced motion, forced colours and no JS show the final text with no motion, as today. Screen readers still skip the loader; the hero carries the name.
+  - On narrow panels, the name and status still stack without crossing the curtain's panel seams.
+
+- [ ] **Step 1: Update the unit tests.**
+  - Drop the `decodeText` and `splitParts` cases if those functions go.
+  - Keep the count tests.
+  - Add a test for the progress label: a pure `progressLabel(74)` returns `"LOADING 074%"`, and `progressLabel(100)` returns `"LOADING 100%"`.
+- [ ] **Step 2: Write the failing e2e.**
+  - Full load:
+    - `[data-blob]`'s computed fill opacity is 1.
+    - No digits inside `[data-orb]`.
+    - `[data-progress]` matches `/^LOADING \d{3}%$/` and reaches `LOADING 100%` before the curtain lifts.
+    - `[data-status]` contains "ONLINE".
+    - No `°` in the loader.
+  - Reload in the same tab: `[data-orb]` is visible and `[data-progress]` isn't.
+  - Reduced motion: the final text with no animation.
+- [ ] **Step 3:** Run `npx vitest run tests/unit/loader.test.js` and `npx playwright test e2e/loader.spec.js`. Expected: FAIL.
+- [ ] **Step 4:** Implement.
+- [ ] **Step 5:** Run them again, plus `e2e/hero.spec.js` and `e2e/stage.spec.js`; the hero waits on the curtain. Expected: PASS.
+- [ ] **Step 6: Screenshots, viewed.** The full load mid-count and at 100, and the reload mid-settle: on desktop and mobile, in light and dark.
+- [ ] **Step 7:** Commit: `feat(v5): loader text, solid blob, fuller reload`.
+
 ## Phase F — Project pages and the zoom
 
 ### Task 24: `/work/[slug]` case-study pages
