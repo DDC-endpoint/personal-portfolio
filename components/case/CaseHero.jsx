@@ -18,11 +18,11 @@ export default function CaseHero({ project: p, study: c }) {
   ];
   return (
     <header data-case-hero="" className="relative overflow-x-clip px-5 pt-28 md:px-10 md:pt-36">
-      <div className="mx-auto grid max-w-[1500px] grid-cols-12 gap-x-6 gap-y-8">
-        <div className="relative z-10 col-span-12 min-w-0 md:-mb-[0.32em]">
+      <div className="mx-auto grid max-w-[1500px] grid-cols-12 gap-x-6 gap-y-8 md:gap-y-0">
+        <div className="relative z-10 col-span-12 min-w-0 md:mb-[calc(clamp(56px,11vw,168px)*-0.5)]">
           <WipeLines
             as="h1"
-            className="font-display text-[clamp(56px,11vw,168px)] leading-[0.86] tracking-[-0.02em] text-ink"
+            className="font-display text-[clamp(56px,11vw,168px)] leading-[0.86] tracking-[-0.02em] text-ink [text-shadow:0_0_28px_rgb(var(--c-ivory)/0.85)]"
           >
             {p.title}
           </WipeLines>
@@ -42,7 +42,7 @@ export default function CaseHero({ project: p, study: c }) {
             />
           </div>
         </Enter>
-        <dl className="col-span-12 grid min-w-0 gap-y-4 md:col-span-3 md:col-start-1 md:row-start-2 md:self-end">
+        <dl className="col-span-12 grid min-w-0 gap-y-4 md:col-span-3 md:col-start-1 md:row-start-2 md:self-end md:pt-8">
           {rows.map(([label, value], i) => (
             <Enter key={label} kind="rise" delay={i * 90} className="grid grid-cols-[88px_1fr] items-baseline gap-x-4 border-t border-rule pt-3">
               <dt className={`${MONO} text-ink-faint`}>{label}</dt>

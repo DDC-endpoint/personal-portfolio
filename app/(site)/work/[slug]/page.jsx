@@ -25,7 +25,7 @@ export async function generateMetadata({ params }) {
   if (!p) return {};
   const title = `${p.title} — Case study · Damian De Cruz`;
   // The share image is the project's own static shot (no opengraph-image route).
-  const image = { url: shotsFor(slug).hero, width: 1440, height: 900, alt: `${p.title} website, home page` };
+  const image = { url: shotsFor(slug).hero, alt: `${p.title} website, home page` };
   return {
     title,
     description: p.blurb,

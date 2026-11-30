@@ -4,27 +4,33 @@ import Enter from "./Enter";
 import Mosaic from "./Mosaic";
 import PhoneFrame from "./PhoneFrame";
 
-// The media run (a navy chapter): the full-width shot, the second paragraph,
+// The media run (a navy chapter): the full-width shot (the second page capture,
+// when there is one), the second paragraph,
 // the desktop and phone frames side by side (only for a project with a phone
 // shot) and the tilted mosaic of page shots (only with pages). Images uncover
 // through mask wipes. The mosaic's drift is in ./Mosaic.jsx.
 export default function CaseMedia({ project: p, study: c }) {
   const shots = shotsFor(p.slug);
   const frameShot = shots.mosaic[0] ?? shots.hero;
+  // The full-width shot is a page capture the frame doesn't use; with fewer
+  // than two pages (ai-studio) there isn't one, and paragraph 2 leads the run.
+  const wideShot = shots.mosaic[1];
   return (
     <section data-case-media="" data-chapter="navy" aria-label="The work" className="overflow-hidden px-5 py-20 md:px-10 md:py-32">
       <div className="mx-auto grid max-w-[1500px] gap-16 md:gap-28">
-        <Enter kind="mask">
+        {wideShot ? (
+          <Enter kind="mask" data-wide-shot="">
           <img
-            src={shots.hero}
-            alt={`${p.title} website, home page, full width`}
+            src={wideShot}
+            alt={`${p.title} website, page 2, full width`}
             width={1440}
             height={900}
             loading="lazy"
             decoding="async"
             className="aspect-[16/10] w-full rounded-md border border-rule object-cover object-top"
           />
-        </Enter>
+          </Enter>
+        ) : null}
 
         <Enter kind="rise">
           <p className="max-w-[34ch] text-[19px] leading-relaxed text-ink md:ml-[33%] md:text-[24px]">{c.paragraphs[1]}</p>

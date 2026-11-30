@@ -73,6 +73,23 @@ test("aloys-travels has the phone frame and a six-page mosaic", async ({ page })
   await expect(page.locator("[data-mosaic] img")).toHaveCount(6);
 });
 
+test("the full-width shot is a page capture, not the hero; ai-studio has none", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  const wide = await page.locator("[data-wide-shot] img").getAttribute("src");
+  expect(wide).toMatch(/\/projects\/aloys-travels\/page-2\.webp/);
+  expect(wide).not.toMatch(/\/hero\.webp|\/aloys-travels\.webp/);
+  await page.goto("/work/ai-studio");
+  await expect(page.locator("[data-wide-shot]")).toHaveCount(0);
+});
+
+test("desktop: the title crosses the shot's top edge by at least 30 px", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones stack the title above the shot, with no overlap");
+  await page.goto("/work/aloys-travels");
+  const h = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const s = await page.locator('img[data-zoom-target="aloys-travels"]').boundingBox();
+  expect(h.y + h.height - s.y).toBeGreaterThanOrEqual(30);
+});
+
 test("spades-solutions shows 'not launched' beside its live (GitHub Pages) link", async ({ page }) => {
   await page.goto("/work/spades-solutions");
   await expect(page.getByText(/not launched/i).first()).toBeVisible();

@@ -16,7 +16,10 @@ export default function Enter({ kind = "rise", delay = 0, as: Tag = "div", class
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setLanded(true);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setLanded(true);
+      return;
+    }
     let off = () => {};
     const io = new IntersectionObserver(
       ([e]) => {
