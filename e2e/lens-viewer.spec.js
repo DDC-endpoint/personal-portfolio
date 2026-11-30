@@ -6,9 +6,12 @@ const caption = (page) => dialog(page).locator("[data-viewer-caption]");
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop");
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "touch");
 
+// Opened from the grid (?tier=lite forces it); lens.spec.js opens it from the
+// 3D collage.
+
 // The tiles' click handlers are live once the develop hook has marked them.
 async function toLens(page, n) {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(frame(page, n)).toHaveAttribute("data-develop", /.+/);
   await frame(page, n).scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);

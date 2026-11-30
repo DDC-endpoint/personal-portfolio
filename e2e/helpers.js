@@ -24,3 +24,18 @@ export async function blockCurtain(page, { delay, until } = {}) {
     return route.fulfill({ response: res, body }).catch(() => {});
   });
 }
+
+// Waits for the home page's pinned sections to pick their layout. Selected
+// Work (#work[data-arc-mode]) and the Lens (#lens[data-lens-mode]) both
+// decide after load, with the device tier, and their pins add thousands of
+// px: an absolute offset below them read before that is wrong. "static" is
+// only their pre-tier state, so once both have left it the layout is final;
+// then one frame for it to settle.
+export async function layoutSettled(page) {
+  await page.waitForFunction(() => {
+    const w = document.querySelector("#work")?.dataset.arcMode;
+    const l = document.querySelector("#lens")?.dataset.lensMode;
+    return w && w !== "static" && l && l !== "static";
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+}

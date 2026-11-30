@@ -9,6 +9,7 @@ test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "deskto
 
 const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
 const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
+// Opened from the Lens grid (?tier=lite forces it; the 3D collage is lens.spec.js's).
 
 // Where the page's content and the fixed header's right-hand controls sit.
 const measure = () => ({
@@ -17,7 +18,7 @@ const measure = () => ({
 });
 
 async function openViewer(page) {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
   await frame(page, "03").scrollIntoViewIfNeeded();

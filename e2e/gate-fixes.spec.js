@@ -21,13 +21,15 @@ test("privacy: each link at the end is as wide as its words, not the column", as
   }
 });
 
+// The Lens viewer tests open it from the grid (?tier=lite forces it; the 3D
+// collage is lens.spec.js's).
 test.describe("the Lens viewer", () => {
   const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
   const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
 
   test("closing on a photo whose tile is off-screen leaves the page where it was", async ({ page }, info) => {
     desktopOnly(info);
-    await page.goto("/");
+    await page.goto("/?tier=lite");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
     // Scroll frame 01's tile just above the screen, open a tile still on
     // screen, then step round to frame 01.
@@ -137,7 +139,7 @@ const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "phone");
 
 test("phones: the viewer's arrows sit at the bottom of the screen, clear of the photo", async ({ page }, info) => {
   mobileOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('[data-frame="03"]');
   await expect(tile).toHaveAttribute("data-develop", /.+/);
@@ -167,7 +169,7 @@ test("phones: the viewer's arrows sit at the bottom of the screen, clear of the 
 
 test("desktop: the viewer's arrows stay beside the photo", async ({ page }, info) => {
   desktopOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('[data-frame="03"]');
   await expect(tile).toHaveAttribute("data-develop", /.+/);
@@ -208,7 +210,7 @@ test("phones: while the year strip is pinned, nothing shows through behind the h
 });
 
 test("the viewer's caption is two lines: the frame and month, then the title", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('[data-frame="03"]');
   await expect(tile).toHaveAttribute("data-develop", /.+/);

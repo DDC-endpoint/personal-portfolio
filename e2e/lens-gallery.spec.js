@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 import { FRAMES, LENS_NOTE } from "../lib/lens.js";
 import { trackErrors } from "./helpers";
 
+// The grid: what a device that starts on the "lite" tier gets (and the server
+// HTML). ?tier=lite forces it; the 3D collage is in lens.spec.js.
+
 const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
 const dashOffset = (loc) =>
   loc.locator("[data-highlight] rect").evaluate((el) => parseFloat(getComputedStyle(el).strokeDashoffset));
@@ -10,14 +13,14 @@ const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "phone la
 
 // Brings the gallery into view without leaving the pointer over a tile.
 async function toLens(page, n = "01") {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await frame(page, n).scrollIntoViewIfNeeded();
   await page.mouse.move(2, 2);
   await page.waitForTimeout(300);
 }
 
 test("ten frames in reading order with captions", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   const tiles = page.locator("#lens [data-lens-grid] [data-frame]");
   await expect(tiles).toHaveCount(10);
   expect(await tiles.evaluateAll((els) => els.map((el) => el.dataset.frame))).toEqual(FRAMES.map((f) => f.n));
@@ -77,7 +80,7 @@ test("phones put captions under the photo", async ({ page }, info) => {
 });
 
 test("note tile links to Instagram", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   const link = page.locator("[data-lens-note] a");
   await expect(link).toHaveAttribute("href", LENS_NOTE.href);
   await expect(link).toHaveAttribute("target", "_blank");
@@ -110,7 +113,7 @@ const photoOpacity = (page, n) =>
 
 test("the develop follows scroll both ways", async ({ page }, info) => {
   desktopOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(frame(page, "05")).toHaveAttribute("data-develop", "halftone");
   await scrollToDevelop(page, "05", 0.5);
   await expect(frame(page, "05")).toHaveAttribute("data-develop", "developing");
@@ -136,7 +139,7 @@ test("the develop follows scroll both ways", async ({ page }, info) => {
 
 test("a photo above the screen stays in colour", async ({ page }, info) => {
   desktopOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await page.evaluate(() => {
     const r = document.querySelector('[data-frame="05"]').getBoundingClientRect();
     window.scrollTo(0, r.bottom + window.scrollY + 200);
@@ -147,7 +150,7 @@ test("a photo above the screen stays in colour", async ({ page }, info) => {
 
 test("fast scroll leaves every tile matching its position", async ({ page }, info) => {
   desktopOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   const top = await page.locator("#lens").evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
   for (const dy of [600, -300, 1200, 300, 1500, 0, 900, 450]) {
     await scrollTo(page, top - 300 + dy);
@@ -172,7 +175,7 @@ test("fast scroll leaves every tile matching its position", async ({ page }, inf
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
   test("reduced motion shows colour", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?tier=lite");
     await frame(page, "01").scrollIntoViewIfNeeded();
     await expect(page.locator('[data-frame][data-develop="static"]')).toHaveCount(10);
     const opacities = await page.locator("[data-frame] [data-photo] img").evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
@@ -184,7 +187,7 @@ test.describe("no JS", () => {
   test.use({ javaScriptEnabled: false });
   test("no-JS shows the photos", async ({ page }, info) => {
     desktopOnly(info);
-    await page.goto("/");
+    await page.goto("/?tier=lite");
     const img = frame(page, "01").locator("[data-photo] img");
     expect(await img.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   });
@@ -193,7 +196,7 @@ test.describe("no JS", () => {
 test("theme toggle mid-develop repaints the print", async ({ page }, info) => {
   desktopOnly(info);
   const errors = trackErrors(page);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await scrollToDevelop(page, "06", 0.4);
   await expect(frame(page, "06")).toHaveAttribute("data-develop", "developing");
   await page.waitForFunction(() => document.querySelector('[data-frame="06"] img').complete);
@@ -230,7 +233,7 @@ test("resize repaints the print at once and samples once it settles", async ({ p
     // Lens tiles only: the hero portrait resamples its own blob on resize
     window.createImageBitmap = (...a) => (a[0]?.closest?.("[data-frame]") && window.__samples++, cib(...a));
   });
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await scrollToFrame(page, "05"); // load the photos
   await expect(frame(page, "05")).toHaveAttribute("data-develop", "developed", { timeout: 5000 });
   await scrollTo(page, 0);
@@ -258,7 +261,7 @@ test("resize repaints the print at once and samples once it settles", async ({ p
 test("a hero tile taller than the screen still develops", async ({ page }, info) => {
   desktopOnly(info);
   await page.setViewportSize({ width: 740, height: 300 });
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await scrollToFrame(page, "01");
   await expect(frame(page, "01")).toHaveAttribute("data-develop", "developed", { timeout: 5000 });
 });
@@ -275,7 +278,7 @@ for (const scale of [1, 1.5]) {
     test.use({ deviceScaleFactor: scale });
     test("the dot print registers with the photo", async ({ page }, info) => {
       desktopOnly(info);
-      await page.goto("/");
+      await page.goto("/?tier=lite");
       await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 }); // the curtain covers the page
       await frame(page, "05").scrollIntoViewIfNeeded();
       await page.waitForFunction(() => document.querySelector('[data-frame="05"] img').complete);

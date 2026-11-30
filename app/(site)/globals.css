@@ -450,6 +450,18 @@ main[tabindex="-1"]:focus-visible { outline: none; }
   transform: none !important;
 }
 
+/* Home's Lens collage (components/Lens.jsx). While its 3D scene is live the
+   frames' buttons stay where the frames are, transparent: they take the
+   pointer and the keyboard. SceneView hides its fallback layer then, so they
+   opt back in to visibility. Their focus ring is the scene's electric trace
+   round the frame, so the page's ring would only double it. */
+[data-collage] [data-scene="live"] [data-collage-frames] {
+  visibility: visible;
+}
+[data-collage] [data-scene="live"] [data-collage-frames] button:focus-visible {
+  outline: none;
+}
+
 /* /portfolio (Phase 6). Each card rises as its row enters (WorkCard sets
    data-in and --in-delay); only with JS and motion allowed, with a failsafe
    in case scripts never run, at 15 s as the curtain's (a slow load's cards

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { layoutSettled } from "./helpers";
 
 const card = (page) => page.locator("[data-contact-card]");
 const clip = (page) => card(page).evaluate((el) => getComputedStyle(el).clipPath);
@@ -7,12 +8,15 @@ const rightInset = async (page) => parseFloat((await clip(page)).match(/^inset\(
 const FULL = /^inset\(0px( 0px){0,3} round 8px\)$/;
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop");
 
-// Scrolls so the card's top sits at fraction f of the viewport height.
-const cardTopAt = (page, f) =>
-  page.evaluate((ff) => {
+// Scrolls so the card's top sits at fraction f of the viewport height, once
+// the pinned sections above have their final height.
+async function cardTopAt(page, f) {
+  await layoutSettled(page);
+  await page.evaluate((ff) => {
     const r = document.querySelector("[data-contact-card]").getBoundingClientRect();
     window.scrollTo(0, r.top + window.scrollY - ff * innerHeight);
   }, f);
+}
 
 // The growth effect is live once it has written the first clip.
 const grown = (page) => expect.poll(() => clip(page)).toMatch(/^inset/);
