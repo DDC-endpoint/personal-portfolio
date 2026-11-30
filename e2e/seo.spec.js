@@ -114,10 +114,11 @@ test.describe("snippet hygiene and alt text", () => {
     await expect(page.locator(".morph-loader")).toHaveAttribute("data-nosnippet", "");
     await expect(page.locator('[data-card="0"] [data-nosnippet]')).toHaveCount(1);
     for (const c of await page.locator("[data-counter]").all()) await expect(c).toHaveAttribute("data-nosnippet", "");
-    // /portfolio's upcoming cards: "loading…"
+    // /portfolio's upcoming cards: "loading…", one per build loop (none
+    // while every project is live, V5)
     await page.goto("/portfolio");
     const loading = page.locator("[data-build] [data-nosnippet]", { hasText: "loading…" });
-    await expect(loading).toHaveCount(1);
+    await expect(loading).toHaveCount(await page.locator("[data-build]").count());
   });
 
   test("the name in the H1 is spelt as the entity", async ({ page }) => {

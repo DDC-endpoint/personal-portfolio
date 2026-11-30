@@ -17,7 +17,9 @@ const CHIPS = [
   ["Client", 4],
   ["Concept", 1],
   ["Personal", 3],
-  ["In progress", 1],
+  // V5: every project is live. The chip still renders until Task 22's
+  // grid takes its chips from visibleFilters(), which hides it.
+  ["In progress", 0],
 ];
 
 const cards = (page) => page.locator("[data-work-card]");
@@ -57,7 +59,7 @@ test("rows further down still rise when reached, however long the visitor waits"
 
 test("hero: the count, the title and the lede", async ({ page }) => {
   await page.goto("/portfolio");
-  await expect(page.locator("[data-work-count]")).toHaveText("07 live · 01 on the way");
+  await expect(page.locator("[data-work-count]")).toHaveText("08 live · 00 on the way");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("All work.");
   await expect(page.getByText("Client sites, concepts and my own tools, newest first.")).toBeVisible();
 });
@@ -76,7 +78,6 @@ test("each filter shows the right cards", async ({ page }) => {
     Client: ["Interact District 3220", "Aloys Travels", "Danella De Cruz", "Spades Solutions"],
     Concept: ["Kahatagaha Graphite"],
     Personal: ["This Portfolio", "Personal Dashboard", "ai-studio"],
-    "In progress": ["ai-studio"],
     All: TITLES,
   };
   for (const [name, titles] of Object.entries(expected)) {
@@ -118,7 +119,7 @@ test("List turns every card into a row, and Grid back", async ({ page, isMobile 
   await expect(aloys.locator("[data-blurb]")).toBeVisible();
 });
 
-test("live cards open in a new tab, This Portfolio goes Home, upcoming cards aren't links", async ({ page }) => {
+test("live cards open in a new tab, This Portfolio goes Home", async ({ page }) => {
   await page.goto("/portfolio");
   const aloys = cardOf(page, "Aloys Travels").getByRole("link");
   await expect(aloys).toHaveAttribute("href", "https://aloys-travels.com/");
@@ -127,7 +128,10 @@ test("live cards open in a new tab, This Portfolio goes Home, upcoming cards are
   const self = cardOf(page, "This Portfolio").getByRole("link");
   await expect(self).toHaveAttribute("href", "/");
   await expect(self).not.toHaveAttribute("target", /.*/);
-  await expect(cardOf(page, "ai-studio").locator("a")).toHaveCount(0);
+  // ai-studio went live (V5, 2026-11-30).
+  const studio = cardOf(page, "ai-studio").getByRole("link");
+  await expect(studio).toHaveAttribute("href", "https://studio.damiandc.com/");
+  await expect(studio).toHaveAttribute("target", "_blank");
 });
 
 test("the address bar types; the live dot only on live cards", async ({ page }) => {
@@ -136,29 +140,30 @@ test("the address bar types; the live dot only on live cards", async ({ page }) 
   // It starts empty and types in once the card lands.
   await expect.poll(() => address.textContent(), { timeout: 4000 }).toMatch(/^.{1,23}$/);
   await expect(address).toHaveText("interactdistrict3220.org", { timeout: 4000 });
-  for (const t of TITLES) {
-    const live = t !== "ai-studio";
-    await expect(cardOf(page, t).locator("[data-status]")).toHaveAttribute("data-live", String(live));
-  }
+  // Every project is live now (V5): every card has the dot.
+  for (const t of TITLES) await expect(cardOf(page, t).locator("[data-status]")).toHaveAttribute("data-live", "true");
 });
 
-test("upcoming cards show the build loop", async ({ page }) => {
+// Nothing is in progress (V5), so no card shows the build loop: ai-studio
+// shows its supplied screenshot. UpcomingBuild stays for the next one.
+test("no build loop while nothing is upcoming; ai-studio shows its shot", async ({ page }) => {
   await page.goto("/portfolio");
-  const up = cardOf(page, "ai-studio");
-  await expect(up.locator("[data-build]")).toBeAttached();
-  await expect(up.getByText("loading… 2026 →")).toBeAttached();
+  await expect(page.locator("[data-build]")).toHaveCount(0);
+  await expect(cardOf(page, "ai-studio").locator("[data-preview]")).toHaveAttribute("src", /^\/projects\/ai-studio\.webp(\?v=\w+)?$/);
 });
 
 test("the loops run only on screen", async ({ page }) => {
   await page.goto("/portfolio");
   await ready(page);
-  const up = cardOf(page, "ai-studio");
-  const state = () => up.locator("[data-build] i").first().evaluate((el) => getComputedStyle(el).animationPlayState);
+  // The live dot's pulse (the build loop's test went with the last upcoming
+  // card, V5): the last card's dot sleeps at the top and runs once reached.
+  const last = cardOf(page, "ai-studio");
+  const state = () => last.locator("[data-status]").evaluate((el) => getComputedStyle(el).animationPlayState);
   await page.evaluate(() => scrollTo(0, 0));
-  await expect(up).toHaveAttribute("data-onscreen", "false");
+  await expect(last).toHaveAttribute("data-onscreen", "false");
   expect(await state()).toBe("paused");
-  await up.scrollIntoViewIfNeeded();
-  await expect(up).toHaveAttribute("data-onscreen", "true");
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-onscreen", "true");
   expect(await state()).toBe("running");
   const dot = cardOf(page, "Aloys Travels").locator("[data-status]");
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -230,12 +235,13 @@ test("SEO: title, canonical and the CollectionPage", async ({ page }) => {
   );
   const graphs = await page.locator('script[type="application/ld+json"]').evaluateAll((els) => els.map((e) => JSON.parse(e.textContent)));
   const page_ = graphs.flatMap((g) => g["@graph"] ?? [g]).find((n) => n["@type"] === "CollectionPage");
-  expect(page_.mainEntity.itemListElement).toHaveLength(7);
+  expect(page_.mainEntity.itemListElement).toHaveLength(8);
 });
 
 // Grid hover (Damian, 2026-11-15): a linked card's window lifts on a deeper
-// shadow and its name turns electric; upcoming cards stay.
-test("grid hover lifts a live card, not an upcoming one", async ({ page, isMobile }) => {
+// shadow and its name turns electric. (Upcoming cards stay; none exist now,
+// V5, so ai-studio, the last card, lifts too.)
+test("grid hover lifts a live card", async ({ page, isMobile }) => {
   test.skip(isMobile, "pointer hover");
   await page.goto("/portfolio");
   await ready(page);
@@ -249,12 +255,11 @@ test("grid hover lifts a live card, not an upcoming one", async ({ page, isMobil
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(async () => (await look("Aloys Travels")).lift).toBe("matrix(1, 0, 0, 1, 0, -6)");
   await expect.poll(async () => (await look("Aloys Travels")).title).toBe("rgb(37, 99, 235)");
-  const up = cardOf(page, "ai-studio");
-  await up.scrollIntoViewIfNeeded();
-  const ub = await up.locator("[data-frame]").boundingBox();
-  await page.mouse.move(ub.x + ub.width / 2, ub.y + ub.height / 2);
-  await page.waitForTimeout(700);
-  expect((await look("ai-studio")).lift).toBe("none");
+  const last = cardOf(page, "ai-studio");
+  await last.scrollIntoViewIfNeeded();
+  const lb = await last.locator("[data-frame]").boundingBox();
+  await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+  await expect.poll(async () => (await look("ai-studio")).lift).toBe("matrix(1, 0, 0, 1, 0, -6)");
 });
 
 test("no console errors", async ({ page }) => {
