@@ -45,6 +45,9 @@ function pagePos(el) {
   return { x, y };
 }
 
+// The block's landing: About's [data-handoff-target], else its first heading.
+const findTarget = () => document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)");
+
 export function useHeroExit(ref, exit) {
   useEffect(() => {
     const hero = ref.current;
@@ -72,7 +75,7 @@ export function useHeroExit(ref, exit) {
       const s = el.stage.getBoundingClientRect();
       m.stageW = s.width;
       m.stageH = s.height;
-      const target = document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)");
+      const target = findTarget();
       if (!target) return;
       const t = pagePos(target);
       const cs = getComputedStyle(target);
@@ -120,16 +123,28 @@ export function useHeroExit(ref, exit) {
     const played = () => Boolean(document.querySelector('#about [data-wipe="done"]'));
     const fire = () => window.dispatchEvent(new CustomEvent(HANDOFF_EVENT));
 
+    // True while a Lenis drives the scroll (its event is what the Stage
+    // redraws on); without one nothing else asks the stage for a frame.
+    let hasLenis = false;
     const update = (mount = false) => {
       const e = exitAt(exitProgress(window.scrollY, m.top, m.height));
       if (!reduced) {
-        exit.current.draw = e.draw;
+        if (exit.current.draw !== e.draw) {
+          exit.current.draw = e.draw;
+          if (!hasLenis) exit.current.invalidate?.();
+        }
         if (hero.dataset.arrival === "done") apply(e);
       }
       if (e.handoff === was) return;
       was = e.handoff;
       if (!e.handoff || played()) return;
-      if (mount) raf = requestAnimationFrame(() => (raf = 0, fire()));
+      // On mount, a frame later (a listener may not be attached yet), and
+      // only if it still holds by then.
+      if (mount)
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (exitAt(exitProgress(window.scrollY, m.top, m.height)).handoff && !played()) fire();
+        });
       else fire();
     };
     const onScroll = () => update();
@@ -141,6 +156,7 @@ export function useHeroExit(ref, exit) {
     let offScroll;
     const follow = (lenis) => {
       offScroll?.();
+      hasLenis = Boolean(lenis);
       if (lenis) offScroll = lenis.on("scroll", onScroll);
       else {
         window.addEventListener("scroll", onScroll, { passive: true });
@@ -151,15 +167,25 @@ export function useHeroExit(ref, exit) {
     follow(getLenis());
 
     // Re-measure when the hero or the target changes size, then redo the frame.
+    // (The observer covers window resizes: the hero's box follows them.)
+    let observed = null;
+    const watchTarget = () => {
+      const t = findTarget();
+      if (t === observed) return;
+      if (observed) ro.unobserve(observed);
+      if ((observed = t)) ro.observe(t);
+    };
     const remeasure = () => {
+      watchTarget();
       measure();
       update();
     };
     const ro = new ResizeObserver(remeasure);
     ro.observe(hero);
-    const target = document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)");
-    if (target) ro.observe(target);
-    window.addEventListener("resize", remeasure);
+    // About's section too, in case the target moves without the hero resizing.
+    const about = document.getElementById("about");
+    if (about) ro.observe(about);
+    watchTarget();
     // The arrival finishing hands the transforms over.
     const mo = new MutationObserver(() => update());
     mo.observe(hero, { attributes: true, attributeFilter: ["data-arrival"] });
@@ -169,8 +195,11 @@ export function useHeroExit(ref, exit) {
       offScroll?.();
       ro.disconnect();
       mo.disconnect();
-      window.removeEventListener("resize", remeasure);
       cancelAnimationFrame(raf);
+      // Leave the hero on its plain styles.
+      delete hero.dataset.exit;
+      for (const [node, props] of written) for (const prop of Object.keys(props)) node.style[prop] = REST;
+      exit.current.draw = 1;
     };
   }, [ref, exit]);
 }

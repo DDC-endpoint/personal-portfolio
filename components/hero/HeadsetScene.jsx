@@ -69,6 +69,13 @@ export default function HeadsetScene({ stageRef, exit }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   useEffect(() => invalidate(), [fit, invalidate]);
+  // With no Lenis (reduced motion has no stage; this is the page without it)
+  // the exit asks for its own frames: components/hero/useHeroExit.js.
+  useEffect(() => {
+    if (!exit) return;
+    exit.current.invalidate = invalidate;
+    return () => delete exit.current.invalidate;
+  }, [exit, invalidate]);
 
   // The theme's ink-faint and electric, read where the hero is (a chapter
   // may remap the tokens), again whenever <html> changes theme.
