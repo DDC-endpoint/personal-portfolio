@@ -9,6 +9,7 @@
 
 import sharp from "sharp";
 import { mkdir } from "node:fs/promises";
+import { backdropColour, floodFromBorder } from "./lib/keying.mjs";
 
 const SRC = process.argv[2];
 if (!SRC) {
@@ -33,39 +34,16 @@ const { data, info } = await sharp(SRC)
   .raw()
   .toBuffer({ resolveWithObject: true });
 const W = info.width, H = info.height;
-const px = (i) => [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]];
 
 // Background colour = median of the two top 30×30 corners.
-const samples = [];
-for (let y = 0; y < 30; y++) {
-  for (let x = 0; x < 30; x++) samples.push(px(y * W + x), px(y * W + W - 1 - x));
-}
-const bg = [0, 1, 2].map((c) => samples.map((q) => q[c]).sort((a, b) => a - b)[samples.length >> 1]);
-const dist = (i) => {
-  const p = px(i);
-  return Math.hypot(p[0] - bg[0], p[1] - bg[1], p[2] - bg[2]);
-};
+const bg = backdropColour(data, W);
 
 // Flood-fill the background from the frame border. The shirt/collar region
 // (original-photo coords x 432–719, y > 666) is never keyed: the light-blue
 // collar is too close to the grey backdrop.
 const protectedArea = (x, y) => x > 432 * s && x < 719 * s && y > 666 * s;
 const T = 22;
-const mask = new Uint8Array(W * H);
-const stack = [];
-for (let x = 0; x < W; x++) stack.push(x, (H - 1) * W + x);
-for (let y = 0; y < H; y++) stack.push(y * W, y * W + W - 1);
-while (stack.length) {
-  const i = stack.pop();
-  if (mask[i] || dist(i) > T) continue;
-  const x = i % W, y = (i / W) | 0;
-  if (protectedArea(x, y)) continue;
-  mask[i] = 1;
-  if (x > 0) stack.push(i - 1);
-  if (x < W - 1) stack.push(i + 1);
-  if (y > 0) stack.push(i - W);
-  if (y < H - 1) stack.push(i + W);
-}
+const mask = floodFromBorder(data, W, H, bg, T, { skip: protectedArea });
 
 // Feather the mask by 1.2 px, then assemble RGBA.
 const alpha = Buffer.alloc(W * H);

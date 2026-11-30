@@ -1,8 +1,9 @@
 // V5 hero cut-out: turns the navy-hoodie portrait into a keyed, metadata-free
 // WebP with alpha at two widths (public/hero/hoodie@1000.webp, @640.webp).
-// The keying follows scripts/process-portrait.mjs (corner-median background,
-// flood fill from the frame border), then adds a matte for the edge band so
-// hair and ears carry no grey fringe on ivory or navy.
+// The keying shares scripts/lib/keying.mjs with process-portrait.mjs
+// (corner-median background, flood fill from the frame border), then adds a
+// matte for the edge band so hair and ears carry no grey fringe on ivory or
+// navy.
 //
 // Usage: node scripts/process-hoodie.mjs "<path to Calm Portrait in a Navy Hoodie.png>"
 // The original stays OUTSIDE the repo — never copy it in. sharp strips all
@@ -11,6 +12,8 @@
 
 import sharp from "sharp";
 import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { backdropColour, floodFromBorder } from "./lib/keying.mjs";
 
 const SRC = process.argv[2];
 if (!SRC) {
@@ -21,17 +24,32 @@ if (!SRC) {
 // Source is 1122×1402, already 4:5 within a pixel. Trim to an exact 4:5 box
 // that keeps the bottom edge, so the shoulders sit on the frame's bottom edge
 // and the ~120 px above the hair stays as headroom for the 3D headset band.
+const SRC_W = 1122, SRC_H = 1402;
 const CROP = { left: 1, top: 2, width: 1120, height: 1400 };
 const WIDTHS = [1000, 640];
+const OUT_DIR = fileURLToPath(new URL("../public/hero/", import.meta.url));
 
 // Keying constants.
 const T = 20; // flood threshold: colour distance from the backdrop
+const FLOOD_WARMTH = 10; // the flood never takes a pixel with R − B above this
 const BAND = 10; // px inside the flood edge that get a matted alpha
+// Skin only mixes with the backdrop in its 1–2 px anti-aliased rim, and lit
+// skin is colour-identical to a skin/grey mix, so where F is skin (R − B of F
+// above SKIN_WARM; hair's F is 5–41, skin's 62–85) the band is SKIN_BAND px.
+const SKIN_WARM = 50, SKIN_BAND = 3;
 const ERODE = 0.1; // alpha below this goes to 0; the rest is rescaled
 const MIN_SPAN = 40; // |F − B| below this is too ambiguous to matte: keep opaque
-// Lit-skin guard (step 3): red this far above the backdrop's, R − B above
-// LIT_WARM, and at least LIT_DEPTH px inside the backdrop edge.
-const LIT_R = 2, LIT_WARM = 20, LIT_DEPTH = 3;
+// Lit-skin guard (step 3). A band pixel stays solid when all three hold:
+// - LIT_R: its red is more than this above the local backdrop's;
+// - LIT_WARM: its R − B is above this;
+// - LIT_DEPTH: it is at least this many px inside the backdrop edge.
+const LIT_R = 2, LIT_WARM = 10, LIT_DEPTH = 3;
+
+const meta = await sharp(SRC).metadata();
+if (meta.width !== SRC_W || meta.height !== SRC_H) {
+  console.error(`expected the ${SRC_W}×${SRC_H} hoodie portrait, got ${meta.width}×${meta.height}: the crop is fixed to that photo`);
+  process.exit(1);
+}
 
 const { data, info } = await sharp(SRC)
   .extract(CROP)
@@ -43,31 +61,12 @@ const px = (i) => [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]];
 
 // Backdrop colour = median of the two top 30×30 corners (the bottom corners
 // are hoodie).
-const samples = [];
-for (let y = 0; y < 30; y++) {
-  for (let x = 0; x < 30; x++) samples.push(px(y * W + x), px(y * W + W - 1 - x));
-}
-const bg = [0, 1, 2].map((c) => samples.map((q) => q[c]).sort((a, b) => a - b)[samples.length >> 1]);
-const dist = (i) => {
-  const p = px(i);
-  return Math.hypot(p[0] - bg[0], p[1] - bg[1], p[2] - bg[2]);
-};
+const bg = backdropColour(data, W);
 
-// 1. Flood-fill the backdrop from the frame border.
-const isBg = new Uint8Array(N);
-const stack = [];
-for (let x = 0; x < W; x++) stack.push(x, (H - 1) * W + x);
-for (let y = 0; y < H; y++) stack.push(y * W, y * W + W - 1);
-while (stack.length) {
-  const i = stack.pop();
-  if (isBg[i] || dist(i) > T) continue;
-  isBg[i] = 1;
-  const x = i % W, y = (i / W) | 0;
-  if (x > 0) stack.push(i - 1);
-  if (x < W - 1) stack.push(i + 1);
-  if (y > 0) stack.push(i - W);
-  if (y < H - 1) stack.push(i + W);
-}
+// 1. Flood-fill the backdrop from the frame border. The warmth gate keeps the
+// flood out of lit skin: specular highlights on the ear lobes sit within T of
+// the grey but are warm (R − B 18–30), while the backdrop is neutral (0–4).
+const isBg = floodFromBorder(data, W, H, bg, T, { maxWarmth: FLOOD_WARMTH });
 
 // 2. Grow layers out of a seed region (8-connected BFS), carrying a colour
 // estimate: each new pixel takes the mean colour of its already-reached
@@ -190,7 +189,8 @@ for (let i = 0; i < N; i++) {
       const proj = ((P[0] - B[0]) * d[0] + (P[1] - B[1]) * d[1] + (P[2] - B[2]) * d[2]) / span2;
       // Full matte at the outer half of the band, easing to opaque at its
       // inner edge so no seam shows where the band meets the solid subject.
-      const depth = smooth(BAND / 2, BAND, fromBg.layer[i]);
+      const bw = F[0] - F[2] > SKIN_WARM ? SKIN_BAND : BAND;
+      const depth = smooth(bw / 2, bw, fromBg.layer[i]);
       a = Math.min(1, Math.max(0, (proj - ERODE) / (1 - ERODE)));
       a += (1 - a) * depth;
       const solved = P.map((p, c) => Math.min(255, Math.max(0, B[c] + (p - B[c]) / Math.max(a, 1e-3))));
@@ -242,12 +242,51 @@ for (let i = 0; i < N; i++) {
 }
 for (const [i, m] of caps) for (let c = 0; c < 3; c++) rgba[i * 4 + c] = rgba[m * 4 + c];
 
-await mkdir("public/hero", { recursive: true });
+// 5. Resize and encode. A premultiplied Lanczos resize divides ringing by
+// near-zero alpha and leaves wild colours on almost-transparent pixels, which
+// the encoder's 4:2:0 chroma then smears into the visible edge (red specks on
+// the hood). So the subject colour is bled BLEED px into the transparent area
+// and colour and alpha are resized as separate channels: nothing is divided.
+const BLEED = 6;
+const rgb = Buffer.alloc(N * 3);
+const reached = new Uint8Array(N);
+let front = [];
+for (let i = 0; i < N; i++) {
+  rgb[i * 3] = rgba[i * 4]; rgb[i * 3 + 1] = rgba[i * 4 + 1]; rgb[i * 3 + 2] = rgba[i * 4 + 2];
+  if (rgba[i * 4 + 3] > 0) { reached[i] = 1; front.push(i); }
+}
+for (let L = 0; L < BLEED && front.length; L++) {
+  const next = [];
+  for (const i of front) {
+    const x0 = i % W, y0 = (i / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = x0 + dx, y = y0 + dy;
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const j = y * W + x;
+      if (reached[j]) continue;
+      reached[j] = 1;
+      rgb[j * 3] = rgb[i * 3]; rgb[j * 3 + 1] = rgb[i * 3 + 1]; rgb[j * 3 + 2] = rgb[i * 3 + 2];
+      next.push(j);
+    }
+  }
+  front = next;
+}
+const alpha = Buffer.alloc(N);
+for (let i = 0; i < N; i++) alpha[i] = rgba[i * 4 + 3];
+
+await mkdir(OUT_DIR, { recursive: true });
 for (const w of WIDTHS) {
-  const out = `public/hero/hoodie@${w}.webp`;
+  const out = `${OUT_DIR}hoodie@${w}.webp`;
   const h = (w * 5) / 4;
-  await sharp(rgba, { raw: { width: W, height: H, channels: 4 } })
-    .resize(w, h)
+  const colour = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(w, h).raw().toBuffer();
+  const a = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).resize(w, h).extractChannel(0).raw().toBuffer();
+  if (colour.length !== w * h * 3 || a.length !== w * h) throw new Error("unexpected resize buffer shape");
+  const joined = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    joined[i * 4] = colour[i * 3]; joined[i * 4 + 1] = colour[i * 3 + 1]; joined[i * 4 + 2] = colour[i * 3 + 2];
+    joined[i * 4 + 3] = a[i];
+  }
+  await sharp(joined, { raw: { width: w, height: h, channels: 4 } })
     .webp({ quality: 80, alphaQuality: 90, effort: 6, smartSubsample: true })
     .toFile(out);
   console.log(`${out}: ${w}×${h}`);
