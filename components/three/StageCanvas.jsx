@@ -15,7 +15,7 @@ const PROBE_FRAMES = 60;
 
 // Times PROBE_FRAMES rendered frames: the canvas only draws on demand, so
 // each frame asks for one. Calls back with the median frame time in ms.
-function probeFrames(invalidate, done) {
+function timeFrames(invalidate, done) {
   const deltas = [];
   let last;
   let raf = requestAnimationFrame(function step(t) {
@@ -26,6 +26,39 @@ function probeFrames(invalidate, done) {
     raf = requestAnimationFrame(step);
   });
   return () => cancelAnimationFrame(raf);
+}
+
+// The frame probe times a scene running (design § 7: the first ~1 s of the
+// hero rendering), not the canvas: it starts once a scene has drawn its first
+// frame (its chunk, its model and its textures in), which is when the scene
+// reports its box (trackScene). If every scene goes before the 60 frames are
+// in (a page change), the count is dropped and starts again with the next
+// scene: a probe that timed no scene isn't a verdict on the device.
+function probeScenes(control, invalidate) {
+  const live = new Set();
+  let stop = null;
+  let done = false;
+  const unwatch = control.watchScenes({
+    add: (el) => {
+      live.add(el);
+      if (done || stop) return;
+      stop = timeFrames(invalidate, (ms) => {
+        done = true;
+        stop = null;
+        control.reportFrameMs(ms);
+      });
+    },
+    delete: (el) => {
+      live.delete(el);
+      if (live.size || !stop) return;
+      stop();
+      stop = null;
+    },
+  });
+  return () => {
+    stop?.();
+    unwatch();
+  };
 }
 
 // The canvas is fixed and draws on demand, so a scene's View only re-reads
@@ -80,7 +113,7 @@ export default function StageCanvas() {
     canvas.addEventListener("webglcontextlost", onLost);
     stop.current.push(
       () => canvas.removeEventListener("webglcontextlost", onLost),
-      probeFrames(invalidate, (ms) => control.reportFrameMs(ms)),
+      probeScenes(control, invalidate),
       redrawOnScroll(control, invalidate)
     );
   };

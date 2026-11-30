@@ -8,10 +8,13 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 // The device tier for the whole site (lib/deviceTier.js has the rules).
 // "pending" on the server and until the signals are read after mount, so
 // the server HTML and the hydration render both show the scenes' fallbacks.
-// Then: the device signals decide "full", "lite" or "none"; on "full" the
-// Stage mounts and times its first frames (reportFrameMs), which may drop
-// the tier to "lite"; a stage that fails (a lost WebGL context, or an error
-// inside the canvas: stageLost) drops it for good.
+// Then: the device signals (memory, cores, reduced motion, WebGL) decide
+// "full", "lite" or "none", on whatever page the visitor lands on. On "full"
+// the Stage mounts once a page has a scene (wantStage) and times that
+// scene's first frames (reportFrameMs), which may drop the tier to "lite";
+// a stage that fails (a lost WebGL context, or an error inside the canvas:
+// stageLost) drops it for good. A page with no scene never mounts the Stage,
+// so nothing there is timed: the probe only ever times a scene running.
 const TierContext = createContext("pending");
 const LayoutContext = createContext(null);
 const ReadyContext = createContext(false);
@@ -29,14 +32,17 @@ export const useTier = () => useContext(TierContext);
 // moves the page below #work: LayoutAnchor keeps the visitor's place.
 export const useLayoutTier = () => useContext(LayoutContext);
 
-// True once the tier is "full" and the first page has been revealed: the
-// 3D code (the Stage's and every scene's) loads only then, so it never
-// competes with the first paint.
+// True once the tier is "full", the first page has been revealed and a page
+// has a scene: the 3D code (the Stage's and every scene's) loads only then,
+// so it never competes with the first paint, and a page without 3D never
+// loads it. Once true it stays (the Stage outlives page changes).
 export const useStageReady = () => useContext(ReadyContext);
 
 // The 3D side's channel back:
+//   wantStage(): a SceneView is mounted (a page with 3D);
 //   reportFrameMs(ms), stageLost(): the Stage's frame probe and failures;
-//   trackScene(el) -> untrack: a live scene's box, for the Stage to watch;
+//   trackScene(el) -> untrack: a live scene's box (it has drawn its first
+//     frame), for the Stage to watch;
 //   watchScenes({ add(el), delete(el) }) -> unwatch: the Stage's side of it.
 export const useTierControl = () => useContext(ControlContext);
 
@@ -60,6 +66,7 @@ export default function TierProvider({ children }) {
   const [tier, setTier] = useState("pending");
   const [layoutTier, setLayoutTier] = useState(null);
   const [revealed, setRevealed] = useState(false);
+  const [wanted, setWanted] = useState(false);
   const probe = useRef({ frameMs: undefined, lost: false, override: undefined, webgl: undefined });
   const scenes = useRef({ els: new Set(), watchers: new Set() });
   // Re-decides if the visitor turns reduced motion on or off. Its value
@@ -96,8 +103,13 @@ export default function TierProvider({ children }) {
 
   const control = useMemo(
     () => ({
+      wantStage() {
+        setWanted(true);
+      },
       reportFrameMs(ms) {
         probe.current.frameMs = ms;
+        // For tests and debugging: the probe ran, and what it timed.
+        document.documentElement.dataset.frameProbe = ms.toFixed(1);
         setTier(decide());
       },
       stageLost() {
@@ -127,7 +139,7 @@ export default function TierProvider({ children }) {
     <ControlContext.Provider value={control}>
       <TierContext.Provider value={tier}>
         <LayoutContext.Provider value={layoutTier}>
-          <ReadyContext.Provider value={tier === "full" && revealed}>
+          <ReadyContext.Provider value={tier === "full" && revealed && wanted}>
             <LayoutAnchor layoutTier={layoutTier}>{children}</LayoutAnchor>
           </ReadyContext.Provider>
         </LayoutContext.Provider>

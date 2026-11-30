@@ -16,8 +16,8 @@ const SCENE_PAGE = "/";
 
 // Headless Chromium draws WebGL with SwiftShader, a software renderer: Home
 // runs at ~33 ms a frame there, so on desktop the frame probe rightly drops
-// the tier to "lite" about 2 s after the canvas mounts. Tests that need the
-// canvas to stay use ?tier=full, which skips the device check.
+// the tier to "lite" once it has timed the first scene. Tests that need
+// the canvas to stay use ?tier=full, which skips the device check.
 
 test("the stage's canvas mounts once the curtain is idle", async ({ page }) => {
   const errors = trackErrors(page);
@@ -136,4 +136,57 @@ test("a scene whose 3D chunk fails keeps its fallback, not an error page", async
   await expect(page.locator("h1")).toContainText("Damian");
   await expect(page.getByText(/Application error|client-side exception/i)).toHaveCount(0);
   await expect(page.locator("nextjs-portal [data-nextjs-dialog]")).toBeHidden();
+});
+
+// A page without a scene never loads the 3D (V5 final review I2): no stage,
+// no three/fiber/drei chunk, no frame probe.
+test("/privacy mounts no stage and loads no 3D code", async ({ page }) => {
+  const errors = trackErrors(page);
+  const three = [];
+  page.on("response", async (res) => {
+    if (!res.url().includes("/_next/static/chunks/")) return;
+    const body = await res.text().catch(() => "");
+    // three's renderer, or the module defining the Stage's canvas (not the
+    // small next/dynamic loader that names it).
+    if (body.includes("WebGLRenderer") || body.includes('StageCanvas.jsx [app-client] (ecmascript)"')) three.push(res.url());
+  });
+  await page.goto("/privacy");
+  await idle(page);
+  await page.waitForTimeout(SETTLE);
+  await expect(stage(page)).toHaveCount(0);
+  expect(three).toEqual([]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-frame-probe");
+  expect(errors).toEqual([]);
+});
+
+// The frame probe times a scene running, never a page without one: a desktop
+// visitor who lands on /services (no scene, so no stage and no verdict) still
+// gets the arc and the collage on Home, with ?tier unset (the real path).
+// Headless Chromium draws with SwiftShader, so the probe's verdict on Home
+// may be "lite": the layout keeps the first decision either way.
+test("/services then Home: the probe waits for a scene, and the layout is the desktop one", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "desktop layout");
+  await page.addInitScript(() => {
+    // The scenes live when the probe's verdict lands (before React renders
+    // it: a "lite" verdict takes the scenes down again).
+    new MutationObserver(() => {
+      if (document.documentElement.dataset.frameProbe && window.__liveAtVerdict === undefined)
+        window.__liveAtVerdict = document.querySelectorAll('[data-scene="live"]').length;
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-frame-probe"] });
+  });
+  await page.goto("/services");
+  await idle(page);
+  await page.waitForTimeout(SETTLE);
+  await expect(stage(page)).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-frame-probe");
+  await page.evaluate(() => document.querySelector('header a[href="/"]').click());
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#work")).toHaveAttribute("data-arc-mode", "arc", { timeout: 10_000 });
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "collage");
+  // The stage comes with Home's scenes, and the probe runs once one has drawn.
+  await expect(page.locator("html")).toHaveAttribute("data-frame-probe", /\d/, { timeout: 20_000 });
+  expect(await page.evaluate(() => window.__liveAtVerdict)).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  await expect(page.locator("#work")).toHaveAttribute("data-arc-mode", "arc");
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "collage");
 });
