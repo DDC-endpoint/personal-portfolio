@@ -1,0 +1,105 @@
+import { test, expect } from "@playwright/test";
+import { trackErrors } from "./helpers";
+
+// /work/<slug>, V5 (docs/v5/design.md § 9): one case study per project. The
+// pages are static, so the text checks hold with the server HTML only; the
+// motion has a still state, so none of these wait on it.
+const PROJECTS = [
+  ["interact-district-3220", "Interact District 3220", "https://www.interactdistrict3220.org/"],
+  ["aloys-travels", "Aloys Travels", "https://aloys-travels.com/"],
+  ["danella-de-cruz", "Danella De Cruz", "https://danelladc.com"],
+  ["spades-solutions", "Spades Solutions", "https://ddc-endpoint.github.io/spades-solutions/index.html"],
+  ["kahatagaha-graphite", "Kahatagaha Graphite", "https://ddc-endpoint.github.io/kgll-website/"],
+  ["portfolio", "This Portfolio", "/"],
+  ["personal-dashboard", "Personal Dashboard", "https://ddc-endpoint.github.io/personal-dashboard/"],
+  ["ai-studio", "ai-studio", "https://studio.damiandc.com/"],
+];
+const SLUGS = PROJECTS.map(([slug]) => slug);
+const more = (page) => page.locator("[data-more-projects] a");
+
+test.describe("every case study", () => {
+  for (const [i, [slug, title, href]] of PROJECTS.entries()) {
+    test(`/work/${slug}`, async ({ page }) => {
+      const errors = trackErrors(page);
+      const res = await page.goto(`/work/${slug}`);
+      expect(res.status()).toBe(200);
+      await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toHaveCount(1);
+      await expect(page).toHaveTitle(`${title} — Case study · Damian De Cruz`);
+      expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe(`https://damiandc.com/work/${slug}`);
+
+      const live = page.getByRole("link", { name: /Visit live/ });
+      await expect(live).toHaveAttribute("href", href);
+      await expect(live).toHaveAttribute("target", "_blank");
+
+      // The hero shot is the zoom target (Task 25): the file is either the hero or, in dev, the card's shot.
+      const hero = page.locator(`img[data-zoom-target="${slug}"]`);
+      await expect(hero).toHaveAttribute("src", new RegExp(`/projects/${slug}(/hero)?\\.webp`));
+
+      const links = more(page);
+      await expect(links).toHaveCount(2);
+      for (const k of [0, 1]) {
+        await expect(links.nth(k)).toHaveAttribute("href", `/work/${SLUGS[(i + 1 + k) % SLUGS.length]}`);
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("the last project's More projects wrap round to the first two", async ({ page }) => {
+    await page.goto("/work/ai-studio");
+    await expect(more(page).nth(0)).toHaveAttribute("href", `/work/${SLUGS[0]}`);
+    await expect(more(page).nth(1)).toHaveAttribute("href", `/work/${SLUGS[1]}`);
+  });
+});
+
+test("an unknown slug is a 404", async ({ page }) => {
+  expect((await page.goto("/work/nope")).status()).toBe(404);
+});
+
+test("the sitemap lists the eight case studies", async ({ request }) => {
+  const xml = await (await request.get("/sitemap.xml")).text();
+  const urls = [...xml.matchAll(/<loc>(https:\/\/damiandc\.com\/work\/[^<]+)<\/loc>/g)].map((m) => m[1]);
+  expect(urls.sort()).toEqual(SLUGS.map((s) => `https://damiandc.com/work/${s}`).sort());
+});
+
+test("ai-studio has no mosaic and no phone frame", async ({ page }) => {
+  await page.goto("/work/ai-studio");
+  await expect(page.locator("[data-mosaic]")).toHaveCount(0);
+  await expect(page.locator("[data-phone-frame]")).toHaveCount(0);
+});
+
+test("aloys-travels has the phone frame and a six-page mosaic", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  await expect(page.locator("[data-phone-frame]")).toHaveCount(1);
+  await expect(page.locator("[data-mosaic] img")).toHaveCount(6);
+});
+
+test("spades-solutions shows 'not launched' beside its live (GitHub Pages) link", async ({ page }) => {
+  await page.goto("/work/spades-solutions");
+  await expect(page.getByText(/not launched/i).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Visit live/ })).toHaveAttribute("href", "https://ddc-endpoint.github.io/spades-solutions/index.html");
+});
+
+test("the media run is a navy chapter, the hero and More projects are not", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  await expect(page.locator('[data-case-media][data-chapter="navy"]')).toHaveCount(1);
+  await expect(page.locator("[data-case-hero][data-chapter], [data-more-projects][data-chapter]")).toHaveCount(0);
+});
+
+test.describe("no JS", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the text, the live link and the images are in the server HTML", async ({ page }) => {
+    await page.goto("/work/aloys-travels");
+    await expect(page.getByRole("heading", { level: 1, name: "Aloys Travels", exact: true })).toHaveCount(1);
+    await expect(page.getByText("How do you make a booking site sell the journey?")).toBeVisible();
+    await expect(page.getByText("Every tour and every place, one booking form away.").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Visit live/ })).toHaveAttribute("href", "https://aloys-travels.com/");
+    await expect(page.locator("[data-mosaic] img")).toHaveCount(6);
+  });
+});
+
+test("a More projects card click lands on its case study", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  await more(page).first().click();
+  await expect(page).toHaveURL(/\/work\/danella-de-cruz$/, { timeout: 10_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Danella De Cruz", exact: true })).toHaveCount(1);
+});

@@ -67,4 +67,12 @@ describe("pageOf", () => {
     expect(pageOf("/no-such-page")).toBeNull();
     expect(pageOf("/lab")).toBeNull();
   });
+  test("names a case study by its known slug, with or without a trailing slash", () => {
+    expect(pageOf("/work/aloys-travels")).toBe("/work/aloys-travels");
+    expect(pageOf("/work/aloys-travels/")).toBe("/work/aloys-travels");
+  });
+  test("is null for an unknown case study, or /work itself", () => {
+    expect(pageOf("/work/nope")).toBeNull();
+    expect(pageOf("/work")).toBeNull();
+  });
 });
