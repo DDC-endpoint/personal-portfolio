@@ -73,11 +73,22 @@ test("reduced motion never scrambles", async ({ page }) => {
 test("a mono label decodes with no wipe block on it", async ({ page }) => {
   await page.goto("/");
   const label = page.locator("#about h2.section-label");
+  // Record the label's state from before the scroll, so a short decode between polls is still seen.
+  await label.evaluate((el) => {
+    const h = (window.__labelHistory = { busy: false, blocks: 0 });
+    const look = () => {
+      if (el.getAttribute("aria-busy") === "true") h.busy = true;
+      h.blocks += el.querySelectorAll("[data-wipe-block], [data-wipe]").length;
+    };
+    new MutationObserver(look).observe(el, { attributes: true, childList: true, subtree: true, characterData: true });
+    look();
+  });
   await page.locator("#about").scrollIntoViewIfNeeded();
-  await expect.poll(() => label.getAttribute("aria-busy"), { timeout: 3000 }).toBe("true");
+  await expect.poll(() => page.evaluate(() => window.__labelHistory.busy), { timeout: 3000 }).toBe(true);
   expect(await label.evaluate((el) => /mono/i.test(getComputedStyle(el).fontFamily) || /jetbrains/i.test(getComputedStyle(el).fontFamily))).toBe(true);
-  await expect(label.locator("[data-wipe-block], [data-wipe]")).toHaveCount(0);
   await expect(label.locator("[data-letters]")).toHaveText("§ 01 — About", { timeout: 1500 });
+  await expect(label.locator("[data-wipe-block], [data-wipe]")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__labelHistory.blocks)).toBe(0);
 });
 
 test("site-wide: nothing that wipes is mono, nothing that decodes is serif", async ({ page }) => {
@@ -97,7 +108,9 @@ test("site-wide: nothing that wipes is mono, nothing that decodes is serif", asy
       const serif = (f) => /instrument/i.test(f);
       const out = [];
       for (const el of document.querySelectorAll("[data-wipe]")) if (mono(family(el))) out.push(`wipe+mono: ${el.textContent.slice(0, 30)}`);
-      for (const el of document.querySelectorAll("[data-letters]")) if (serif(family(el))) out.push(`decode+serif: ${el.textContent.slice(0, 30)}`);
+      // Every decode surface: DecodeLabel, the HUD, the Timeline year, the YearCounter caption, the loader's text.
+      const decode = "[data-letters], [data-hud-decode], [data-year], [data-counter-caption], [data-decode-text]";
+      for (const el of document.querySelectorAll(decode)) if (serif(family(el))) out.push(`decode+serif: ${el.textContent.slice(0, 30)}`);
       return out;
     });
     expect(bad, path).toEqual([]);

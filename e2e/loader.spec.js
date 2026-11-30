@@ -103,7 +103,7 @@ async function sampleDecode(page) {
       if (run === "running") {
         out.ran = true;
         out.frames++;
-        out.blocks += root.querySelectorAll(".ml-block, [data-wipe-block]").length;
+        out.blocks += root.querySelectorAll("[data-wipe-block]").length;
         for (const line of root.querySelectorAll("[data-decode-text]")) {
           const real = [...line.querySelectorAll(".ml-real")].map((r) => r.textContent).join("").replace(/ /g, "");
           const shown = [...line.querySelectorAll(".ml-ov")].map((o) => o.textContent).join("").replace(/ /g, "");

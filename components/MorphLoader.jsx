@@ -127,8 +127,8 @@ export default function MorphLoader({ onDone }) {
     let last = t0, raf = 0, shown = -1;
     let radii = TARGETS[0].slice(), trail = radii.slice(), target = 1, swapAt = 0.8, t = 0;
     let p = 0, speed = 70, phase = "load", phaseAt = 0;
-    // The decode: not started (wipeAt null), running, or finished.
-    let wipeAt = null, wipeDone = false, wipeTotal = 0;
+    // The decode: not started (decodeAt null), running, or finished.
+    let decodeAt = null, decodeDone = false, decodeTotal = 0;
     // The count the server HTML's script has reached, and whether the
     // scripts came late (lib/loader.js → LOAD.late).
     const early = window.__ddcCount;
@@ -138,21 +138,21 @@ export default function MorphLoader({ onDone }) {
     }
     const late = t0 > LOAD.late * 1000;
 
-    const finishWipe = () => {
-      wipeDone = true;
+    const finishDecode = () => {
+      decodeDone = true;
       for (const l of lines) for (const x of l.parts) x.ov.textContent = "";
       root.dataset.run = "done";
     };
-    const startWipe = (now) => {
+    const startDecode = (now) => {
       // Already revealed by the CSS failsafe: don't decode it a second time.
-      if (getComputedStyle(lines[0].parts[0].real).visibility === "visible") return finishWipe();
-      wipeAt = now;
-      wipeTotal = (lines.length - 1) * opts.staggerMs + opts.ms;
+      if (getComputedStyle(lines[0].parts[0].real).visibility === "visible") return finishDecode();
+      decodeAt = now;
+      decodeTotal = (lines.length - 1) * opts.staggerMs + opts.ms;
       root.dataset.run = "running";
     };
-    const wipeFrame = (now) => {
-      const tw = now - wipeAt;
-      if (tw >= wipeTotal) return finishWipe();
+    const decodeFrame = (now) => {
+      const tw = now - decodeAt;
+      if (tw >= decodeTotal) return finishDecode();
       lines.forEach((l, i) => {
         const elapsed = tw - i * opts.staggerMs;
         // A later line is blank until its start; then it re-rolls every tick.
@@ -200,7 +200,7 @@ export default function MorphLoader({ onDone }) {
         if (el - phaseAt > SETTLE_S[kind]) {
           phase = "done";
           root.dataset.phase = "done";
-          if (!wipeDone) finishWipe();
+          if (!decodeDone) finishDecode();
           done.current?.();
         }
       }
@@ -220,8 +220,8 @@ export default function MorphLoader({ onDone }) {
       }
       // The decode starts once the fonts are in (or after FONT_WAIT), so the
       // monospace never swaps mid-run.
-      if (wipeAt === null && !wipeDone && (fonts.done || el >= FONT_WAIT)) startWipe(now);
-      if (wipeAt !== null && !wipeDone) wipeFrame(now);
+      if (decodeAt === null && !decodeDone && (fonts.done || el >= FONT_WAIT)) startDecode(now);
+      if (decodeAt !== null && !decodeDone) decodeFrame(now);
       if (phase !== "done") raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -231,7 +231,7 @@ export default function MorphLoader({ onDone }) {
   return (
     <div ref={rootRef} data-nosnippet="" className="morph-loader absolute inset-y-0 grid place-content-center justify-items-center gap-[22px]"
       // The CSS failsafe that shows the text if the scripts never start the
-      // wipe: LOAD.max plus half a second (globals.css → ml-late).
+      // decode: LOAD.max plus half a second (globals.css → ml-late).
       style={{ "--ml-late": `${LOAD.max + 0.5}s` }}>
       <div data-orb className="relative aspect-square">
         <svg viewBox="0 0 100 100" className="absolute -inset-[10%] h-[120%] w-[120%] overflow-visible">
