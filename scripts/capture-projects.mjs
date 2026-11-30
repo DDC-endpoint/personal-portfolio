@@ -108,7 +108,7 @@ const assertClean = async (page, file) => {
   if (consent) throw new Error(`${file}: a cookie/consent button is still showing`);
   const text = await page.evaluate(() => document.body.innerText);
   if (/Error 1034/i.test(text)) throw new Error(`${file}: Cloudflare Error 1034 page`);
-  if (/(?:\d{1,3}\.){3}\d{1,3}/.test(text)) throw new Error(`${file}: an IPv4 address is on the page`);
+  if (/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/.test(text)) throw new Error(`${file}: an IPv4 address is on the page`);
 };
 
 const save = async (page, file) => {
