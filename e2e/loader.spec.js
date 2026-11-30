@@ -56,6 +56,56 @@ test("the loader's text is in the server HTML, readable without JS", async ({ re
   expect(html).not.toContain("°");
 });
 
+// Samples every animation frame while the wipe runs (a run's start is
+// data-run="running", its end "done"). A gap is a frame where some line still
+// has unrevealed characters but no block is visible, or where the visible
+// block is more than a character from the reveal edge. `tail` counts frames
+// after the block has left the last line, with the noise still resolving
+// (by design, as in the headings).
+async function sampleWipe(page) {
+  await page.addInitScript(() => {
+    const out = (window.__wipe = { frames: 0, gaps: [], adjacency: [], tail: 0, ran: false });
+    const tick = () => {
+      const root = document.querySelector(".morph-loader");
+      const run = root?.dataset.run;
+      if (run === "running") {
+        out.ran = true;
+        out.frames++;
+        const lines = [...root.querySelectorAll("[data-wipe-text]")].map((l) => [...l.querySelectorAll(".ml-part")].filter((p) => p.querySelector(".ml-real").offsetWidth > 0));
+        const sums = lines.map((parts) => ({
+          rev: parts.reduce((n, p) => n + p.querySelector(".ml-ov").textContent.length, 0),
+          len: parts.reduce((n, p) => n + p.querySelector(".ml-real").textContent.length, 0),
+        }));
+        const visible = lines.flat().filter((p) => p.querySelector(".ml-block").style.visibility === "visible");
+        const unrevealed = sums.some((x) => x.rev < x.len);
+        if (unrevealed && !visible.length) out.gaps.push({ frame: out.frames, sums });
+        if (!unrevealed && sums.some(() => root.querySelector(".ml-ov")) && [...root.querySelectorAll(".ml-ov")].some((o) => o.textContent) && !visible.length) out.tail++;
+        for (const p of visible) {
+          const w = p.querySelector(".ml-real").offsetWidth, n = p.querySelector(".ml-real").textContent.length;
+          const edge = (p.querySelector(".ml-ov").textContent.length * w) / n;
+          const x = new DOMMatrixReadOnly(getComputedStyle(p.querySelector(".ml-block")).transform).m41;
+          if (Math.abs(x - edge) > (w / n) * 1.5) out.adjacency.push({ frame: out.frames, x, edge });
+        }
+      }
+      if (run !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+test("the wipe's block is visible, at the reveal edge, in every frame it is revealing (full load and reload)", async ({ page }) => {
+  await sampleWipe(page);
+  for (const load of [() => page.goto("/services"), () => page.reload()]) {
+    await load();
+    await page.waitForFunction(() => document.querySelector(".morph-loader")?.dataset.run === "done", null, { timeout: 12000 });
+    const w = await page.evaluate(() => window.__wipe);
+    expect(w.ran).toBe(true);
+    expect(w.frames).toBeGreaterThan(10);
+    expect(w.gaps).toEqual([]);
+    expect(w.adjacency).toEqual([]);
+  }
+});
+
 test("the loader lifts with the middle panel", async ({ page }) => {
   await page.goto("/services");
   await expect(curtain(page)).toHaveAttribute("data-curtain", "lifting", { timeout: 8000 });

@@ -170,12 +170,17 @@ export default function MorphLoader({ onDone }) {
           text = wipeText(l.text, st);
           l.last = { revealed: st.revealed, resolved: st.resolved, at: now };
         }
+        // A part owns the block from its own first character up to the next
+        // visible part's (so the spaces, and a part hidden when the text
+        // stacks, belong to the one before); the block parks at its end.
+        const vis = l.parts.filter((x) => x.real.offsetWidth > 0);
+        for (const x of l.parts) if (text !== null) x.ov.textContent = text.slice(x.off, x.off + x.len);
         for (const x of l.parts) {
-          if (text !== null) x.ov.textContent = text.slice(x.off, x.off + x.len);
+          const k = vis.indexOf(x);
+          const end = k < 0 ? 0 : k < vis.length - 1 ? vis[k + 1].off : len;
           const local = st.block - x.off;
-          // One extra character: the space after a part, so the block never vanishes between parts.
-          const inPart = crossing && local >= 0 && local < x.len + (x === l.parts.at(-1) ? 0 : 1);
-          if (inPart) x.block.style.transform = `translateX(${(local * x.real.offsetWidth) / x.len}px)`;
+          const inPart = crossing && k >= 0 && local >= 0 && st.block < end;
+          if (inPart) x.block.style.transform = `translateX(${(Math.min(local, x.len) * x.real.offsetWidth) / x.len}px)`;
           x.block.style.visibility = inPart ? "visible" : "hidden";
         }
       });
@@ -246,7 +251,10 @@ export default function MorphLoader({ onDone }) {
   }, []);
 
   return (
-    <div ref={rootRef} data-nosnippet="" className="morph-loader absolute inset-y-0 grid place-content-center justify-items-center gap-[22px]">
+    <div ref={rootRef} data-nosnippet="" className="morph-loader absolute inset-y-0 grid place-content-center justify-items-center gap-[22px]"
+      // The CSS failsafe that shows the text if the scripts never start the
+      // wipe: LOAD.max plus half a second (globals.css → ml-late).
+      style={{ "--ml-late": `${LOAD.max + 0.5}s` }}>
       <div data-orb className="relative aspect-square">
         <svg viewBox="0 0 100 100" className="absolute -inset-[10%] h-[120%] w-[120%] overflow-visible">
           <path data-ghost d={FIRST_BLOB} className="fill-none stroke-electric opacity-[0.32] [stroke-width:0.8]" />
