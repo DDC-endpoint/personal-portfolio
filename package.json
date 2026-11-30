@@ -13,7 +13,8 @@
     "process-hoodie": "node scripts/process-hoodie.mjs",
     "capture-projects": "node scripts/capture-projects.mjs",
     "mini-portrait": "node scripts/mini-portrait.mjs",
-    "contributions": "node scripts/fetch-contributions.mjs"
+    "contributions": "node scripts/fetch-contributions.mjs",
+    "build-headset": "node scripts/build-headset.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
