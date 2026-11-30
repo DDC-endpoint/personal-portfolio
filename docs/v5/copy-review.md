@@ -23,12 +23,14 @@ Counts: 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files.
 
 **§ 01 About, manifesto** (`components/About.jsx:31`)
 
-> I'm Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
+> I’m Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
 
 **§ 03 Lens, screen-reader names** (`components/lens/LensCollage.jsx:14`). Not seen on screen; read out by screen readers.
 
-> Photographs drifting at different depths (the 3D scene)
-> Lens photographs (the list of frames)
+> Photographs drifting at different depths
+> Lens photographs
+
+The first names the 3D scene, the second the list of frames.
 
 **§ 04 Selected Work, ai-studio card blurb** (`lib/projects.js:124`). It replaces "In the works · 2026".
 
@@ -52,7 +54,7 @@ For comparison, the Edexcel entry (not a draft) already says: "Pearson Edexcel I
 - Label (line 34-35):
   > Page not found
 - Line under the big 404 (line 37-40):
-  > That page doesn't exist, or it has moved. These will get you somewhere.
+  > That page doesn’t exist, or it has moved. These will get you somewhere.
 - Links: Home, Work, Services (not drafts).
 
 ### Loader
