@@ -36,6 +36,13 @@ test.describe("no JS", () => {
     for (const it of ITEMS) expect(text).toContain(it);
     expect(await allVisible(page)).toBe(true);
   });
+  test("no JS: the panel and its outline show, with no build to wait for", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-terminal]")).toHaveCSS("opacity", "1");
+    await expect(page.locator("[data-terminal]")).not.toHaveAttribute("data-build", /.+/);
+    await expect(page.locator("[data-terminal] + [data-build-outline] rect")).toHaveCount(1);
+    await expect(page.locator("#skills h2")).toContainText("Tools of the");
+  });
 });
 
 test.describe("desktop", () => {
@@ -90,6 +97,8 @@ test.describe("desktop", () => {
     await page.goto("/");
     await hydrated(page);
     await toTerminal(page, 0.5);
+    // The build (outline, fill) comes first; wait until the typing is under way.
+    await expect(page.locator("[data-terminal]")).toHaveAttribute("data-term", "typing", { timeout: 3000 });
     await page.waitForTimeout(300);
     // Typed progress so far, in px; a toggle must neither reset nor freeze it.
     const typed = () => page.evaluate(() => [...document.querySelectorAll('[data-terminal] [data-layout="columns"] [data-k]')].reduce((s, el) => s + el.clientWidth, 0));
@@ -105,6 +114,7 @@ test.describe("desktop", () => {
 test("phones list one folder at a time", async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await page.goto("/");
+  await hydrated(page);
   const layout = page.locator('[data-terminal] [data-layout="folders"]');
   await expect(layout).toBeVisible();
   const cmds = await layout.locator('[data-k^="f:cmd:"]').allTextContents();
@@ -124,6 +134,60 @@ test("reduced motion is fully typed", async ({ page }) => {
     .locator("[data-terminal] [data-layout] [data-cursor]")
     .evaluateAll((els) => els.some((el) => el.getAnimations().length > 0));
   expect(blink).toBe(false);
+});
+
+// The build (docs/v5/design.md § 6.4): once in view, the outline draws (500 ms),
+// the panel fills (300 ms), then the typing starts. data-build goes
+// outline → fill → typing → done; each step's time is recorded as it's set.
+async function recordBuild(page) {
+  await page.addInitScript(() => {
+    window.__build = [];
+    new MutationObserver(() => {
+      const v = document.querySelector("[data-terminal]")?.dataset.build;
+      if (v && v !== window.__build.at(-1)?.v) window.__build.push({ v, t: performance.now() });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-build"] });
+  });
+}
+
+test("builds from its outline, then fills, then types", async ({ page }) => {
+  await recordBuild(page);
+  await page.goto("/");
+  await hydrated(page);
+  // Not in view yet: the build hasn't started.
+  await expect(page.locator("[data-terminal]")).not.toHaveAttribute("data-build", /.+/);
+  await toTerminal(page, 0.5);
+  await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done", { timeout: 10000 });
+  const seq = await page.evaluate(() => window.__build);
+  expect(seq.map((s) => s.v)).toEqual(["outline", "fill", "typing", "done"]);
+  const [outline, fill, typing] = seq;
+  expect(fill.t - outline.t).toBeGreaterThanOrEqual(450);
+  expect(fill.t - outline.t).toBeLessThan(900);
+  expect(typing.t - fill.t).toBeGreaterThanOrEqual(250);
+  // The typed output is the same as before the build.
+  expect(await allVisible(page)).toBe(true);
+  const typed = await page.evaluate(() => [...document.querySelectorAll("[data-terminal] [data-k]")].map((el) => el.textContent));
+  for (const it of ITEMS) expect(typed.join("\n")).toContain(it);
+});
+
+test("the outline is an SVG rect beside the panel", async ({ page }) => {
+  await page.goto("/");
+  const rect = page.locator("[data-terminal] + [data-build-outline] rect");
+  await expect(rect).toHaveCount(1);
+  await expect(page.locator("[data-build-outline]")).toHaveAttribute("aria-hidden", "true");
+});
+
+test("reduced motion: the build is done at once, typed in full, the heading shown", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done");
+  expect(await allVisible(page)).toBe(true);
+  await expect(page.locator("#skills h2")).toHaveAttribute("data-wipe", "done");
+});
+
+test("the heading uses the cursor wipe", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#skills h2")).toHaveAttribute("data-wipe", /idle|running|done/);
+  await expect(page.locator("#skills h2 .sr-only")).toHaveText("Tools of the trade.");
 });
 
 // WCAG relative luminance contrast, from computed rgb() colours.
