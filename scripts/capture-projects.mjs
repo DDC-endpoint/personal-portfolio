@@ -15,6 +15,13 @@
 // behind a login and is skipped. The "portfolio" project is shot from the
 // live https://damiandc.com, not local dev.
 //
+// A failed assertClean() (consent button, Error 1034, IP address) stops the
+// run. After a partial re-run, keep only the files you meant to re-shoot
+// (git checkout the rest).
+//
+// A page path's #fragment names the element to scroll to; when the live page
+// has no such id, CASE_STUDIES[slug].anchors maps the fragment to a selector.
+//
 // A resolver that hands out a stale Cloudflare IP gets Error 1034, a page
 // that prints this machine's public IP: never commit a shot like that (save()
 // throws on "Error 1034", an IPv4 address or a consent button). Pin
@@ -58,14 +65,6 @@ const PREP = {
       timeout: 20000,
     });
     await page.waitForTimeout(500);
-  },
-};
-
-// Anchors that have no id on the live page: the card to scroll to instead.
-const ANCHORS = {
-  "personal-dashboard": {
-    cyber: "section.track-cyber",
-    design: "section.track-design",
   },
 };
 
@@ -131,26 +130,25 @@ const shootAll = async (p) => {
       // Put the target just below any fixed/sticky header; throw if it's missing.
       const found = await page.evaluate(
         ([id, selector]) => {
-          const [css, text] = selector ? selector.split(" >> ") : [];
-          const el = !selector
-            ? document.getElementById(id)
-            : text
-              ? [...document.querySelectorAll(css)].find((e) => e.querySelector("h2")?.textContent.includes(text))
-              : document.querySelector(css);
+          const el = selector ? document.querySelector(selector) : document.getElementById(id);
           if (!el) return false;
           let header = 0;
           for (const e of document.querySelectorAll("body *")) {
             const pos = getComputedStyle(e).position;
             if (pos !== "fixed" && pos !== "sticky") continue;
+            // Header-sized only: not a full-screen layer (grain, curtain, backdrop).
+            if (getComputedStyle(e).pointerEvents === "none") continue;
             const r = e.getBoundingClientRect();
+            if (r.height > innerHeight / 3) continue;
             if (r.top <= 1 && r.bottom > 0 && r.width >= innerWidth * 0.5) header = Math.max(header, r.bottom);
           }
           const top = el.getBoundingClientRect().top + scrollY - (header ? header + 16 : 0);
           window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
-          return true;
+          return Math.round(header) + 1;
         },
-        [hash, ANCHORS[p.slug]?.[hash] ?? null]
+        [hash, c.anchors?.[`#${hash}`] ?? null]
       );
+      console.log(`${url}  header ${found - 1}px`);
       if (!found) throw new Error(`${url}: no element for the anchor #${hash}`);
       await page.waitForTimeout(1500);
     }
