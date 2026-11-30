@@ -1,17 +1,23 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import WorkCard from "./WorkCard";
-import { filterProjects } from "@/lib/portfolio";
-import { EASE } from "@/lib/motion";
+import { columnShift, filterProjects } from "@/lib/portfolio";
+import { getLenis, onLenis } from "@/lib/lenis";
 
-// /portfolio's work: every project, newest first, as a 3-column grid (2 from
-// md, 1 on phones) or as rows (View Morph). A filter fades the cards that
-// leave and glides the rest to their new places; cards that come back fade
-// in. Reduced motion: filter and view changes are instant.
+// /portfolio's work, newest first. Grid: an offset two-column grid from md
+// (the cards keep their DOM order, so the no-JS page and a screen reader read
+// newest first; the right column, every second card, sits 18vh lower and
+// rises by columnShift as the grid scrolls past, so the columns move at
+// different speeds). Phones: one column, no shift. List: numbered rows.
+// A filter or view change remounts the grid, so its cards rise again.
+//
+// The shift is written straight to the right column's transforms from Lenis's
+// scroll event (the native one when the page has no Lenis), never React
+// state. Reduced motion: no shift, and the right column keeps its static
+// offset.
 
 const VIEW = {
-  grid: "grid grid-cols-1 gap-[7vh] md:grid-cols-2 md:gap-x-[2.6vw] md:gap-y-[9vh] lg:grid-cols-3",
+  grid: "grid grid-cols-1 items-start gap-[7vh] md:grid-cols-2 md:gap-x-[2.6vw] md:gap-y-[9vh]",
   list: "grid grid-cols-1 border-t border-rule",
 };
 
@@ -22,37 +28,59 @@ export default function WorkGrid({ filter, view, reduced }) {
 
   useEffect(() => setReady(true), []);
 
-  // A card's column in its row, for the entrance stagger.
-  const columnOf = useCallback((el) => {
+  useEffect(() => {
     const grid = gridRef.current;
-    if (!grid || grid.dataset.view === "list") return 0;
-    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
-    return [...grid.children].indexOf(el.closest("li")) % cols;
-  }, []);
-
-  const fade = reduced ? { duration: 0 } : { duration: 0.52, ease: EASE, delay: 0.12 };
+    if (!grid || view !== "grid" || reduced) return;
+    const wide = window.matchMedia("(min-width: 768px)");
+    const right = () => [...grid.querySelectorAll('[data-col="1"]')];
+    const write = () => {
+      const vh = window.innerHeight;
+      let y = 0;
+      if (wide.matches) {
+        const r = grid.getBoundingClientRect();
+        const progress = Math.min(1, Math.max(0, (vh - r.top) / (r.height + vh)));
+        y = columnShift(progress, 1, vh);
+      }
+      const t = y ? `translate3d(0, ${y.toFixed(1)}px, 0)` : "";
+      for (const el of right()) el.style.transform = t;
+    };
+    let off = null;
+    const follow = (lenis) => {
+      off?.();
+      if (lenis) off = lenis.on("scroll", write);
+      else {
+        window.addEventListener("scroll", write, { passive: true });
+        off = () => window.removeEventListener("scroll", write);
+      }
+    };
+    follow(getLenis());
+    const offLenis = onLenis(follow);
+    window.addEventListener("resize", write);
+    write();
+    return () => {
+      off?.();
+      offLenis();
+      window.removeEventListener("resize", write);
+      for (const el of right()) el.style.transform = "";
+    };
+  }, [view, filter, reduced]);
 
   return (
     <section aria-label="All work" className="px-6 pb-[8vh] pt-[4vh] md:px-10">
-      <LayoutGroup>
-        <ul ref={gridRef} data-work data-view={view} data-ready={String(ready)} className={VIEW[view]}>
-          <AnimatePresence mode="popLayout" initial={false}>
-            {projects.map((p, i) => (
-              <motion.li
-                key={p.slug}
-                layout="position"
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0, transition: fade }}
-                exit={{ opacity: 0, scale: 0.97, transition: reduced ? { duration: 0 } : { duration: 0.18, ease: "easeIn" } }}
-                transition={{ layout: reduced ? { duration: 0 } : { duration: 0.62, ease: EASE } }}
-                className="min-w-0"
-              >
-                <WorkCard project={p} index={i} view={view} columnOf={columnOf} reduced={reduced} />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      </LayoutGroup>
+      <ul key={`${view}-${filter}`} ref={gridRef} data-work data-view={view} data-ready={String(ready)} className={VIEW[view]}>
+        {projects.map((p, i) => {
+          const column = i % 2;
+          return (
+            <li
+              key={p.slug}
+              data-col={column}
+              className={`min-w-0 ${view === "grid" && column === 1 ? "md:mt-[18vh] md:will-change-transform" : ""}`}
+            >
+              <WorkCard project={p} index={i} view={view} column={column} />
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

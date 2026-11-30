@@ -197,20 +197,22 @@ test("landing below the hero gets the finished hero", async ({ page }) => {
 });
 
 test("/services' and /portfolio's headings wait for the lift", async ({ page }) => {
-  for (const [path, sel] of [["/services", "#top h1 > *"], ["/portfolio", "h1 > *"]]) {
+  for (const [path, sel] of [["/services", "#top h1 > *"], ["/portfolio", "h1 > [aria-hidden]"]]) {
     await page.addInitScript((sel) => {
       new MutationObserver(() => {
         if (document.querySelector("[data-curtain]")?.dataset.curtain !== "lifting" || window.__atLift !== undefined) return;
         const el = document.querySelector(sel);
-        if (el) window.__atLift = { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform };
+        if (el) window.__atLift = { opacity: getComputedStyle(el).opacity, transform: getComputedStyle(el).transform, visibility: getComputedStyle(el).visibility };
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-curtain"] });
     }, sel);
     await page.goto(path);
     await gone(page);
     const at = await page.evaluate(() => window.__atLift);
     expect(at, path).toBeTruthy();
-    expect(at.opacity === "0" || at.transform !== "none", `${path}: ${JSON.stringify(at)}`).toBe(true);
+    // /portfolio's heading is a WipeLines (V5): hidden by visibility until it plays.
+    expect(at.opacity === "0" || at.transform !== "none" || at.visibility === "hidden", `${path}: ${JSON.stringify(at)}`).toBe(true);
     await expect(page.locator(sel).first()).toHaveCSS("opacity", "1", { timeout: 4000 });
+    await expect(page.locator(sel).first()).toHaveCSS("visibility", "visible", { timeout: 6000 });
   }
 });
 

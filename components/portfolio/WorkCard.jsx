@@ -1,55 +1,30 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import BrowserFrame from "../projects/BrowserFrame";
-import UpcomingBuild from "./UpcomingBuild";
-import { useTyping } from "./useTyping";
-import { delayFor, ENTRANCE } from "@/lib/portfolio";
-import { EASE, onReveal } from "@/lib/motion";
+import { delayFor } from "@/lib/portfolio";
+import { shotsFor } from "@/lib/caseStudies";
+import { onReveal } from "@/lib/motion";
 
-// One /portfolio card: a browser frame (status dot, the domain typing in,
-// then the screenshot or, for upcoming work, the build loop) over the
-// number, name, year, tags and blurb. It rises as its row enters (never
-// before the curtain clears), staggered by its column (columnOf, from the
-// grid), and types its address as it lands. A live card shows its site's
-// top screenshot (Damian, 2026-10-30: no scroll-through preview; its swap to
-// the full-page capture flashed).
+// One /portfolio card (docs/v5/design.md § 8). Grid: a tall full-bleed shot
+// (the case study's hero) under a navy veil with the title, categories and a
+// "+" corner; the whole card is one link to /work/<slug>, and its shot carries
+// data-zoom="<slug>" for the page transition (Task 25). It rises through a
+// mask wipe (a clip on [data-face], never glyph noise) as its row enters, never
+// before the curtain clears, staggered by its column in the row (`column`, set
+// by the grid). List: a numbered hairline row (number, title, categories, year).
 //
-// Grid | List (View Morph): the frame animates its size with framer's
-// `layout`; the text block animates position only, so its glyphs never
-// squash. Live cards are links (a cover link over the whole card); This
-// Portfolio goes Home; upcoming cards aren't links.
+// The server HTML has the whole card, so no-JS visitors and crawlers get the
+// text, the link and the image; the wipe's start state is hidden only under
+// the js: variant (app/(site)/globals.css).
 
-const GRID = {
-  card: "group relative grid content-start gap-3.5",
-  meta: "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1",
-  title: "text-[clamp(26px,2.3vw,36px)]",
-  tags: "col-start-2 col-span-2 flex flex-wrap gap-x-3 gap-y-1",
-  year: "",
-  blurb: "col-start-2 col-span-2 mt-1 max-w-[44ch] text-[14.5px] leading-normal text-ink-soft",
-};
-const LIST = {
-  card: "group relative grid grid-cols-[88px_minmax(0,1fr)] items-center gap-4 border-b border-rule py-4 md:grid-cols-[132px_minmax(0,1fr)] md:gap-6",
-  meta: "grid grid-cols-[30px_minmax(0,1fr)_auto] items-baseline gap-x-3 md:grid-cols-[44px_minmax(0,1fr)_280px_70px]",
-  title: "text-[clamp(28px,3vw,44px)] transition-colors duration-300 group-hover:text-electric",
-  // One tag per row keeps rows on one line; phones show none.
-  tags: "hidden overflow-hidden whitespace-nowrap md:col-start-3 md:row-start-1 md:flex [&>*+*]:hidden",
-  year: "col-start-3 row-start-1 justify-self-end md:col-start-4",
-  blurb: "hidden",
-};
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
-export default function WorkCard({ project: p, index, view, columnOf, reduced }) {
+export default function WorkCard({ project: p, index, view, column }) {
   const rootRef = useRef(null);
-  const addressRef = useRef(null);
-  const imgRef = useRef(null);
   const [landed, setLanded] = useState(false);
-  const [delay, setDelay] = useState(0);
-  const [onscreen, setOnscreen] = useState(false);
-  const live = p.status === "live";
-  const s = view === "list" ? LIST : GRID;
+  const href = `/work/${p.slug}`;
+  const label = `${p.title}, ${p.year}`;
 
-  // The entrance: once, as the card's row enters.
+  // The entrance: once, as the card enters the viewport.
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -60,7 +35,7 @@ export default function WorkCard({ project: p, index, view, columnOf, reduced })
         if (!e.isIntersecting) return;
         io.disconnect();
         off = onReveal(() => {
-          setDelay(delayFor(columnOf(el)));
+          el.style.setProperty("--in-delay", `${delayFor(column)}ms`);
           setLanded(true);
         });
       },
@@ -71,91 +46,65 @@ export default function WorkCard({ project: p, index, view, columnOf, reduced })
       io.disconnect();
       off();
     };
-  }, [columnOf]);
+  }, [column]);
 
-  // The loops (pulse, build) run only on screen.
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setOnscreen(e.isIntersecting));
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  const typed = useTyping(addressRef, p.domain, landed, delay + ENTRANCE.typeAfterMs);
-
-  // Layout morphs: a capped per-card stagger; instant under reduced motion.
-  const layout = reduced ? { duration: 0 } : { duration: 0.62, ease: EASE, delay: Math.min(index, 7) * 0.028 };
+  if (view === "list") {
+    return (
+      <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in="" className="group relative border-b border-rule">
+        <a
+          href={href}
+          aria-label={label}
+          data-hover
+          className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_280px_70px] md:gap-x-6"
+        >
+          <span className={`${MONO} text-electric`}>{p.n}</span>
+          <h3 className="font-display text-[clamp(28px,3vw,44px)] leading-none text-ink transition-colors duration-300 group-hover:text-electric">{p.title}</h3>
+          <span data-tags className={`hidden truncate ${MONO} text-ink-faint md:block`}>
+            {p.tags[0]}
+          </span>
+          <span className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
+        </a>
+      </div>
+    );
+  }
 
   return (
-    <div
-      ref={rootRef}
-      data-work-card=""
-      data-slug={p.slug}
-      data-onscreen={String(onscreen)}
-      data-in={landed ? "" : undefined}
-      style={{ "--in-delay": `${delay}ms` }}
-      className={s.card}
-    >
-      {live && (
-        <a
-          href={p.href}
-          target={p.self ? undefined : "_blank"}
-          rel={p.self ? undefined : "noopener noreferrer"}
-          aria-label={`${p.title}, ${p.year} ${p.self ? "(home)" : "(opens in a new tab)"}`}
-          data-hover
-          className="absolute inset-0 z-10 rounded-md outline-offset-8 focus-visible:outline-2 focus-visible:outline-electric"
-        />
-      )}
-      <motion.div layout transition={{ layout }} data-frame className="relative min-w-0">
-        <BrowserFrame
-          domain={p.domain}
-          addressRef={addressRef}
-          before={
-            <span
-              data-status
-              data-live={String(live)}
-              title={live ? "Live" : "In progress"}
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? "live-dot bg-live" : "bg-rule"}`}
-            />
-          }
-          after={<span aria-hidden="true" data-done={typed ? "" : undefined} className="addr-caret h-2.5 w-[5px] shrink-0 bg-electric" />}
-        >
-          {live ? (
-            <img
-              ref={imgRef}
-              data-preview
-              src={p.shot}
-              alt={`${p.title} website, home page`}
-              width={1440}
-              height={900}
-              loading={index < 3 ? "eager" : "lazy"}
-              decoding="async"
-              className="absolute inset-0 h-full w-full object-cover object-top"
-            />
-          ) : (
-            <UpcomingBuild />
-          )}
-        </BrowserFrame>
-      </motion.div>
-      <motion.div layout="position" transition={{ layout }} data-meta className={`min-w-0 ${s.meta}`}>
-        <span className={`${MONO} text-electric`}>{p.n}</span>
-        <h3 className={`font-display leading-none text-ink ${s.title}`}>{p.title}</h3>
-        <span className={`${MONO} text-ink-faint ${s.year}`}>
-          {p.year}{" "}
-          <span aria-hidden="true" className="inline-block transition-transform duration-400 group-hover:translate-x-[3px] group-hover:-translate-y-[3px]">
-            {live ? "↗" : "…"}
+    <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in={landed ? "" : undefined} className="group relative">
+      <a
+        href={href}
+        aria-label={label}
+        data-hover
+        className="relative block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
+      >
+        <div data-face="" className="relative aspect-[4/5] overflow-hidden bg-[#06142A]">
+          <img
+            data-zoom={p.slug}
+            src={shotsFor(p.slug).hero}
+            alt={`${p.title} website, home page`}
+            width={1440}
+            height={900}
+            loading={index < 2 ? "eager" : "lazy"}
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#06142A]/90 via-[#06142A]/15 to-transparent" />
+          <span
+            data-plus=""
+            aria-hidden="true"
+            className="absolute right-4 top-4 grid h-9 w-9 place-items-center border border-[#F6F6F1]/70 font-mono text-lg leading-none text-[#F6F6F1]"
+          >
+            +
           </span>
-        </span>
-        <div data-tags className={`font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint ${s.tags}`}>
-          {p.tags.map((t) => (
-            <span key={t}>{t}</span>
-          ))}
+          <div className="absolute inset-x-0 bottom-0 grid gap-2 p-5 md:p-6">
+            <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-[#F6F6F1]">{p.title}</h3>
+            <p data-tags className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F6F6F1]/80">
+              {p.tags.slice(0, 2).join(" · ")}
+              {p.tags.length ? " · " : ""}
+              {p.year}
+            </p>
+          </div>
         </div>
-        <p data-blurb className={s.blurb}>
-          {p.blurb}
-        </p>
-      </motion.div>
+      </a>
     </div>
   );
 }

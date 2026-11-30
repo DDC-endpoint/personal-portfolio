@@ -463,37 +463,25 @@ main[tabindex="-1"]:focus-visible { outline: none; }
   outline-color: transparent; /* not "none": forced-colors mode repaints a transparent outline */
 }
 
-/* /portfolio (Phase 6). Each card rises as its row enters (WorkCard sets
-   data-in and --in-delay); only with JS and motion allowed, with a failsafe
-   in case scripts never run, at 15 s as the curtain's (a slow load's cards
-   would otherwise show under the curtain and skip their rise). */
+/* /portfolio, V5: each card's shot rises through a mask wipe as its row enters
+   (WorkCard sets data-in and --in-delay on the card; the clip is on its
+   [data-face], never glyph noise). Only with JS and motion allowed, with a
+   failsafe at 15 s in case scripts never run (as the curtain's: a slow
+   load's cards would otherwise show under it and skip their rise). */
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-work-card]:not([data-in]) { opacity: 0; transform: translateY(44px); }
+  .js [data-work-card]:not([data-in]) [data-face] { clip-path: inset(100% 0 0 0); }
   /* Only until hydration: afterwards each card rises when its row enters. */
-  .js [data-work][data-ready="false"] [data-work-card]:not([data-in]) { animation: work-failsafe 0.4s ease 15s forwards; }
-  [data-work-card][data-in] { transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 1s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
+  .js [data-work][data-ready="false"] [data-work-card]:not([data-in]) [data-face] { animation: work-failsafe 0.4s ease 15s forwards; }
+  [data-work-card][data-in] [data-face] { clip-path: inset(0 0 0 0); transition: clip-path 1.1s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
 }
-@keyframes work-failsafe { to { opacity: 1; transform: none; } }
-/* List view: the frame is a bare thumbnail, with no window bar or shadow. */
-[data-work][data-view="list"] [data-chrome] { display: none; }
-[data-work][data-view="list"] [data-frame] > div { box-shadow: none; }
-/* Grid view, hover or keyboard focus (2026-11-15): the window lifts on a
-   deeper shadow and the name turns electric (the arrow's nudge is
-   WorkCard's); the screenshot stays still (Damian: no zoom). The lift is on the window, not [data-frame]:
-   framer writes that one's transform for the View Morph. Pointer devices
-   only; a tap goes straight to the site. */
+@keyframes work-failsafe { to { clip-path: inset(0 0 0 0); } }
+/* The "+" corner turns and fills electric on hover or keyboard focus. */
 @media (hover: hover) and (pointer: fine) {
-  [data-work][data-view="grid"] [data-frame] > div { transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
-  [data-work][data-view="grid"] [data-meta] h3 { transition: color 0.3s ease; }
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div {
-    transform: translateY(-6px);
-    box-shadow: 0 40px 80px -34px rgb(11 31 58 / 0.5);
-  }
-  .dark [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div { box-shadow: 0 40px 80px -34px rgb(0 0 0 / 0.75); }
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-meta] h3 { color: rgb(var(--c-electric)); }
+  [data-work-card] [data-plus] { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease; }
+  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: rotate(90deg); background-color: #2563EB; border-color: #2563EB; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div { transform: none; }
+  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: none; }
 }
 
 /* The address bar's caret blinks while the domain types, then twice more,

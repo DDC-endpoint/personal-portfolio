@@ -3,6 +3,7 @@ import { useState } from "react";
 import PortfolioHero from "./PortfolioHero";
 import WorkGrid from "./WorkGrid";
 import PortfolioEnd from "./PortfolioEnd";
+import { filterProjects } from "@/lib/portfolio";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 // /portfolio's body: the hero's controls drive the grid below it.
@@ -12,7 +13,7 @@ export default function Portfolio() {
   const reduced = useReducedMotion();
   return (
     <>
-      <PortfolioHero filter={filter} onFilter={setFilter} view={view} onView={setView} />
+      <PortfolioHero count={filterProjects(filter).length} filter={filter} onFilter={setFilter} view={view} onView={setView} />
       <WorkGrid filter={filter} view={view} reduced={reduced} />
       <PortfolioEnd />
     </>
