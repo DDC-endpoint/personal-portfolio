@@ -14,10 +14,10 @@ const SETTLE = 2500;
 // Task 13) is a SceneView.
 const SCENE_PAGE = "/";
 
-// Headless Chromium draws WebGL with SwiftShader, a software renderer: Home
-// runs at ~33 ms a frame there, so on desktop the frame probe rightly drops
-// the tier to "lite" once it has timed the first scene. Tests that need
-// the canvas to stay use ?tier=full, which skips the device check.
+// Headless Chromium draws WebGL with SwiftShader, a software renderer, so
+// the frame probe's verdict there (it times the first scene's frames) rides
+// on the machine's load: it may drop the tier to "lite". Tests that need the
+// canvas to stay use ?tier=full, which skips the device check.
 
 test("the stage's canvas mounts once the curtain is idle", async ({ page }) => {
   const errors = trackErrors(page);
