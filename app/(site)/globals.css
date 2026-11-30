@@ -409,20 +409,29 @@ main[tabindex="-1"]:focus-visible { outline: none; }
 /* Skills terminal build (components/skills/Terminal.jsx, OUTLINE_MS and
    FILL_MS; docs/v5/design.md § 6.4). Once in view, the outline (an SVG beside
    the panel, pathLength 1) draws in 500 ms, the panel fills in 300 ms, then
-   the typing starts. The start states (outline undrawn, panel hidden) apply
-   only with JS and motion allowed: no-JS and reduced-motion visitors see the
-   finished panel. The draw is stroke-dashoffset, the one SVG exception; the
-   fill is opacity. */
+   the typing starts. The outline is a build effect only: it is shown while
+   data-build is outline, fill or typing, and fades out at done, leaving the
+   panel's own border. No-JS and reduced-motion visitors never see it.
+   The start states (panel hidden, outline undrawn) apply only with JS and
+   motion allowed, and are held by a 15 s step-end animation rather than a
+   plain style (as the hero does): if the build never starts, the panel shows
+   when the hold ends. The draw is stroke-dashoffset, the one SVG exception;
+   the fill is opacity. */
+[data-build-outline] { opacity: 0; }
 [data-build-outline] rect { fill: none; stroke: rgb(var(--c-term-accent)); stroke-width: 1px; }
 @media (prefers-reduced-motion: no-preference) {
   .js [data-terminal]:not([data-build]),
-  .js [data-terminal][data-build="outline"] { opacity: 0; }
-  .js [data-terminal]:not([data-build]) + [data-build-outline] rect { stroke-dasharray: 1; stroke-dashoffset: 1; }
-  .js [data-terminal][data-build="outline"] + [data-build-outline] rect { stroke-dasharray: 1; animation: term-draw 500ms linear forwards; }
+  .js [data-terminal][data-build="outline"] { animation: term-hold 15s step-end; }
   .js [data-terminal][data-build="fill"] { animation: term-fill 300ms ease-out both; }
+  .js [data-terminal][data-build="outline"] + [data-build-outline],
+  .js [data-terminal][data-build="fill"] + [data-build-outline],
+  .js [data-terminal][data-build="typing"] + [data-build-outline] { opacity: 1; }
+  .js [data-terminal][data-build="done"] + [data-build-outline] { opacity: 0; transition: opacity 300ms ease-out; }
+  .js [data-terminal][data-build="outline"] + [data-build-outline] rect { stroke-dasharray: 1; animation: term-draw 500ms linear forwards; }
 }
 @keyframes term-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes term-fill { from { opacity: 0; } to { opacity: 1; } }
+@keyframes term-hold { from, to { opacity: 0; } }
 
 /* Home's arc shelf (components/work/SelectedWork.jsx). While its 3D scene is
    live the list of card links is for the keyboard and screen readers only:

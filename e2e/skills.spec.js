@@ -36,11 +36,11 @@ test.describe("no JS", () => {
     for (const it of ITEMS) expect(text).toContain(it);
     expect(await allVisible(page)).toBe(true);
   });
-  test("no JS: the panel and its outline show, with no build to wait for", async ({ page }) => {
+  test("no JS: the plain panel shows, with no outline and no build", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("[data-terminal]")).toHaveCSS("opacity", "1");
     await expect(page.locator("[data-terminal]")).not.toHaveAttribute("data-build", /.+/);
-    await expect(page.locator("[data-terminal] + [data-build-outline] rect")).toHaveCount(1);
+    await expect(page.locator("[data-terminal] + [data-build-outline]")).toHaveCSS("opacity", "0");
     await expect(page.locator("#skills h2")).toContainText("Tools of the");
   });
 });
@@ -163,6 +163,8 @@ test("builds from its outline, then fills, then types", async ({ page }) => {
   expect(fill.t - outline.t).toBeGreaterThanOrEqual(450);
   expect(fill.t - outline.t).toBeLessThan(900);
   expect(typing.t - fill.t).toBeGreaterThanOrEqual(250);
+  // The outline is a build effect: it fades out at done, the panel's border stays.
+  await expect(page.locator("[data-terminal] + [data-build-outline]")).toHaveCSS("opacity", "0");
   // The typed output is the same as before the build.
   expect(await allVisible(page)).toBe(true);
   const typed = await page.evaluate(() => [...document.querySelectorAll("[data-terminal] [data-k]")].map((el) => el.textContent));
@@ -176,10 +178,23 @@ test("the outline is an SVG rect beside the panel", async ({ page }) => {
   await expect(page.locator("[data-build-outline]")).toHaveAttribute("aria-hidden", "true");
 });
 
+// The start state is held by a 15 s step-end animation (as the hero's is), so
+// if the build never starts the panel still shows when the hold ends.
+test("before it's in view, the start state is a 15 s hold", async ({ page }) => {
+  await page.goto("/");
+  await hydrated(page);
+  const hold = await page.locator("[data-terminal]").evaluate((el) => {
+    const a = el.getAnimations().find((x) => x.animationName === "term-hold");
+    return a ? { name: a.animationName, dur: a.effect.getTiming().duration } : null;
+  });
+  expect(hold).toEqual({ name: "term-hold", dur: 15000 });
+});
+
 test("reduced motion: the build is done at once, typed in full, the heading shown", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done");
+  await expect(page.locator("[data-terminal] + [data-build-outline]")).toHaveCSS("opacity", "0");
   expect(await allVisible(page)).toBe(true);
   await expect(page.locator("#skills h2")).toHaveAttribute("data-wipe", "done");
 });

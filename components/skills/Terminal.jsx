@@ -82,7 +82,6 @@ export default function Terminal() {
     };
 
     const start = () => {
-      started = true;
       const mode = wide.matches ? "columns" : "folders";
       const steps = typingSchedule(mode);
       const end = scheduleEnd(steps);
@@ -158,7 +157,7 @@ export default function Terminal() {
           </div>
           <div className="absolute inset-x-0 text-center text-[11px] text-[#F6F6F1]/70">damian@colombo: ~</div>
         </div>
-  
+
         <div data-layout="columns" className="hidden px-8 py-7 lg:block">
           <Command p="c:p" k="c:cmd">ls tools/</Command>
           <div className="grid grid-cols-4 gap-x-6">
@@ -177,7 +176,7 @@ export default function Terminal() {
           </div>
           <EndPrompt k="c:end" />
         </div>
-  
+
         <div data-layout="folders" className="px-4 py-5 md:px-8 md:py-7 lg:hidden">
           {TOOLS.map(({ dir, items }, c) => (
             <div key={dir} className="mb-3">
