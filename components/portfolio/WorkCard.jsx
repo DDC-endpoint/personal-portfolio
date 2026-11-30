@@ -10,7 +10,7 @@ import { onReveal } from "@/lib/motion";
 // data-zoom="<slug>" for the page transition (Task 25). It rises through a
 // mask wipe (a clip on [data-face], never glyph noise) as its row enters, never
 // before the curtain clears, staggered by its column in the row (`column`, set
-// by the grid). List: a numbered hairline row (number, title, categories, year).
+// by the grid). List mode lives in WorkList.jsx.
 //
 // The server HTML has the whole card, so no-JS visitors and crawlers get the
 // text, the link and the image; the wipe's start state is hidden only under
@@ -18,7 +18,7 @@ import { onReveal } from "@/lib/motion";
 
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
-export default function WorkCard({ project: p, index, view, column }) {
+export default function WorkCard({ project: p, index, column }) {
   const rootRef = useRef(null);
   const [landed, setLanded] = useState(false);
   const href = `/work/${p.slug}`;
@@ -47,26 +47,6 @@ export default function WorkCard({ project: p, index, view, column }) {
       off();
     };
   }, [column]);
-
-  if (view === "list") {
-    return (
-      <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in="" className="group relative border-b border-rule">
-        <a
-          href={href}
-          aria-label={label}
-          data-hover
-          className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_280px_70px] md:gap-x-6"
-        >
-          <span className={`${MONO} text-electric`}>{p.n}</span>
-          <h3 className="font-display text-[clamp(28px,3vw,44px)] leading-none text-ink transition-colors duration-300 group-hover:text-electric">{p.title}</h3>
-          <span data-tags className={`hidden truncate ${MONO} text-ink-faint md:block`}>
-            {p.tags[0]}
-          </span>
-          <span className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
-        </a>
-      </div>
-    );
-  }
 
   return (
     <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in={landed ? "" : undefined} className="group relative">

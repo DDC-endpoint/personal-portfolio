@@ -164,16 +164,109 @@ test("cards further down still rise when reached, however long the visitor waits
   await expect(last).toHaveAttribute("data-in", "", { timeout: 4000 });
 });
 
-test("List turns the cards into numbered rows, and Grid back", async ({ page }) => {
+const rowOf = (page, slug) => page.locator(`[data-row="${slug}"]`);
+test("List turns the cards into numbered hairline rows, and Grid back", async ({ page }) => {
   await page.goto("/portfolio");
   await ready(page);
   await expect(viewButton(page, "Grid")).toHaveAttribute("aria-pressed", "true");
   await viewButton(page, "List").click();
   await expect(page.locator("[data-work]")).toHaveAttribute("data-view", "list");
-  await expect(cards(page)).toHaveCount(8);
-  await expect(cardOf(page, "Aloys Travels")).toContainText("02");
+  await expect(page.locator("[data-row]")).toHaveCount(8);
+  // Each row shows its number, title, categories and year, and links to /work/<slug>.
+  const rows = await page.locator("[data-row]").evaluateAll((els) =>
+    els.map((el) => ({
+      slug: el.dataset.row,
+      href: el.querySelector("a").getAttribute("href"),
+      n: el.querySelector("[data-n]")?.textContent,
+      title: el.querySelector("h3")?.textContent,
+      tags: el.querySelector("[data-tags]")?.textContent,
+      year: el.querySelector("[data-year]")?.textContent,
+      border: getComputedStyle(el).borderBottomWidth,
+    }))
+  );
+  expect(rows.map((r) => r.title)).toEqual(TITLES);
+  expect(rows.map((r) => r.n)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08"]);
+  for (const r of rows) {
+    expect(r.href).toBe(`/work/${r.slug}`);
+    expect(r.year).toMatch(/^20\d\d$/);
+    expect(r.border).toBe("1px");
+  }
+  expect(rows[1].slug).toBe("aloys-travels");
+  expect(rows[1].tags).toContain("Client Work");
+  expect(rows[5].href).toBe("/work/portfolio");
+  // Switching back and forth keeps working, and the filter still filters the list.
   await viewButton(page, "Grid").click();
   await expect(page.locator("[data-work]")).toHaveAttribute("data-view", "grid");
+  await expect(page.locator("[data-row]")).toHaveCount(0);
+  await viewButton(page, "List").click();
+  await expect(page.locator("[data-row]")).toHaveCount(8);
+  await chip(page, "Client").click();
+  await expect(page.locator("[data-row]")).toHaveCount(4);
+  await expect(heading(page)).toContainText("(04)");
+  await chip(page, "All").click();
+  await expect(page.locator("[data-row]")).toHaveCount(8);
+  await expect(heading(page)).toContainText("(08)");
+});
+
+test("desktop list: the preview follows the pointer and shows the hovered row's shot", async ({ page, isMobile }) => {
+  test.skip(isMobile, "pointer preview is hover-capable desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const preview = page.locator("[data-preview]");
+  await expect(preview).toHaveAttribute("aria-hidden", "true");
+  await expect(preview).toHaveCSS("pointer-events", "none");
+  await expect(preview).toHaveCSS("opacity", "0");
+  const row2 = rowOf(page, "aloys-travels");
+  await row2.scrollIntoViewIfNeeded();
+  const box = await row2.boundingBox();
+  await page.mouse.move(300, box.y + box.height / 2);
+  await page.mouse.move(420, box.y + box.height / 2, { steps: 4 });
+  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview).toHaveCSS("opacity", "1");
+  const at = () => preview.evaluate((el) => el.getBoundingClientRect().left);
+  const x1 = await at();
+  await page.mouse.move(900, box.y + box.height / 2, { steps: 6 });
+  await expect.poll(at, { timeout: 3000 }).toBeGreaterThan(x1 + 200);
+  // Another row swaps the shot; leaving the list hides it.
+  const row5 = rowOf(page, "kahatagaha-graphite");
+  await row5.scrollIntoViewIfNeeded();
+  const b5 = await row5.boundingBox();
+  await page.mouse.move(600, b5.y + b5.height / 2, { steps: 4 });
+  await expect(preview.locator("img")).toHaveAttribute("src", /kahatagaha-graphite/);
+  await page.mouse.move(600, 20, { steps: 4 });
+  await expect(preview).toHaveCSS("opacity", "0");
+  // Back to the grid: no preview left behind.
+  await viewButton(page, "Grid").click();
+  await expect(page.locator("[data-preview]")).toHaveCount(0);
+});
+
+test("mobile list: no preview is visible", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  await expect(page.locator("[data-row]")).toHaveCount(8);
+  await expect(page.locator("[data-preview]:visible")).toHaveCount(0);
+});
+
+test("reduced motion list: the preview snaps to the pointer, no transition", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const row = rowOf(page, "aloys-travels");
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  await page.mouse.move(500, box.y + box.height / 2);
+  await page.mouse.move(520, box.y + box.height / 2);
+  const preview = page.locator("[data-preview]");
+  await expect(preview).toHaveCSS("opacity", "1");
+  await expect(preview).toHaveCSS("transition-duration", /^(0s|1e-06s)$/);
+  await page.mouse.move(1000, box.y + box.height / 2);
+  // Snapped: right of the pointer straight away (no lerp to wait for).
+  await expect.poll(() => preview.evaluate((el) => el.getBoundingClientRect().left), { timeout: 600 }).toBeGreaterThan(1000);
 });
 
 test("reduced motion: cards shown without the wipe, no column shift", async ({ page, isMobile }) => {

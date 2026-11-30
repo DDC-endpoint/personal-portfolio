@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import WorkCard from "./WorkCard";
+import WorkList from "./WorkList";
 import { columnShift, filterProjects } from "@/lib/portfolio";
 import { getLenis, onLenis } from "@/lib/lenis";
 
@@ -8,7 +9,7 @@ import { getLenis, onLenis } from "@/lib/lenis";
 // (the cards keep their DOM order, so the no-JS page and a screen reader read
 // newest first; the right column, every second card, sits 18vh lower and
 // rises by columnShift as the grid scrolls past, so the columns move at
-// different speeds). Phones: one column, no shift. List: numbered rows.
+// different speeds). Phones: one column, no shift. List: WorkList (numbered rows, pointer preview).
 // A filter or view change remounts the grid, so its cards rise again.
 //
 // The shift is written straight to the right column's transforms from Lenis's
@@ -18,7 +19,6 @@ import { getLenis, onLenis } from "@/lib/lenis";
 
 const VIEW = {
   grid: "grid grid-cols-1 items-start gap-[7vh] md:grid-cols-2 md:gap-x-[2.6vw] md:gap-y-[9vh]",
-  list: "grid grid-cols-1 border-t border-rule",
 };
 
 export default function WorkGrid({ filter, view, reduced }) {
@@ -65,18 +65,26 @@ export default function WorkGrid({ filter, view, reduced }) {
     };
   }, [view, filter, reduced]);
 
+  if (view === "list") {
+    return (
+      <section aria-label="All work" className="px-6 pb-[8vh] pt-[4vh] md:px-10">
+        <WorkList projects={projects} reduced={reduced} ready={ready} filter={filter} />
+      </section>
+    );
+  }
+
   return (
     <section aria-label="All work" className="px-6 pb-[8vh] pt-[4vh] md:px-10">
-      <ul key={`${view}-${filter}`} ref={gridRef} data-work data-view={view} data-ready={String(ready)} className={VIEW[view]}>
+      <ul key={`${view}-${filter}`} ref={gridRef} data-work data-view={view} data-ready={String(ready)} className={VIEW.grid}>
         {projects.map((p, i) => {
           const column = i % 2;
           return (
             <li
               key={p.slug}
               data-col={column}
-              className={`min-w-0 ${view === "grid" && column === 1 ? "md:mt-[18vh] md:will-change-transform" : ""}`}
+              className={`min-w-0 ${column === 1 ? "md:mt-[18vh] md:will-change-transform" : ""}`}
             >
-              <WorkCard project={p} index={i} view={view} column={column} />
+              <WorkCard project={p} index={i} column={column} />
             </li>
           );
         })}

@@ -1,0 +1,174 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { shotsFor } from "@/lib/caseStudies";
+
+// /portfolio's list mode (docs/v5/design.md § 8): numbered hairline rows (number,
+// title, categories, year), each one link to /work/<slug>. On a hover-capable
+// desktop a site preview follows the pointer over the rows, showing the hovered
+// row's shot.
+//
+// The preview is decorative (aria-hidden, pointer-events none, below the custom
+// cursor ring's z-index so the ring stays on top). It only exists where
+// `(hover: hover) and (pointer: fine)` and md both match, so phones have no
+// [data-preview] at all. It eases toward the pointer with a lerp on transform
+// alone, written straight to the element (no React state per frame), from one
+// rAF loop that stops as soon as it has settled. Reduced motion: the preview
+// still appears but snaps to the pointer, with no lerp and no fade.
+// The server HTML has every row with its text and link; the preview is client-only.
+
+const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
+const HOVER = "(hover: hover) and (pointer: fine) and (min-width: 768px)";
+const W = 320;
+const H = 200;
+const GAP = 44; // clear of the cursor ring (36-60px)
+const EASE = 0.16;
+
+export default function WorkList({ projects, reduced, ready, filter }) {
+  const listRef = useRef(null);
+  const [canHover, setCanHover] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia(HOVER);
+    const sync = () => setCanHover(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  return (
+    <>
+      <ul key={filter} ref={listRef} data-work data-view="list" data-ready={String(ready)} className="grid grid-cols-1 border-t border-rule">
+        {projects.map((p) => (
+          <li key={p.slug} className="min-w-0">
+            <div data-work-card="" data-row={p.slug} data-in="" className="group relative border-b border-rule">
+              <Link
+                href={`/work/${p.slug}`}
+                aria-label={`${p.title}, ${p.year}`}
+                data-hover
+                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_320px_70px] md:gap-x-6"
+              >
+                <span data-n="" className={`${MONO} text-electric`}>{p.n}</span>
+                <h3 className="font-display text-[clamp(28px,3vw,44px)] leading-none text-ink transition-colors duration-300 group-hover:text-electric group-focus-within:text-electric">{p.title}</h3>
+                <span data-tags="" className={`hidden truncate ${MONO} text-ink-faint md:block`}>
+                  {p.tags.slice(0, 2).join(" · ")}
+                </span>
+                <span data-year="" className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
+              </Link>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {canHover && <Preview listRef={listRef} reduced={reduced} />}
+    </>
+  );
+}
+
+function Preview({ listRef, reduced }) {
+  const boxRef = useRef(null);
+  const imgRef = useRef(null);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const img = imgRef.current;
+    const list = listRef.current;
+    if (!box || !img || !list) return;
+
+    // Warm the cache so swapping the shot doesn't flash.
+    const slugs = [...list.querySelectorAll("[data-row]")].map((r) => r.dataset.row);
+    for (const s of slugs) new Image().src = shotsFor(s).hero;
+
+    let tx = 0, ty = 0, cx = 0, cy = 0;
+    let px = 0, py = 0; // the last pointer position
+    let shown = false;
+    let raf = 0;
+    let slug = "";
+
+    const target = () => {
+      const flip = px + GAP + W > window.innerWidth - 8;
+      tx = flip ? px - GAP - W : px + GAP;
+      ty = Math.min(Math.max(py - H / 2, 8), window.innerHeight - H - 8);
+    };
+    const paint = () => {
+      box.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0)`;
+    };
+    const tick = () => {
+      raf = 0;
+      cx += (tx - cx) * EASE;
+      cy += (ty - cy) * EASE;
+      if (Math.abs(tx - cx) < 0.3 && Math.abs(ty - cy) < 0.3) {
+        cx = tx;
+        cy = ty;
+        paint();
+        return; // settled: the loop stops until the pointer moves again
+      }
+      paint();
+      raf = requestAnimationFrame(tick);
+    };
+    const kick = () => {
+      if (reduced) {
+        cx = tx;
+        cy = ty;
+        paint();
+      } else if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const show = (row) => {
+      const s = row.dataset.row;
+      if (s !== slug) {
+        slug = s;
+        img.src = shotsFor(s).hero;
+      }
+      if (!shown) {
+        shown = true;
+        target();
+        cx = tx; // appear at the pointer, don't fly in from the corner
+        cy = ty;
+        paint();
+        box.style.opacity = "1";
+      }
+    };
+    const hide = () => {
+      shown = false;
+      box.style.opacity = "0";
+    };
+    const at = () => document.elementFromPoint(px, py)?.closest("[data-row]") ?? null;
+
+    const onMove = (e) => {
+      px = e.clientX;
+      py = e.clientY;
+      const row = e.target.closest?.("[data-row]");
+      if (!row) return hide();
+      show(row);
+      target();
+      kick();
+    };
+    // A scroll under a still pointer changes the row beneath it.
+    const onScroll = () => {
+      if (!px && !py) return;
+      const row = at();
+      if (!row) return hide();
+      show(row);
+    };
+    list.addEventListener("pointermove", onMove);
+    list.addEventListener("pointerleave", hide);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      list.removeEventListener("pointermove", onMove);
+      list.removeEventListener("pointerleave", hide);
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [listRef, reduced]);
+
+  return (
+    <div
+      ref={boxRef}
+      data-preview=""
+      aria-hidden="true"
+      style={{ width: W, height: H, opacity: 0, transition: reduced ? "none" : "opacity 0.2s ease" }}
+      className="pointer-events-none fixed left-0 top-0 z-[60] overflow-hidden border border-rule bg-[#06142A] will-change-transform"
+    >
+      <img ref={imgRef} alt="" width={1440} height={900} decoding="async" className="h-full w-full object-cover object-top" />
+    </div>
+  );
+}
