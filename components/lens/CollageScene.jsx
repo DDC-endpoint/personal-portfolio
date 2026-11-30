@@ -178,7 +178,8 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
             try {
               small = await createImageBitmap(bitmap, { resizeWidth: BLUR.w, resizeHeight: BLUR.h, resizeQuality: "medium" });
             } catch {
-              return bitmap.close?.(); // the frame keeps its plain window
+              bitmap.close?.();
+              return failed(i); // the frame shows its DOM photo instead of a blank window
             }
             if (cancelled) {
               bitmap.close?.();

@@ -183,6 +183,20 @@ test("a photo the scene cannot load shows its DOM photo instead of a blank windo
   await expect(lens(page)).toHaveAttribute("data-collage-photos", String(total), { timeout: 20000 });
 });
 
+test("a photo whose bitmap resize fails shows its DOM photo too", async ({ page }) => {
+  // Only the scene's blur/levels step resizes (resizeWidth); fail it for the first frame.
+  await page.addInitScript(() => {
+    const real = window.createImageBitmap.bind(window);
+    let n = 0;
+    window.createImageBitmap = (src, opts) => (opts && opts.resizeWidth && n++ === 0 ? Promise.reject(new Error("forced")) : real(src, opts));
+  });
+  await toCollage(page);
+  await flyTo(page, 0);
+  const total = (await page.locator("#lens [data-frame]").count()) - 1;
+  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(total), { timeout: 20000 });
+  await expect(page.locator("#lens [data-frame][data-flat] img")).toHaveCount(1);
+});
+
 test("phones: closing the Viewer on a frame the collage does not show focuses a frame on screen", async ({ page }, info) => {
   mobileOnly(info);
   await toCollage(page);
