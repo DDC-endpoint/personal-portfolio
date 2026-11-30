@@ -9,10 +9,10 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **In progress: Tasks 1–19 done and reviewed; Task 20 built, fix round pending.** See "Build progress" below. |
+| Build | **In progress: Tasks 1–20 done and reviewed; Task 21 built, fix round 1 under re-review.** See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
-Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check `git log origin/v5..v5`. Never push without Damian's go-ahead.
+`v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
 
 ## Build progress (resume here after a context clear)
 
@@ -45,14 +45,14 @@ Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check 
 | 17 | Arc layout (pure, `lib/arc.js`) | `e4e1844`, `1cd0db9` |
 | 18 | 3D arc shelf for Selected Work | `9d28f94`..`5c28f44` |
 | 19 | Skills terminal builds itself | `2899af9`..`49d9063` (`e309ff9`, a chapters test retarget, sits inside) |
+| 20 | Timeline with Leadership milestones | `dee7cb7`..`db8536d` |
 
-**Where it stopped (2026-11-30): Task 20 (Timeline with Leadership milestones).**
-- Built as `dee7cb7` (haiku). The review came back **Needs fixes**: the four invented role details lack `// COPY DRAFT — Damian approves`, plus minors (stale "verbatim" header, the copy test uses index shifts, `padLabel` should cover P14). The full list is in the ledger.
-- **The fix round hasn't been sent yet.** It waits on a read-only investigation of four desktop `e2e/timeline.spec.js` failures ("scrolling back", "head rides trace", "current flows", "counter keeps height").
-  - They fail at `49d9063`, before Task 20, but passed at `c1ea082`. The suspect is Task 18's tall pinned `#work`, or the ~800 ms long task when `#work` enters view.
-  - If that investigation agent didn't report before the context clear, re-run it: bisect `c1ea082..49d9063`, and decide test-or-app.
-  - Then send one Task 20 fix round with the review findings plus the regression fix, run a scoped re-review, and close Task 20.
-- Next: Task 21 (the Lens drifting collage, large, Opus).
+**Where it stopped (2026-11-30): Task 21 (Lens drifting collage), fix round 1.**
+- Built as `51bdbbe` (opus). The review came back **Needs fixes**: one Important (captions clamped or layered onto other photos) and eight minors. The findings are in `.superpowers/sdd/plan/task-21-findings-r1.md`.
+- Fix round 1 is on a fresh sonnet implementer: `fdcb0ff` (Lens.jsx split, behaviour unchanged) and `9ca34b3` (the fixes). Its report is appended to `task-21-report.md`.
+  - Check that the report has the full-suite run (finding M6) and the retaken screenshots. Then run a scoped re-review on `51bdbbe..HEAD` and close Task 21.
+- Task 20's timeline e2e failures were the tests, not the Timeline. Selected Work switches to its tall pinned layout about 280 ms after load, and the tests scrolled before that. Specs that scroll by absolute offsets now wait for the layout (`layoutSettled()` in `e2e/helpers.js`).
+- Next: Task 22.
 
 **Model tiers (Damian, 2026-11-30):** smaller work gets cheaper models.
 - Haiku: pure-lib or small tasks, tiny fix rounds.
