@@ -46,11 +46,11 @@ export default function WorkList({ projects, reduced, ready, filter }) {
                 href={`/work/${p.slug}`}
                 aria-label={`${p.title}, ${p.year}`}
                 data-hover
-                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_320px_70px] md:gap-x-6"
+                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_320px_70px] lg:grid-cols-[56px_minmax(0,1fr)_380px_70px] md:gap-x-6"
               >
                 <span data-n="" className={`${MONO} text-electric`}>{p.n}</span>
                 <h3 className="font-display text-[clamp(28px,3vw,44px)] leading-none text-ink transition-colors duration-300 group-hover:text-electric group-focus-within:text-electric">{p.title}</h3>
-                <span data-tags="" className={`hidden truncate ${MONO} text-ink-faint md:block`}>
+                <span data-tags="" title={p.tags.join(" · ")} className={`hidden truncate ${MONO} text-ink-faint md:block`}>
                   {p.tags.slice(0, 2).join(" · ")}
                 </span>
                 <span data-year="" className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
@@ -59,12 +59,12 @@ export default function WorkList({ projects, reduced, ready, filter }) {
           </li>
         ))}
       </ul>
-      {canHover && <Preview listRef={listRef} reduced={reduced} />}
+      {canHover && <Preview listRef={listRef} reduced={reduced} filter={filter} />}
     </>
   );
 }
 
-function Preview({ listRef, reduced }) {
+function Preview({ listRef, reduced, filter }) {
   const boxRef = useRef(null);
   const imgRef = useRef(null);
 
@@ -74,12 +74,26 @@ function Preview({ listRef, reduced }) {
     const list = listRef.current;
     if (!box || !img || !list) return;
 
-    // Warm the cache so swapping the shot doesn't flash.
-    const slugs = [...list.querySelectorAll("[data-row]")].map((r) => r.dataset.row);
-    for (const s of slugs) new Image().src = shotsFor(s).hero;
+    // A filter change remounts the <ul> (WorkList's key), so this effect re-runs
+    // on it and rebinds to the new list; start from a hidden preview.
+    box.style.opacity = "0";
+
+    // Warm the cache once, when the visitor first reaches the list (pointer or
+    // keyboard), so swapping the shot doesn't flash. The Image objects are kept
+    // until the effect ends so the fetches aren't dropped.
+    const warm = [];
+    const warmUp = () => {
+      if (warm.length) return;
+      for (const r of list.querySelectorAll("[data-row]")) {
+        const im = new Image();
+        im.src = shotsFor(r.dataset.row).hero; // the URL the preview shows
+        warm.push(im);
+      }
+    };
 
     let tx = 0, ty = 0, cx = 0, cy = 0;
     let px = 0, py = 0; // the last pointer position
+    let inside = false; // the pointer is over the list
     let shown = false;
     let raf = 0;
     let slug = "";
@@ -134,6 +148,9 @@ function Preview({ listRef, reduced }) {
     const at = () => document.elementFromPoint(px, py)?.closest("[data-row]") ?? null;
 
     const onMove = (e) => {
+      if (e.pointerType === "touch") return; // a hybrid device's finger is not a hover
+      inside = true;
+      warmUp();
       px = e.clientX;
       py = e.clientY;
       const row = e.target.closest?.("[data-row]");
@@ -144,21 +161,44 @@ function Preview({ listRef, reduced }) {
     };
     // A scroll under a still pointer changes the row beneath it.
     const onScroll = () => {
-      if (!px && !py) return;
+      if (!inside) return; // the pointer left the list: a scroll mustn't conjure the preview
       const row = at();
       if (!row) return hide();
       show(row);
     };
+    const onLeave = () => {
+      inside = false;
+      hide();
+    };
+    // Keyboard: the preview follows focus, beside the focused row.
+    const onFocusIn = (e) => {
+      const row = e.target.closest?.("[data-row]");
+      if (!row || !e.target.matches(":focus-visible")) return;
+      warmUp();
+      const r = row.getBoundingClientRect();
+      px = r.left + r.width * 0.55;
+      py = r.top + r.height / 2;
+      show(row);
+      target();
+      kick();
+    };
+    const onFocusOut = () => {
+      if (!inside) hide();
+    };
     list.addEventListener("pointermove", onMove);
-    list.addEventListener("pointerleave", hide);
+    list.addEventListener("pointerleave", onLeave);
+    list.addEventListener("focusin", onFocusIn);
+    list.addEventListener("focusout", onFocusOut);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       list.removeEventListener("pointermove", onMove);
-      list.removeEventListener("pointerleave", hide);
+      list.removeEventListener("pointerleave", onLeave);
+      list.removeEventListener("focusin", onFocusIn);
+      list.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(raf);
     };
-  }, [listRef, reduced]);
+  }, [listRef, reduced, filter]);
 
   return (
     <div

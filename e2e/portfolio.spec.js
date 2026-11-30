@@ -266,7 +266,96 @@ test("reduced motion list: the preview snaps to the pointer, no transition", asy
   await expect(preview).toHaveCSS("transition-duration", /^(0s|1e-06s)$/);
   await page.mouse.move(1000, box.y + box.height / 2);
   // Snapped: right of the pointer straight away (no lerp to wait for).
-  await expect.poll(() => preview.evaluate((el) => el.getBoundingClientRect().left), { timeout: 600 }).toBeGreaterThan(1000);
+  // Straight after one move, not a frame later: it already sits GAP (44px) right of the pointer.
+  const left = await preview.evaluate((el) => el.getBoundingClientRect().left);
+  expect(Math.abs(left - 1044)).toBeLessThan(1.5);
+});
+
+test("desktop list: the preview survives a filter change", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  await chip(page, "Personal").click();
+  await expect(page.locator("[data-row]")).toHaveCount(3);
+  const row = rowOf(page, "personal-dashboard");
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  await page.mouse.move(300, box.y + box.height / 2);
+  await page.mouse.move(420, box.y + box.height / 2, { steps: 4 });
+  const preview = page.locator("[data-preview]");
+  await expect(preview.locator("img")).toHaveAttribute("src", /personal-dashboard/);
+  await expect(preview).toHaveCSS("opacity", "1");
+});
+
+test("desktop list: no ghost preview when the pointer left the list and the page scrolls", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const preview = page.locator("[data-preview]");
+  const row = rowOf(page, "aloys-travels");
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  await page.mouse.move(300, box.y + box.height / 2);
+  await page.mouse.move(420, box.y + box.height / 2, { steps: 4 });
+  await expect(preview).toHaveCSS("opacity", "1");
+  // Out over the header, then scroll with the wheel (Lenis drives it).
+  await page.mouse.move(420, 20, { steps: 4 });
+  await expect(preview).toHaveCSS("opacity", "0");
+  const y0 = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 90);
+  await expect.poll(() => page.evaluate(() => scrollY)).not.toBe(y0);
+  await page.waitForTimeout(400);
+  await expect(preview).toHaveCSS("opacity", "0");
+});
+
+test("desktop list: a wheel scroll under a still pointer swaps the shot (scroll events fire under Lenis)", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const row = rowOf(page, "aloys-travels");
+  await row.scrollIntoViewIfNeeded();
+  const box = await row.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(300, y);
+  await page.mouse.move(420, y, { steps: 4 });
+  const preview = page.locator("[data-preview] img");
+  await expect(preview).toHaveAttribute("src", /aloys-travels/);
+  await page.mouse.wheel(0, 76);
+  await expect(preview).not.toHaveAttribute("src", /aloys-travels/, { timeout: 4000 });
+});
+
+test("desktop list: keyboard focus shows that row's preview beside the row, blur hides it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  await rowOf(page, "interact-district-3220").locator("a").focus();
+  await page.keyboard.press("Tab");
+  const preview = page.locator("[data-preview]");
+  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview).toHaveCSS("opacity", "1");
+  const rb = await rowOf(page, "aloys-travels").boundingBox();
+  await expect
+    .poll(async () => {
+      const b = await preview.boundingBox();
+      return Math.abs(b.y + b.height / 2 - (rb.y + rb.height / 2)) < 12;
+    })
+    .toBe(true);
+  await page.locator("h1").focus().catch(() => {});
+  await page.evaluate(() => document.activeElement?.blur());
+  await expect(preview).toHaveCSS("opacity", "0");
+});
+
+test("desktop list: categories are not clipped at 1440", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const clipped = await page.locator("[data-row] [data-tags]").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  expect(clipped).toEqual([]);
 });
 
 test("reduced motion: cards shown without the wipe, no column shift", async ({ page, isMobile }) => {
