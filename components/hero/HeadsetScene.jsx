@@ -35,7 +35,7 @@ const FOV = 20;
 const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
 const DRAW_MS = timing(ARRIVAL.draw).duration;
 
-export default function HeadsetScene({ stageRef }) {
+export default function HeadsetScene({ stageRef, exit }) {
   const gltf = useLoader(GLTFLoader, MODEL);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
@@ -60,7 +60,7 @@ export default function HeadsetScene({ stageRef }) {
   }, [headset, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false });
+  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -171,11 +171,11 @@ export default function HeadsetScene({ stageRef }) {
     const now = performance.now();
     u.uStage.value.fromArray(stageRect(stage.getBoundingClientRect(), state.gl.domElement.clientHeight, state.gl.getPixelRatio()));
 
-    if (c.drawFrom !== null && u.uDraw.value < 1) {
+    if (c.drawFrom !== null && c.base < 1) {
       // The still showed first (the scene was late): take over from it whole.
       if (stage.dataset.headsetStill === "shown") c.drawFrom = -Infinity;
       const p = Math.min(1, (now - c.drawFrom) / DRAW_MS);
-      u.uDraw.value = ease(p);
+      c.base = ease(p);
       if (p < 1) invalidate();
       else {
         stage.dataset.headset = "drawn";
@@ -183,6 +183,10 @@ export default function HeadsetScene({ stageRef }) {
         if (!flags.still) c.scanFrom = now;
       }
     }
+
+    // The scroll's exit (components/hero/useHeroExit.js) draws the headset
+    // back down: its share is 1 at rest. The Stage redraws on scroll.
+    u.uDraw.value = c.base * (exit?.current.draw ?? 1);
 
     // The trail: the pointer, the ghost (once the light is baked) and taps.
     if (trail.texture) {

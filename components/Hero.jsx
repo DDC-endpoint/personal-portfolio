@@ -3,6 +3,7 @@ import { lazy, useEffect, useRef, useState } from "react";
 import Hud from "./hero/Hud";
 import { useHeadsetStill } from "./hero/useHeadsetStill";
 import { useHeroArrival } from "./hero/useHeroArrival";
+import { useHeroExit } from "./hero/useHeroExit";
 import SceneView from "./three/SceneView";
 import { asset } from "@/lib/assets";
 import { sceneFlags } from "@/lib/headsetFit";
@@ -26,7 +27,7 @@ const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the p
 //     the width on one row behind the shoulders, so the photo overlaps it.
 //
 // Hooks for the headset (plan Task 13), the trail (Task 14) and the scroll
-// handoff (Task 15): #top[data-hero], [data-hero-stage] (the headset's
+// handoff (Task 15, components/hero/useHeroExit.js): #top[data-hero], [data-hero-stage] (the headset's
 // SceneView mounts inside it), [data-hero-photo], [data-hero-name],
 // [data-hud] with [data-hud-xp], and the window event "ddc:hero-drawn"
 // (components/hero/useHeroArrival.js).
@@ -51,7 +52,11 @@ export default function Hero() {
   const stageRef = useRef(null);
   const [still, setStill] = useState(false);
   const headsetStill = useHeadsetStill(stageRef);
+  // The scroll exit (components/hero/useHeroExit.js) feeds the headset its
+  // drawn share through this ref (1 at rest).
+  const exit = useRef({ draw: 1 });
   useHeroArrival(ref);
+  useHeroExit(ref, exit);
   useEffect(() => setStill(sceneFlags(window.location.search, process.env.NODE_ENV !== "production").still), []);
 
   return (
@@ -125,13 +130,13 @@ export default function Hero() {
               />
             }
           >
-            <HeadsetScene stageRef={stageRef} />
+            <HeadsetScene stageRef={stageRef} exit={exit} />
           </SceneView>
         </div>
         {/* The arrival's wipe: an ivory cover over the photo, taken away to
             the right as an electric block rides its edge. Both transforms;
             both off in the server HTML (globals.css). */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div aria-hidden="true" data-hero-clip="" className="pointer-events-none absolute inset-0 overflow-hidden">
           <div data-hero-cover="" className="absolute inset-0 bg-ivory" />
           <div data-hero-block="" className="absolute inset-0">
             <span data-hero-bar="" className="absolute inset-y-0 left-0 w-[6%] -translate-x-1/2 bg-electric" />

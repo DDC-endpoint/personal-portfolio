@@ -623,3 +623,136 @@ test.describe("the headset", () => {
     });
   });
 });
+
+// The exit (plan Task 15): scrolling past the hero hides the HUD, covers the
+// photo with a block wipe and hands off to About ("ddc:handoff").
+test.describe("the exit", () => {
+  const countHandoffs = (page) =>
+    page.addInitScript(() => {
+      window.__handoffs = 0;
+      addEventListener("ddc:handoff", () => window.__handoffs++);
+    });
+  const handoffs = (page) => page.evaluate(() => window.__handoffs);
+  // Scrolls so that `share` of the hero has gone past, and waits two frames
+  // (Lenis follows the instant jump on its next ticks).
+  const scrollToShare = async (page, share) => {
+    await page.evaluate(async (share) => {
+      const h = document.querySelector("#top[data-hero]").offsetHeight;
+      scrollTo({ top: h * share, behavior: "instant" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }, share);
+  };
+  const opacity = (page) => hud(page).evaluate((el) => Number(getComputedStyle(el).opacity));
+  const coverScale = (page) => page.locator("[data-hero-cover]").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+
+  test("the HUD is gone by half the hero, and the photo is uncovered back at the top", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await arrived(page);
+    expect(await opacity(page)).toBe(1);
+    await scrollToShare(page, 0.5);
+    expect(await opacity(page)).toBeLessThan(0.05);
+    // The cover has grown over the photo (from the left), the name has sunk.
+    const c = await coverScale(page);
+    expect(c).toBeGreaterThan(0.3);
+    expect(c).toBeLessThan(0.9);
+    const line = await page.locator("[data-hero-line]").first().evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
+    expect(line).toBeGreaterThan(1);
+    await scrollToShare(page, 0.95);
+    expect(await coverScale(page)).toBeCloseTo(1, 2);
+    await scrollToShare(page, 0);
+    expect(await opacity(page)).toBe(1);
+    expect(await coverScale(page)).toBe(0);
+    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(errors).toEqual([]);
+  });
+
+  test("the exit moves only transforms and opacity, and the block flies to About's first heading", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    await scrollToShare(page, 0.9);
+    const styled = await hero(page).evaluate((el) => [...el.querySelectorAll("[data-hud], [data-hero-line], [data-hero-cover], [data-hero-block], [data-hero-bar]")].flatMap((n) => [...n.style]));
+    for (const prop of new Set(styled)) expect(["transform", "opacity", "transform-origin"]).toContain(prop);
+    // Nearly landed: the bar sits over the heading's start.
+    await scrollToShare(page, 0.95);
+    const { bar, target } = await page.evaluate(() => {
+      const b = document.querySelector("[data-hero-bar]").getBoundingClientRect();
+      const t = (document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)")).getBoundingClientRect();
+      return { bar: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, target: { x: t.x, y: t.y, h: t.height } };
+    });
+    expect(Math.abs(bar.x - (target.x + 10))).toBeLessThan(40);
+    expect(Math.abs(bar.y - target.y)).toBeLessThan(target.h + 40);
+  });
+
+  test('"ddc:handoff" fires once past 0.85, again after back up and down, and after mount for a deep link', async ({ page }) => {
+    const errors = trackErrors(page);
+    await countHandoffs(page);
+    await page.goto("/");
+    await arrived(page);
+    await scrollToShare(page, 0.5);
+    expect(await handoffs(page)).toBe(0);
+    await scrollToShare(page, 0.9);
+    expect(await handoffs(page)).toBe(1);
+    await scrollToShare(page, 1.2);
+    expect(await handoffs(page)).toBe(1);
+    // About has no finished wipe, so it may start again on a later crossing.
+    expect(await page.locator('#about [data-wipe="done"]').count()).toBe(0);
+    await scrollToShare(page, 0.2);
+    await scrollToShare(page, 0.9);
+    expect(await handoffs(page)).toBe(2);
+    expect(errors).toEqual([]);
+  });
+
+  test("a /#about load fires the handoff after mount", async ({ page }) => {
+    await countHandoffs(page);
+    await page.goto("/#about");
+    await expect.poll(() => handoffs(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    expect(await handoffs(page)).toBe(1);
+  });
+
+  test("reduced motion: no exit animation, the hero rests, and the handoff still fires", async ({ browser }, info) => {
+    const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+    const ctx = await browser.newContext({ reducedMotion: "reduce", viewport });
+    const page = await ctx.newPage();
+    await countHandoffs(page);
+    await page.goto("/");
+    await arrived(page);
+    await scrollToShare(page, 0.5);
+    expect(await opacity(page)).toBe(1);
+    expect(await coverScale(page)).toBe(0);
+    await scrollToShare(page, 0.9);
+    expect(await handoffs(page)).toBe(1);
+    await ctx.close();
+  });
+
+  test("the headset's lines are drawn down by half the hero (stage canvas)", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
+    // How many of the visible stage's pixels the canvas changes.
+    const canvasPixels = async () => {
+      const shot = async (on) => {
+        await page.locator("[data-stage]").evaluate((el, on) => (el.style.visibility = on ? "" : "hidden"), on);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        return page.screenshot({ animations: "disabled", clip });
+      };
+      const clip = await page.evaluate(() => {
+        const r = document.querySelector("[data-hero-stage]").getBoundingClientRect();
+        const x = Math.max(0, r.x), y = Math.max(0, r.y);
+        return { x, y, width: Math.min(r.right, innerWidth) - x, height: Math.max(1, Math.min(r.bottom, innerHeight) - y) };
+      });
+      const a = await raw(await shot(true)), b = await raw(await shot(false));
+      await page.locator("[data-stage]").evaluate((el) => (el.style.visibility = ""));
+      return changedPixels(a, b);
+    };
+    const full = await canvasPixels();
+    expect(full).toBeGreaterThan(500);
+    await scrollToShare(page, 0.2);
+    await expect.poll(canvasPixels, { timeout: 8000 }).toBeLessThan(full);
+    await scrollToShare(page, 0.4);
+    await expect.poll(canvasPixels, { timeout: 8000 }).toBeLessThan(50);
+    // Back at the top it draws whole again.
+    await scrollToShare(page, 0);
+    await expect.poll(canvasPixels, { timeout: 8000 }).toBeGreaterThan(full * 0.6);
+  });
+});
