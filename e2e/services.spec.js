@@ -464,6 +464,8 @@ test("the prices still match lib/services.js", async ({ page }) => {
 
 // FAQ (Task 26): details[data-faq] opens with a smooth height change while the
 // answer decodes over 400 ms. Native details/summary underneath.
+// 440 wraps "on-page" (answer 1) at its hyphen; 360 and 610 wrap "two-way" (answer 2)
+const WIDTHS = [320, 360, 390, 440, 610, 768, 1440];
 test.describe("FAQ open", () => {
   const faq = (page, i) => page.locator("#faq details[data-faq]").nth(i);
   const watchHeight = (item) =>
@@ -518,9 +520,14 @@ test.describe("FAQ open", () => {
     await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
   });
 
-  test("the decode keeps the final line breaks: no overlay word moves or clips", async ({ page }) => {
+  // Hyphenated words ("on-page") break at the hyphen at some widths, so the
+  // sample runs at several, including the ones where a hyphen wraps.
+  for (const width of WIDTHS)
+  for (const n of [0, 1])
+  test(`the decode of answer ${n + 1} keeps its line breaks at ${width}px: no overlay word moves or is sliced`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     await page.goto("/services");
-    const item = faq(page, 0);
+    const item = faq(page, n);
     await item.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1200);
     await item.evaluate((el) => {
@@ -534,7 +541,7 @@ test.describe("FAQ open", () => {
           window.__samples++;
           const text = p.firstChild;
           const words = [...o.children];
-          const src = [...text.data.matchAll(/\S+/g)];
+          const src = [...text.data.matchAll(/[^\s-]*-+|[^\s-]+/g)];
           const r = document.createRange(), r2 = document.createRange();
           if (o.getBoundingClientRect().height > p.getBoundingClientRect().height + 1) window.__bad.push("taller");
           if (words.length !== src.length) window.__bad.push("count");
@@ -542,8 +549,10 @@ test.describe("FAQ open", () => {
             r.setStart(text, src[i].index);
             r.setEnd(text, src[i].index + src[i][0].length);
             const a = r.getBoundingClientRect();
-            r2.selectNodeContents(w);
+            r2.selectNodeContents(w.firstChild);
             const b = r2.getBoundingClientRect(); // the noise's own text box, as the real word's is
+            r2.selectNodeContents(w.firstChild);
+            if (r2.getBoundingClientRect().width > w.clientWidth + 1.5) window.__bad.push(`sliced${i}`);
             if (Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1) window.__bad.push(`${i}:${a.left - b.left},${a.top - b.top}`);
           });
         }

@@ -49,23 +49,45 @@ export default function FaqItem({ q, a }) {
     overlay.setAttribute("aria-hidden", "true");
     overlay.setAttribute("data-noise", "");
     overlay.style.cssText = `position:absolute;inset:0;color:${getComputedStyle(p).color}`;
+    // A word that can break at its hyphen ("on-page") gets one box per part,
+    // each keeping its hyphen, so the box never spans two lines.
     const words = [];
-    for (const m of a.matchAll(/\S+/g)) {
+    let prevEnd = 0;
+    for (const m of a.matchAll(/[^\s-]*-+|[^\s-]+/g)) {
       range.setStart(text, m.index);
       range.setEnd(text, m.index + m[0].length);
       const w = document.createElement("span");
-      w.style.cssText = `display:inline-block;width:${range.getBoundingClientRect().width}px;overflow:clip;white-space:nowrap`;
-      if (words.length) overlay.appendChild(document.createTextNode(" "));
+      const width = range.getBoundingClientRect().width;
+      w.style.cssText = `display:inline-block;width:${width}px;overflow:clip;overflow-clip-margin:4px;white-space:nowrap`;
+      // the text sits in an inner span that gets scaled: a clip box clips in its
+      // own (unscaled) space, so scaling the box itself would still slice it
+      const inner = document.createElement("span");
+      inner.style.cssText = "display:inline-block;transform-origin:left";
+      w.appendChild(inner);
+      if (m.index > prevEnd) overlay.appendChild(document.createTextNode(a.slice(prevEnd, m.index)));
       overlay.appendChild(w);
-      words.push(w);
+      words.push({ el: inner, at: m.index, len: m[0].length, width });
+      prevEnd = m.index + m[0].length;
     }
     p.setAttribute("data-decoding", "");
     p.appendChild(overlay);
     const t0 = performance.now();
     const draw = () => {
-      const noisy = scrambleText(a, Math.min(1, (performance.now() - t0) / DECODE_MS)).match(/\S+/g) ?? [];
+      const noisy = scrambleText(a, Math.min(1, (performance.now() - t0) / DECODE_MS));
+      for (const w of words) {
+        const t = noisy.slice(w.at, w.at + w.len);
+        if (w.el.textContent !== t) w.el.textContent = t;
+        w.el.style.transform = ""; // measured unscaled
+      }
+      // Wide glyphs (# % W @) squeeze to fit their word's box rather than
+      // being cut: all reads after all writes, one layout.
+      // (a Range, not scrollWidth: an overflow:clip box reports its own width)
+      const fit = words.map((w) => {
+        range.selectNodeContents(w.el);
+        return Math.min(1, w.width / (range.getBoundingClientRect().width || 1));
+      });
       words.forEach((w, i) => {
-        if (w.textContent !== noisy[i]) w.textContent = noisy[i];
+        w.el.style.transform = fit[i] < 1 ? `scaleX(${fit[i]})` : "";
       });
     };
     draw();
