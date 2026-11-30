@@ -86,6 +86,8 @@ test("theme toggle recolours", async ({ page }) => {
   await page.goto("/");
   await expect(portrait(page)).toHaveAttribute("data-state", FINISHED, { timeout: 10000 });
   const before = await paint(page);
+  // The toggle is in the menu (V5, Task 6).
+  await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("button", { name: /Switch to (dark|light) mode/ }).click();
   await page.waitForTimeout(300);
   const after = await paint(page);
@@ -198,6 +200,8 @@ test("a theme switch during the first layout still recolours", async ({ page, br
   await page.addInitScript(slowFieldBitmap);
   await page.goto("/");
   await page.waitForFunction(() => window.__inLayout === true); // inside the delayed first layout
+  // The toggle is in the menu (V5, Task 6).
+  await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect(portrait(page)).toHaveAttribute("data-state", FINISHED, { timeout: 10000 });
   await page.waitForTimeout(300);

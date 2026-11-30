@@ -12,7 +12,12 @@ const IVORY = "rgb(246, 246, 241)";
 const backdrop = (page) => page.locator(".chapter-backdrop");
 const navy = (page) => page.getByTestId("chapter-navy");
 const settle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
-const toggle = (page) => page.getByRole("button", { name: /Switch to (dark|light) mode/ }).first();
+// The toggle is in the menu (V5, Task 6): opens it first if it's closed.
+async function toggle(page) {
+  const button = page.locator('header button[aria-controls="site-menu"]');
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return page.locator("#site-menu").getByRole("button", { name: /Switch to (dark|light) mode/ });
+}
 // The red channel of an element's computed colour (or background).
 const red = (loc, prop = "color") => loc.evaluate((el, prop) => Number(getComputedStyle(el)[prop].match(/\d+/)[0]), prop);
 
@@ -91,7 +96,7 @@ async function toggleAndSample(page, toDark) {
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   }, toDark);
-  await toggle(page).click();
+  await (await toggle(page)).click();
   await expect.poll(() => page.evaluate(() => window.__bd.length)).toBe(6);
   return page.evaluate(() => window.__bd);
 }

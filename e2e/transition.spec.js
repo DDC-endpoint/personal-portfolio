@@ -38,12 +38,15 @@ async function settle(page) {
 const mark = (page) => page.evaluate(() => { window.__marker = 1; window.__started = true; window.__portrait = []; });
 const sameDocument = (page) => page.evaluate(() => window.__marker === 1);
 
-// A page in the nav: the header from md, the menu on phones (Phase 6).
+// A page in the nav: Work and Services are in the bar from md; every page is
+// in the menu (V5, Task 6).
 async function clickNav(page, name) {
-  if ((await page.viewportSize()).width < 768) {
-    await page.getByRole("button", { name: "Open menu" }).click();
+  if ((await page.viewportSize()).width >= 768 && ["Work", "Services"].includes(name)) {
+    await page.locator("header nav").getByRole("link", { name, exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("dialog", { name: "Site menu" }).getByRole("link", { name, exact: true }).click();
-  } else await page.locator("header nav").getByRole("link", { name, exact: true }).click();
+  }
 }
 const clickPortfolio = (page) => clickNav(page, "Home");
 
@@ -279,7 +282,7 @@ test.describe("the curtain", () => {
         }
       }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
     }));
-    await page.evaluate(() => document.querySelector('header nav a[href="/privacy"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/privacy"]').click());
     const { panels, shapes, peak, atRest } = await look;
     for (const p of panels) expect(p).toEqual({ filter: "none", clip: "none" });
     expect(shapes.slice(0, 2)).toEqual(["rgb(246, 246, 241)", "rgb(238, 244, 253)"]);
@@ -392,7 +395,7 @@ test.describe("transitions", () => {
         window.__preparedAtLift = { prepared: p?.hasAttribute("data-prepared"), state: p?.dataset.state };
       }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
     });
-    await transitionTo(page, () => page.evaluate(() => document.querySelector('header nav a[href="/"]').click()), /\/$/);
+    await transitionTo(page, () => page.evaluate(() => document.querySelector('#site-menu nav a[href="/"]').click()), /\/$/);
     const at = await page.evaluate(() => window.__preparedAtLift);
     expect(at.prepared).toBe(true);
     expect(at.state).not.toBe("wave"); // the wave waits for the lift, not the other way round
@@ -402,7 +405,7 @@ test.describe("transitions", () => {
     test.skip(info.project.name !== "mobile", "the menu is phone-only");
     await page.goto("/");
     await settle(page);
-    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("button", { name: "Menu" }).click();
     await transitionTo(page, () => page.getByRole("dialog", { name: "Site menu" }).getByRole("link", { name: "Services", exact: true }).click(), /\/services$/);
     await expect(page.getByRole("dialog", { name: "Site menu" })).toHaveCount(0);
   });
@@ -477,7 +480,7 @@ test.describe("transitions", () => {
     await mark(page);
     await page.evaluate(() => document.querySelector('header nav a[href="/services"]').click());
     await expect(curtain(page)).not.toHaveAttribute("data-curtain", "idle");
-    await page.evaluate(() => document.querySelector('header nav a[href="/privacy"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/privacy"]').click());
     await idle(page);
     await expect(page).toHaveURL(/\/services$/);
     expect(await page.evaluate(() => history.length)).toBe(before + 1);
@@ -572,7 +575,7 @@ test.describe("first load", () => {
         const r = document.querySelector('[data-panel="2"]').getBoundingClientRect();
         window.__edges = { top: r.top, bottom: r.bottom, screen: Math.max(innerHeight, document.documentElement.clientHeight) };
       }).observe(document.querySelector("[data-curtain]"), { attributes: true, attributeFilter: ["data-curtain"] });
-      document.querySelector('header nav a[href="/privacy"]').click();
+      document.querySelector('#site-menu nav a[href="/privacy"]').click();
     });
     await expect(page).toHaveURL(/\/privacy$/, { timeout: 6000 });
     await idle(page);
@@ -585,7 +588,7 @@ test.describe("first load", () => {
     await record(page);
     await page.goto("/services");
     await expect(curtain(page)).toHaveAttribute("data-curtain", "covered", { timeout: 6000 });
-    await page.evaluate(() => { window.__marker = 1; document.querySelector('header nav a[href="/privacy"]').click(); });
+    await page.evaluate(() => { window.__marker = 1; document.querySelector('#site-menu nav a[href="/privacy"]').click(); });
     await expect(page).toHaveURL(/\/privacy$/, { timeout: 6000 });
     await idle(page);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["intro", "covered", "lifting", "idle"]);
@@ -596,7 +599,7 @@ test.describe("first load", () => {
   test("a link clicked during the intro's reveal opens right after it", async ({ page }) => {
     await page.goto("/services");
     await expect(curtain(page)).toHaveAttribute("data-curtain", "lifting", { timeout: 6000 });
-    await page.evaluate(() => { window.__marker = 1; document.querySelector('header nav a[href="/privacy"]').click(); });
+    await page.evaluate(() => { window.__marker = 1; document.querySelector('#site-menu nav a[href="/privacy"]').click(); });
     await expect(page).toHaveURL(/\/privacy$/, { timeout: 6000 });
     await idle(page);
     expect(await sameDocument(page)).toBe(true);
@@ -698,7 +701,7 @@ test.describe("details", () => {
     test.skip(info.project.name !== "mobile", "the menu is phone-only");
     await page.goto("/privacy");
     await settle(page);
-    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("dialog", { name: "Site menu" }).getByRole("link", { name: /Services/ }).click();
     await expect(page).toHaveURL(/\/services$/);
     await idle(page);
@@ -744,7 +747,7 @@ test.describe("robustness", () => {
       await new Promise((r) => setTimeout(r, 1500));
       return route.continue().catch(() => {});
     });
-    await page.evaluate(() => document.querySelector('header nav a[href="/privacy"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/privacy"]').click());
     await expect(curtain(page)).toHaveAttribute("data-curtain", "covered", { timeout: 4000 });
     const t0 = Date.now();
     await page.goBack();
@@ -766,7 +769,7 @@ test.describe("robustness", () => {
     await expect(page).toHaveURL(/\/services$/);
     await idle(page);
     await mark(page);
-    await page.evaluate(() => document.querySelector('header nav a[href="/privacy"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/privacy"]').click());
     await expect(curtain(page)).toHaveAttribute("data-curtain", "covering");
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
@@ -811,7 +814,7 @@ test.describe("robustness", () => {
     });
     await page.goto("/services");
     await settle(page);
-    await page.evaluate(() => document.querySelector('header nav a[href="/privacy"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/privacy"]').click());
     await expect(curtain(page)).toHaveAttribute("data-curtain", "covered", { timeout: 4000 });
     const size = page.viewportSize();
     await page.setViewportSize({ width: size.height, height: size.width });
@@ -836,7 +839,7 @@ test.describe("robustness", () => {
     const home = await pageLink(page, "Home");
     await home.scrollIntoViewIfNeeded();
     const y = await page.evaluate(() => {
-      document.querySelector('header nav a[href="/"]').click();
+      document.querySelector('#site-menu nav a[href="/"]').click();
       return new Promise((r) => requestAnimationFrame(() => r(scrollY)));
     });
     expect(y).toBe(0);

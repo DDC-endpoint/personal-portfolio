@@ -6,7 +6,12 @@ import { trackErrors } from "./helpers";
 // plain cross-fade.
 
 const NEW_ROOT = "::view-transition-new(root)";
-const toggle = (page) => page.getByRole("button", { name: /Switch to (dark|light) mode/ }).first();
+// The toggle is in the menu (V5, Task 6): opens it first if it's closed.
+async function toggle(page) {
+  const button = page.locator('header button[aria-controls="site-menu"]');
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  return page.locator("#site-menu").getByRole("button", { name: /Switch to (dark|light) mode/ });
+}
 const settle = (page) =>
   page.waitForFunction(() => document.querySelector("[data-curtain]")?.dataset.curtain === "idle", null, { timeout: 60_000 });
 
@@ -15,7 +20,7 @@ test("the toggle floods the new theme in from the button, then cleans up", async
   await page.goto("/");
   await settle(page);
 
-  await toggle(page).click();
+  await (await toggle(page)).click();
   await page.waitForFunction((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), NEW_ROOT);
   const ink = await page.evaluate((p) => {
     const a = document.getAnimations().find((a) => a.effect?.pseudoElement === p);
@@ -34,7 +39,7 @@ test("the toggle floods the new theme in from the button, then cleans up", async
   await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
 
-  await toggle(page).click();
+  await (await toggle(page)).click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
@@ -45,7 +50,7 @@ test("reduced motion switches without the flood", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.waitForTimeout(1500);
-  await toggle(page).click();
+  await (await toggle(page)).click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   const vt = await page.evaluate((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), NEW_ROOT);
   expect(vt).toBe(false);

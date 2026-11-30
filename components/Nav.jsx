@@ -1,179 +1,100 @@
 "use client";
-import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
-import ThemeToggle from "./ThemeToggle";
-import Availability from "./Availability";
-import { NAV_LINKS } from "@/lib/site";
-import { EASE } from "@/lib/motion";
-import { lockScroll, unlockScroll } from "@/lib/scrollLock";
+import Menu from "./nav/Menu";
+import { NAV_PRIMARY, TALK } from "@/lib/site";
+
+// The nav bar (docs/v5/design.md § 5.3): "DDC" on the left; Work · Services
+// (from md), the "Let's talk" pill and the menu button on the right. The
+// menu (./nav/Menu.jsx) carries the four pages, the socials, the email and
+// the theme toggle.
+//
+// - No entrance of its own: the curtain is every page's entrance, and the
+//   nav is there, still, as it lifts (Damian). right: --lock-gap keeps it
+//   still while a scroll lock hides the scrollbar (lib/scrollLock.js).
+// - No blend mode: as a child of body it takes the chapter's tokens like
+//   the rest of the page (globals.css, Chapters), so its ink is navy on an
+//   ivory chapter and ivory on a navy one, over the .top-fade scrim.
+// - While the menu is open the bar sits above it, on the menu's navy
+//   (data-chapter-fixed): the button reads "Close", the links and the pill
+//   step aside, and the logo is inert (the menu's focus trap holds the
+//   button and the menu only).
+// - No JS: the button is hidden and a plain link opens the menu as a
+//   :target (Menu).
+
+const label = "font-mono text-[11px] uppercase tracking-[0.18em] text-ink";
 
 export default function Nav() {
   const [open, setOpen] = useState(false);
-  const overlayRef = useRef(null);
-  const buttonRef = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
   const pathname = usePathname();
-  const isHome = pathname === "/";
-  const logoHref = isHome ? "#top" : "/";
-  // The current page: electric, its underline drawn (Phase 6).
+  const logoHref = pathname === "/" ? "#top" : "/";
   const current = (href) => (href === pathname ? "page" : undefined);
-
-  // Accessibility for the mobile menu: Escape closes it, Tab is trapped inside,
-  // focus moves in on open and returns to the toggle on close, and background
-  // scroll is locked while it's open.
-  useEffect(() => {
-    if (!open) return;
-
-    const getFocusables = () =>
-      overlayRef.current
-        ? Array.from(overlayRef.current.querySelectorAll('a[href], button:not([disabled])'))
-        : [];
-
-    getFocusables()[0]?.focus();
-
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        return;
-      }
-      if (e.key === "Tab") {
-        const items = getFocusables();
-        if (!items.length) return;
-        const firstEl = items[0];
-        const lastEl = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === firstEl) {
-          e.preventDefault();
-          lastEl.focus();
-        } else if (!e.shiftKey && document.activeElement === lastEl) {
-          e.preventDefault();
-          firstEl.focus();
-        }
-      }
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    lockScroll();
-
-    // Hide the page content behind the overlay from assistive tech (browse-mode
-    // readers navigate by landmark/heading and can otherwise reach it despite
-    // the focus trap). The header (close button) stays interactive.
-    const mainEl = document.querySelector("main");
-    mainEl?.setAttribute("inert", "");
-
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      unlockScroll();
-      mainEl?.removeAttribute("inert");
-      buttonRef.current?.focus();
-    };
-  }, [open]);
+  // The links and the pill step aside while the menu is open.
+  // (Transitioning visibility keeps them visible until the fade ends.)
+  const aside = open ? "invisible opacity-0" : "";
 
   return (
     <>
-      {/* No entrance of its own: the curtain is every page's entrance, and
-          the nav is there, still, as it lifts (Damian). right: --lock-gap
-          keeps it still while a scroll lock hides the scrollbar
-          (lib/scrollLock.js). */}
       <header
-        className="fixed top-0 left-0 right-[var(--lock-gap,0px)] z-50 mix-blend-multiply dark:mix-blend-screen"
+        data-chapter-fixed={open ? "navy" : undefined}
+        className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? "z-[57]" : "z-50"}`}
       >
-        <div className="px-6 md:px-10 py-6 flex items-center justify-between">
-          {/* Left: logo */}
-          <a href={logoHref} className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink">
-            <span className="opacity-50">DDC</span> / <span>Damian De Cruz</span>
+        {/* 80px tall: the phone timeline's year strip sticks right under it (top-20). */}
+        <div className="h-20 px-6 md:px-10 flex items-center justify-between gap-6">
+          <a href={logoHref} inert={open || undefined} className="font-mono text-[12px] uppercase tracking-[0.24em] text-ink py-2">
+            DDC<span className="sr-only"> Damian De Cruz</span>
           </a>
 
-          {/* Centre: the four pages (desktop) */}
-          <nav className="hidden md:flex items-center gap-8 absolute left-1/2 -translate-x-1/2">
-            {NAV_LINKS.map((l) => (
-              <a
-                key={l.href}
-                href={l.href}
-                aria-current={current(l.href)}
-                className="font-mono text-[11px] uppercase tracking-[0.18em] [--trail:0.18em] [--bear:0.07em] text-ink nav-line aria-[current=page]:text-electric"
-              >
-                {l.label}
-              </a>
-            ))}
-          </nav>
-
-          {/* Right: theme toggle + availability + mobile hamburger */}
-          <div className="flex items-center gap-4">
-            <ThemeToggle />
-            <Availability className="hidden md:inline-flex" />
-
-            {/* Mobile hamburger */}
-            <button
-              ref={buttonRef}
-              className="md:hidden flex flex-col justify-center gap-[5px] w-8 h-8 relative z-50"
-              onClick={() => setOpen((o) => !o)}
-              aria-label={open ? "Close menu" : "Open menu"}
-              aria-expanded={open}
-              aria-controls="mobile-menu"
-            >
-              <motion.span
-                animate={open ? { rotate: 45, y: 6 } : { rotate: 0, y: 0 }}
-                transition={{ duration: 0.3, ease: EASE }}
-                className="block h-px w-full bg-ink origin-center"
-              />
-              <motion.span
-                animate={open ? { opacity: 0, scaleX: 0 } : { opacity: 1, scaleX: 1 }}
-                transition={{ duration: 0.2 }}
-                className="block h-px w-full bg-ink"
-              />
-              <motion.span
-                animate={open ? { rotate: -45, y: -6 } : { rotate: 0, y: 0 }}
-                transition={{ duration: 0.3, ease: EASE }}
-                className="block h-px w-full bg-ink origin-center"
-              />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile menu overlay */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={overlayRef}
-            id="mobile-menu"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Site menu"
-            initial={{ opacity: 0, y: -16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -16 }}
-            transition={{ duration: 0.35, ease: EASE }}
-            className="fixed inset-0 z-40 bg-ivory/95 backdrop-blur-xs flex flex-col items-start justify-center px-8 md:hidden"
-          >
-            <nav className="flex flex-col gap-8">
-              {NAV_LINKS.map((l, i) => (
-                <motion.a
+          <div className="flex items-center gap-4 md:gap-8">
+            <nav aria-label="Primary" className={`hidden md:flex items-center gap-8 transition-[opacity,visibility] duration-300 motion-reduce:transition-none ${aside}`}>
+              {NAV_PRIMARY.map((l) => (
+                <a
                   key={l.href}
                   href={l.href}
                   aria-current={current(l.href)}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.07, duration: 0.4, ease: EASE }}
-                  onClick={() => setOpen(false)}
-                  className="font-display text-5xl italic text-ink hover:text-electric aria-[current=page]:text-electric transition-colors duration-300"
+                  className={`${label} [--trail:0.18em] [--bear:0.07em] nav-line aria-[current=page]:text-electric`}
                 >
                   {l.label}
-                </motion.a>
+                </a>
               ))}
             </nav>
 
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.35, duration: 0.4 }}
-              className="mt-16 flex flex-col items-start gap-8"
+            <a
+              href={TALK.href}
+              data-pill=""
+              className={`group inline-flex items-center gap-2 rounded-full border border-current px-4 py-2 ${label} transition-[opacity,visibility,background-color,color] duration-300 motion-reduce:transition-none hover:bg-ink hover:text-ivory focus-visible:bg-ink focus-visible:text-ivory ${aside}`}
             >
-              <Availability className="inline-flex" />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {TALK.label}
+              <span aria-hidden="true" className="transition-transform duration-500 group-hover:translate-x-0.5">
+                →
+              </span>
+            </a>
+
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="site-menu"
+              onClick={() => setOpen((o) => !o)}
+              className={`hidden js:inline-flex items-center gap-3 py-2 ${label}`}
+            >
+              <span className="w-[5ch] text-right">{open ? "Close" : "Menu"}</span>
+              <span aria-hidden="true" className="relative block w-5 h-2.5">
+                <span
+                  className={`absolute inset-x-0 top-1/2 h-px bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-45" : "-translate-y-[3px]"}`}
+                />
+                <span
+                  className={`absolute inset-x-0 top-1/2 h-px bg-current transition-transform duration-300 motion-reduce:transition-none ${open ? "-rotate-45" : "translate-y-[3px]"}`}
+                />
+              </span>
+            </button>
+            <a href="#site-menu" className={`js:hidden inline-flex py-2 ${label}`}>
+              Menu
+            </a>
+          </div>
+        </div>
+      </header>
+      <Menu open={open} onClose={close} />
     </>
   );
 }

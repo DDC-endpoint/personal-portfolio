@@ -264,7 +264,7 @@ test.describe("every load (timing-dependent)", () => {
     await page.goto("/services");
     await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 9000 });
     await page.evaluate(sample);
-    await page.evaluate(() => document.querySelector('header nav a[href="/"]').click());
+    await page.evaluate(() => document.querySelector('#site-menu nav a[href="/"]').click());
     await check();
   });
 

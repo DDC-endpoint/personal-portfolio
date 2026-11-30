@@ -74,7 +74,7 @@ test.describe("motion basics (desktop)", () => {
 
   test("underlined links don't scramble", async ({ page }) => {
     await page.goto("/services");
-    const links = [page.locator('header nav a[href="/privacy"]'), page.locator("#recent a.link-line").first()];
+    const links = [page.locator('header nav a[href="/portfolio"]'), page.locator("#recent a.link-line").first()];
     for (const l of links) {
       await l.scrollIntoViewIfNeeded();
       await l.hover();

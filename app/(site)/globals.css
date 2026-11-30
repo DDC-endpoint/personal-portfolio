@@ -98,8 +98,9 @@
        hydrated): the element is navy, and paints its own navy (below);
      - once ChapterBackdrop runs (html[data-chapter-now]), the tags only drive
        the backdrop: all the page's content (every child of body but the
-       curtain and anything fixed) takes the chapter under the viewport's
-       middle, tagged or not, so its text turns as the backdrop does. */
+       curtain and anything with data-chapter-fixed) takes the chapter
+       under the viewport's middle, tagged or not, so its text turns as the
+       backdrop does. */
   .dark,
   [data-chapter-fixed="navy"],
   html:not([data-chapter-now]) [data-chapter="navy"],
@@ -135,6 +136,10 @@
      bar drawn, an overscroll bounce), takes the chapter's colour too. */
   html[data-chapter-now="navy"] { background-color: rgb(11 31 58); }
   html.dark[data-chapter-now="navy"] { background-color: rgb(6 20 42); }
+  /* And under the open menu (components/nav/Menu.jsx): the scrollbar's
+     gutter stays (scrollbar-gutter: stable) when the lock takes the bar. */
+  html[data-menu-open] { background-color: rgb(11 31 58); }
+  html.dark[data-menu-open] { background-color: rgb(6 20 42); }
 
   html,
   body {
@@ -182,11 +187,8 @@
    page loaded mid-chapter doesn't fade in from ivory. */
 .chapter-backdrop { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; background-color: rgb(var(--c-ivory)); transition: none; }
 .chapter-backdrop[data-live] { transition: background-color 0.6s ease; }
-/* On a navy chapter the grain screens in, as in the dark theme, and so does
-   the nav bar in the light theme (TEMP until Task 6 rebuilds the nav): its
-   text is ivory there, and multiply would hide it. */
+/* On a navy chapter the grain screens in, as in the dark theme. */
 html[data-chapter-now="navy"] .grain { mix-blend-mode: screen; opacity: 0.07; }
-html:not(.dark)[data-chapter-now="navy"] body > .mix-blend-multiply { mix-blend-mode: screen; }
 
 /* The ink flood (ThemeToggle): the old theme stays put as a still snapshot,
    and the new one floods over it through an ink-blot mask that grows out of
@@ -218,6 +220,8 @@ html.ink-switch::view-transition-new(root) {
 [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ivory)); }
 .dark [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ink)); }
 [data-electric-card] .rounded-full:focus-visible { border-radius: 9999px; }
+/* The nav's "Let's talk" pill keeps its shape too. */
+[data-pill]:focus-visible { border-radius: 9999px; }
 
 /* Grain overlay */
 .grain {
