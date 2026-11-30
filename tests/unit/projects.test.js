@@ -33,7 +33,7 @@ const BLURBS = [
   "Two homepage concepts for a Sri Lankan crystalline graphite producer, one dark and technical, one light and editorial, built from the same content and eleven material grades.",
   "The site you're on: Next.js, Tailwind and Framer Motion, kept as a living journal of my work.",
   "A self-updating homepage I open every morning, with RSS feeds, a reading queue and quick links.",
-  "A studio for drafting marketing posts with AI, with brand kits, teams and a refine loop, behind a login.",
+  "A studio where a team drafts marketing posts with AI, refines them in plain words and keeps them in a shared library.",
 ];
 
 const byTitle = (t) => PROJECTS.find((p) => p.title === t);

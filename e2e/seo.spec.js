@@ -114,11 +114,21 @@ test.describe("snippet hygiene and alt text", () => {
     await expect(page.locator(".morph-loader")).toHaveAttribute("data-nosnippet", "");
     await expect(page.locator('[data-card="0"] [data-nosnippet]')).toHaveCount(1);
     for (const c of await page.locator("[data-counter]").all()) await expect(c).toHaveAttribute("data-nosnippet", "");
-    // /portfolio's upcoming cards: "loading…", one per build loop (none
-    // while every project is live, V5)
+    // /portfolio's upcoming cards: every "loading…" in a build loop sits in
+    // a nosnippet (none while every project is live, V5; this guards the
+    // next upcoming card).
     await page.goto("/portfolio");
-    const loading = page.locator("[data-build] [data-nosnippet]", { hasText: "loading…" });
-    await expect(loading).toHaveCount(await page.locator("[data-build]").count());
+    const loading = await page.locator("[data-build]").evaluateAll((builds) =>
+      builds.flatMap((b) => {
+        const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        const out = [];
+        for (let n; (n = walk.nextNode()); ) {
+          if (n.textContent.includes("loading…")) out.push({ text: n.textContent.trim(), nosnippet: !!n.parentElement.closest("[data-nosnippet]") });
+        }
+        return out;
+      })
+    );
+    expect(loading.filter((l) => l.nosnippet)).toEqual(loading);
   });
 
   test("the name in the H1 is spelt as the entity", async ({ page }) => {

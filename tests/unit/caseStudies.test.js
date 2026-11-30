@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { PROJECTS } from "@/lib/projects";
-import { CASE_STUDIES, caseStudyFor, moreProjects, shotsFor } from "@/lib/caseStudies";
+import { CASE_STUDIES, caseStudyFor, moreProjects, pageUrl, shotsFor } from "@/lib/caseStudies";
 
 const filled = (s) => typeof s === "string" && s.trim().length > 0;
 
@@ -36,6 +36,17 @@ test("mosaic pages: up to six relative paths, none of them the home page", () =>
       expect(path, slug).not.toBe("/");
     }
   }
+});
+
+test("every project's mosaic pages resolve; a self project's against the site", () => {
+  for (const p of PROJECTS) {
+    for (const page of caseStudyFor(p.slug).pages) expect(() => pageUrl(p.href, page), `${p.slug} ${page}`).not.toThrow();
+  }
+  const href = (slug) => PROJECTS.find((p) => p.slug === slug).href;
+  expect(pageUrl(href("portfolio"), "/portfolio")).toBe("https://damiandc.com/portfolio");
+  expect(pageUrl(href("spades-solutions"), "services.html")).toBe("https://ddc-endpoint.github.io/spades-solutions/services.html");
+  expect(pageUrl(href("kahatagaha-graphite"), "mockup-a-seam.html#grades")).toBe("https://ddc-endpoint.github.io/kgll-website/mockup-a-seam.html#grades");
+  expect(pageUrl(href("aloys-travels"), "/tours/")).toBe("https://aloys-travels.com/tours/");
 });
 
 test("ai-studio sits behind a login: no mosaic and no phone shot", () => {
