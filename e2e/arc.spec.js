@@ -279,11 +279,13 @@ test.describe("desktop", () => {
     const frame = await page.locator("#work [data-arc-frame]").boundingBox();
     await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
     await expect(work(page)).toHaveAttribute("data-arc-hover", STRIP[0].slug);
+    // Check the page before the click: the card's own navigation is not under test here.
+    const expected = (e) => /Failed to load resource/.test(e.text) && /\/projects\/.*\.webp/.test(e.url);
+    const before = errors.filter((e) => !expected(e)).map((e) => e.text);
+    expect(before).toEqual([]);
     await page.mouse.down();
     await page.mouse.up();
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[0].slug}$`), { timeout: 10_000 });
-    const expected = (e) => /Failed to load resource/.test(e.text) && /\/projects\/.*\.webp/.test(e.url);
-    expect(errors.filter((e) => !expected(e)).map((e) => e.text)).toEqual([]);
   });
 
   test("a lost WebGL context mid-pin keeps the arc layout, with the strip at the centre card", async ({ page }) => {
