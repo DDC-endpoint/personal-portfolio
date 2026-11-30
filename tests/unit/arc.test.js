@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARC, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor } from "../../lib/arc.js";
+import { ARC, BEND_GAIN, DECK, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor } from "../../lib/arc.js";
 
 describe("arcPose", () => {
   it("puts the card at the rotation at the front centre, facing the camera", () => {
@@ -26,7 +26,13 @@ describe("arcPose", () => {
     expect(left.rotY).toBeCloseTo(-right.rotY);
   });
   it("turns each card to face outward from the circle", () => {
-    expect(arcPose(3, 2).rotY).toBeCloseTo((ARC.stepDeg * Math.PI) / 180);
+    // The normal of a card facing outward is (sin rotY, 0, cos rotY) and must
+    // point the same way as the card's position (x, z) from the circle's centre.
+    for (const [index, rotation] of [[1, 2], [3, 2], [4, 2], [0, 2.4], [6, 2]]) {
+      const p = arcPose(index, rotation);
+      expect(Math.sign(Math.sin(p.rotY))).toBe(Math.sign(p.x));
+      expect(Math.cos(p.rotY)).toBeGreaterThan(0);
+    }
   });
   it("shrinks a card to sideScale one step away and no further", () => {
     expect(arcPose(3, 2).scale).toBeCloseTo(ARC.sideScale);
@@ -43,16 +49,49 @@ describe("arcPose", () => {
       expect(p.y).toBe(0);
     }
   });
+  it("uses a custom radius from partial opts, and keeps the other defaults", () => {
+    const p = arcPose(3, 2, { radius: 4 });
+    expect(Math.hypot(p.x, p.z)).toBeCloseTo(4);
+    expect(p.scale).toBeCloseTo(ARC.sideScale);
+  });
+  it("puts cards more than 90 degrees round behind the origin (z < 0)", () => {
+    expect(arcPose(2 + 90 / ARC.stepDeg + 0.5, 2).z).toBeLessThan(0);
+  });
 });
 
 describe("deckPose", () => {
-  it("stacks cards near the centre with a small offset per index", () => {
-    const a = deckPose(0, 6);
-    const b = deckPose(1, 6);
-    expect(Math.abs(a.x)).toBeLessThan(0.5);
-    expect(b.y).not.toBe(a.y);
-    expect(b.z).not.toBe(a.z);
-    expect(Math.abs(b.y - a.y)).toBeLessThan(0.1);
+  it("stacks cards at the centre, facing the camera, at the centre scale", () => {
+    const p = deckPose(0, 6);
+    expect(p.x).toBe(0);
+    expect(p.rotY).toBe(0);
+    expect(p.scale).toBe(ARC.centreScale);
+  });
+  it("offsets the cards monotonically in index, centred on the middle card", () => {
+    const n = 6;
+    let prev = deckPose(0, n);
+    for (let i = 1; i < n; i++) {
+      const p = deckPose(i, n);
+      expect(p.y).toBeGreaterThan(prev.y);
+      expect(p.z).toBeGreaterThan(prev.z);
+      prev = p;
+    }
+    // Balanced about the middle: the first and last cards are equally far out.
+    expect(deckPose(0, n).y).toBeCloseTo(-deckPose(n - 1, n).y);
+  });
+  it("keeps rotZ within rotZStep", () => {
+    for (let i = 0; i < 12; i++) expect(Math.abs(deckPose(i, 12).rotZ)).toBeLessThanOrEqual(DECK.rotZStep);
+  });
+  it("clamps the index to 0..count-1", () => {
+    expect(deckPose(-3, 6)).toEqual(deckPose(0, 6));
+    expect(deckPose(99, 6)).toEqual(deckPose(5, 6));
+  });
+  it("is finite for count 0 and 1", () => {
+    for (const n of [0, 1]) {
+      for (const v of Object.values(deckPose(0, n))) expect(Number.isFinite(v)).toBe(true);
+    }
+  });
+  it("uses a custom centre scale from partial opts", () => {
+    expect(deckPose(0, 6, { centreScale: 2 }).scale).toBe(2);
   });
 });
 
@@ -82,6 +121,15 @@ describe("rotationForProgress", () => {
     expect(rotationForProgress(-1, 6)).toBe(0);
     expect(rotationForProgress(3, 6)).toBe(5);
   });
+  it("returns 0 for NaN input", () => {
+    expect(rotationForProgress(NaN, 6)).toBe(0);
+    expect(rotationForProgress(0.5, NaN)).toBe(0);
+    expect(rotationForProgress(Infinity, 6)).toBe(0);
+  });
+  it("returns 0 for a count of 0 or 1", () => {
+    expect(rotationForProgress(1, 0)).toBe(0);
+    expect(rotationForProgress(1, 1)).toBe(0);
+  });
 });
 
 describe("centreIndex", () => {
@@ -92,6 +140,14 @@ describe("centreIndex", () => {
   it("clamps to the shelf", () => {
     expect(centreIndex(-1, 6)).toBe(0);
     expect(centreIndex(9, 6)).toBe(5);
+  });
+  it("returns 0 for NaN input", () => {
+    expect(centreIndex(NaN, 6)).toBe(0);
+    expect(centreIndex(2, NaN)).toBe(0);
+  });
+  it("returns 0 for a count of 0 or 1", () => {
+    expect(centreIndex(3, 0)).toBe(0);
+    expect(centreIndex(3, 1)).toBe(0);
   });
 });
 
@@ -105,5 +161,18 @@ describe("bendFor", () => {
     expect(bendFor(1e4)).toBe(0.35);
     expect(bendFor(-1e4)).toBe(-0.35);
     expect(bendFor(0)).toBe(0);
+  });
+  it("saturates at maxBend from a velocity of maxBend / BEND_GAIN", () => {
+    expect(bendFor(ARC.maxBend / BEND_GAIN)).toBe(ARC.maxBend);
+    expect(bendFor(ARC.maxBend / BEND_GAIN + 1)).toBe(ARC.maxBend);
+    expect(bendFor(ARC.maxBend / BEND_GAIN / 2)).toBeCloseTo(ARC.maxBend / 2);
+  });
+  it("uses a custom maxBend from partial opts", () => {
+    expect(bendFor(1e4, { maxBend: 0.2 })).toBe(0.2);
+    expect(bendFor(-1e4, { maxBend: 0.2 })).toBe(-0.2);
+  });
+  it("returns 0 for NaN or infinite velocity", () => {
+    expect(bendFor(NaN)).toBe(0);
+    expect(bendFor(Infinity)).toBe(0);
   });
 });
