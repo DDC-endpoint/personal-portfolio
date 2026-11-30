@@ -9,7 +9,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **In progress: Tasks 1–16 done and reviewed; next is Task 17.** See "Build progress" below. |
+| Build | **In progress: Tasks 1–19 done and reviewed; Task 20 built, fix round pending.** See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check `git log origin/v5..v5`. Never push without Damian's go-ahead.
@@ -42,8 +42,26 @@ Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check 
 | 14 | Trail reveal, ghost loop, taps | `948cb8d`, `4d66e39` |
 | 15 | Hero → About handoff on scroll | `6274330`, `c4caa82` |
 | 16 | Home order, About manifesto, chapters wired | `e2be12d`, `c1ea082` |
+| 17 | Arc layout (pure, `lib/arc.js`) | `e4e1844`, `1cd0db9` |
+| 18 | 3D arc shelf for Selected Work | `9d28f94`..`5c28f44` |
+| 19 | Skills terminal builds itself | `2899af9`..`49d9063` (`e309ff9`, a chapters test retarget, sits inside) |
 
-**Next: Task 17.** Base `c1ea082`. Grep the ledger for `CARRY → Task 17` first. Model tiers: small or mid tasks, fix rounds and re-reviews run on Sonnet or Haiku; Opus only for heavy judgment work (Damian, 2026-11-30).
+**Where it stopped (2026-11-30): Task 20 (Timeline with Leadership milestones).**
+- Built as `dee7cb7` (haiku). The review came back **Needs fixes**: the four invented role details lack `// COPY DRAFT — Damian approves`, plus minors (stale "verbatim" header, the copy test uses index shifts, `padLabel` should cover P14). The full list is in the ledger.
+- **The fix round hasn't been sent yet.** It waits on a read-only investigation of four desktop `e2e/timeline.spec.js` failures ("scrolling back", "head rides trace", "current flows", "counter keeps height").
+  - They fail at `49d9063`, before Task 20, but passed at `c1ea082`. The suspect is Task 18's tall pinned `#work`, or the ~800 ms long task when `#work` enters view.
+  - If that investigation agent didn't report before the context clear, re-run it: bisect `c1ea082..49d9063`, and decide test-or-app.
+  - Then send one Task 20 fix round with the review findings plus the regression fix, run a scoped re-review, and close Task 20.
+- Next: Task 21 (the Lens drifting collage, large, Opus).
+
+**Model tiers (Damian, 2026-11-30):** smaller work gets cheaper models.
+- Haiku: pure-lib or small tasks, tiny fix rounds.
+- Sonnet: mid tasks, fix rounds, task reviews and scoped re-reviews.
+- Opus: only heavy judgment work (a 3D scene, a large review).
+- A fix round on a big task may go to a fresh Sonnet agent with the brief, the report file and the findings, instead of resuming an Opus implementer.
+- Tiny diffs (a few lines) may be checked by the controller instead of a re-review seat. Ledger it.
+
+**Usage limits:** agents get cut off at the 5-hour cap. Resume the same agent with SendMessage after the reset; its work is saved. If an agent keeps re-sending the same report while "waiting on background work", stop it with TaskStop (SendMessage still resumes it later).
 
 **Contracts later tasks rely on** (details in the ledger):
 - **Chapters:** sections opt in with `data-chapter="navy"` (ivory is the default). Anything that must keep one colour whatever the scroll (the menu, the footer card) uses `data-chapter-fixed="navy|ivory"`, never `data-chapter`, or it hijacks the page's chapter.
@@ -65,7 +83,15 @@ Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check 
 - The headset mic sits on the wearer's left (the viewer's right).
 - Backdrop pages lose LCD subpixel text smoothing (reduced motion, low-DPI screens only).
 - Headset: the DDC logos on the cups are edge-on in the front view; one still serves both themes; phone lines are thin; no-JS shows the headset still. The ghost loop swoops once on arrival. Check trail pacing and cup colour mid-reveal on a real phone.
+- Selected Work arc: the custom cursor ring doesn't grow over 3D cards (outline and pointer instead); clicking a side card opens it directly; the tuned shelf is radius 5.5 at 22° per card (the plan said 9/16°).
+- Timeline: the four Leadership role details are draft copy; the Edexcel entry repeats Senior Prefect and Club President.
 - Hero: below 1024 px the layout stacks (tablets too); at 900×600 the name falls just below the fold; the phone photo is 58% of the screen (spec ≈55%); the lede and XP row sit inside the HUD brackets, 20 px right of the name's edge; lede copy is a draft.
+
+**For the perf pass** (also in the ledger as `OBSERVE`):
+- HIGH: a ~800 ms main-thread long task when `#work` enters view (headless software GL). Find the cause (the lazy chunk, shader compile, or texture decode/upload), then prewarm on idle like the headset bake.
+- Phones load the 1440 px screenshots as arc textures.
+- StageCanvas invalidates on every Lenis scroll while the stage is on screen.
+- Load-sensitive e2e: `hero:144`, `chapters:285`, `stage:69`, the arc drag test, and the 0.94 s cover test.
 
 ## Start here: building V5
 

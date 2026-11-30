@@ -35,7 +35,7 @@ Merged to `main` by PR #7 (`2c7556f`, 2026-10-30) and deployed; the live site wa
 
 ## V5 overhaul (in progress): start at `docs/v5/README.md`
 
-As of 2026-11-30, the V5 redesign is designed and planned, and both are approved by Damian: [`docs/v5/design.md`](docs/v5/design.md) and [`docs/v5/plan.md`](docs/v5/plan.md), 29 tasks. The build is under way, subagent-driven: Tasks 1–16 are done and reviewed, and Task 17 is next. **Resume from the "Build progress" section of `docs/v5/README.md`**, which points to the local SDD ledger (`.superpowers/sdd/plan/progress.md`).
+As of 2026-11-30, the V5 redesign is designed and planned, and both are approved by Damian: [`docs/v5/design.md`](docs/v5/design.md) and [`docs/v5/plan.md`](docs/v5/plan.md), 29 tasks. The build is under way, subagent-driven: Tasks 1–19 are done and reviewed; Task 20 is built with its fix round pending (see the README's "Where it stopped"). **Resume from the "Build progress" section of `docs/v5/README.md`**, which points to the local SDD ledger (`.superpowers/sdd/plan/progress.md`).
 
 **V5 ships as one launch.** All of it is built on `v5` and reaches `main` in a single PR, after a perf pass on `v5`. While V5 is being built, the fast-forward rule above is paused: a live fix goes to `main` from its own branch, and `main` is then **merged into** `v5`. Once V5 launches, fast-forward as usual.
 
