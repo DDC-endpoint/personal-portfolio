@@ -31,17 +31,29 @@ test("the loader is in the server HTML on every page, hidden from screen readers
   }
 });
 
-test("the count rises to 100 and the name resolves, in regular weight", async ({ page }) => {
+test("full load: solid blob, no number in it, LOADING NNN% to 100, the status and the name", async ({ page }) => {
   await page.goto("/services");
-  const count = loader(page).locator("[data-count]");
-  await expect.poll(async () => Number(await count.textContent()), { timeout: 4000 }).toBeGreaterThan(0);
-  await expect(count).toHaveText("100", { timeout: 6000 });
+  const progress = loader(page).locator("[data-progress]");
+  await expect(progress).toHaveText(/^LOADING \d{3}%$/);
+  await expect.poll(async () => Number((await progress.textContent()).slice(8, 11)), { timeout: 4000 }).toBeGreaterThan(0);
+  await expect(loader(page).locator("[data-blob]")).toHaveCSS("fill-opacity", "1");
+  expect(await loader(page).locator("[data-orb]").evaluate((el) => /\d/.test(el.textContent))).toBe(false);
+  await expect(progress).toHaveText("LOADING 100%", { timeout: 6000 });
   const name = loader(page).locator("[data-name]");
   await expect(name).toHaveText("DAMIAN DE CRUZ");
   await expect(name).toHaveCSS("font-weight", "400");
-  await expect(loader(page).locator("[data-coords]")).toHaveText("N 6.9271° / E 79.8612°");
+  await expect(loader(page).locator("[data-status]")).toHaveText("P1 · ONLINE — BUILDING WEBSITES");
+  expect(await loader(page).evaluate((el) => el.textContent.includes("°"))).toBe(false);
   await gone(page);
   await expect(page.locator("#top").first()).toBeVisible();
+});
+
+test("the loader's text is in the server HTML, readable without JS", async ({ request }) => {
+  const html = await (await request.get("/services")).text();
+  expect(html).toContain("DAMIAN");
+  expect(html).toContain("BUILDING WEBSITES");
+  expect(html).toMatch(/data-progress[^>]*>LOADING 000%</);
+  expect(html).not.toContain("°");
 });
 
 test("the loader lifts with the middle panel", async ({ page }) => {
@@ -66,7 +78,8 @@ test("a reload in the same session is short; a new session is full", async ({ pa
   await gone(page);
   await page.reload();
   await expect(loader(page)).toHaveCount(1);
-  await expect(loader(page).locator("[data-orb]")).toBeHidden();
+  await expect(loader(page).locator("[data-orb]")).toBeVisible();
+  await expect(loader(page).locator("[data-progress]")).toBeHidden();
   await expect(loader(page).locator("[data-name]")).toBeVisible();
   // Short: the curtain is lifting well before a full load's 1.2 s minimum,
   // plus at most the 1.5 s the lift waits for the main thread to keep up
@@ -90,8 +103,8 @@ test("a slow hero photo holds the count at 96", async ({ page }) => {
   });
   // The photo is an <img>, so "load" waits for it: sample before then.
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelector(".morph-loader [data-count]") && performance.now() > 1900, null, { timeout: 8000 });
-  const n = Number(await loader(page).locator("[data-count]").textContent());
+  await page.waitForFunction(() => document.querySelector(".morph-loader [data-progress]") && performance.now() > 1900, null, { timeout: 8000 });
+  const n = Number((await loader(page).locator("[data-progress]").textContent()).slice(8, 11));
   expect(n).toBeGreaterThan(0);
   expect(n).toBeLessThanOrEqual(96);
   await gone(page);
@@ -152,18 +165,18 @@ test("the count rises before the scripts arrive, and the curtain holds until 100
     document.addEventListener("DOMContentLoaded", () => {
       const c = document.querySelector("[data-curtain]");
       new MutationObserver(() => {
-        if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) window.__countAtLift = document.querySelector("[data-count]")?.textContent;
+        if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) window.__countAtLift = document.querySelector("[data-progress]")?.textContent;
       }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
     });
   });
   await page.goto("/services", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
-  const before = await page.evaluate(() => ({ count: Number(document.querySelector("[data-count]").textContent), hydrated: document.documentElement.dataset.transitions === "ready" }));
+  const before = await page.evaluate(() => ({ count: Number(document.querySelector("[data-progress]").textContent.slice(8, 11)), hydrated: document.documentElement.dataset.transitions === "ready" }));
   expect(before.hydrated).toBe(false);
   expect(before.count).toBeGreaterThan(20);
   expect(before.count).toBeLessThanOrEqual(96);
   await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 15000 });
-  expect(await page.evaluate(() => window.__countAtLift)).toBe("100");
+  expect(await page.evaluate(() => window.__countAtLift)).toBe("LOADING 100%");
 });
 
 test("the failsafe hides it if scripts never run", async ({ page }) => {
