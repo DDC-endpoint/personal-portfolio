@@ -35,7 +35,7 @@ export default function WorkCard({ project: p, index, view, column }) {
         if (!e.isIntersecting) return;
         io.disconnect();
         off = onReveal(() => {
-          el.style.setProperty("--in-delay", `${delayFor(column)}ms`);
+          el.style.setProperty("--in-delay", `${delayFor(window.matchMedia("(min-width: 768px)").matches ? column : 0)}ms`);
           setLanded(true);
         });
       },
@@ -91,7 +91,7 @@ export default function WorkCard({ project: p, index, view, column }) {
           <span
             data-plus=""
             aria-hidden="true"
-            className="absolute right-4 top-4 grid h-9 w-9 place-items-center border border-[#F6F6F1]/70 font-mono text-lg leading-none text-[#F6F6F1]"
+            className="absolute right-4 top-4 grid h-9 w-9 place-items-center border border-[#F6F6F1]/70 bg-[#06142A]/40 font-mono backdrop-blur-sm text-lg leading-none text-[#F6F6F1]"
           >
             +
           </span>

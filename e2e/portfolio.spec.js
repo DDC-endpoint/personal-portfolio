@@ -91,6 +91,10 @@ test("desktop: two columns, the right one offset and shifting with scroll", asyn
   await ready(page);
   const xs = await cards(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
   expect(new Set(xs).size).toBe(2);
+  // The static offset: the right column starts about 18vh lower than the left.
+  const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).offsetTop));
+  // (offsetTop: the scroll shift's transform doesn't count.)
+  expect(Math.abs(tops[1] - tops[0] - 0.18 * 900)).toBeLessThan(6);
   const transform = () => rightCol(page).first().evaluate((el) => getComputedStyle(el).transform);
   const before = await transform();
   await page.mouse.move(700, 500);
@@ -110,6 +114,10 @@ test("mobile: one column, no shift", async ({ page, isMobile }) => {
   await ready(page);
   const xs = await cards(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
   expect(new Set(xs).size).toBe(1);
+  // No offset, and no stagger either: the cards' delays are all 0.
+  const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).getBoundingClientRect().top));
+  const h = await cards(page).first().evaluate((el) => el.getBoundingClientRect().height);
+  expect(tops[1] - tops[0]).toBeLessThan(h + 0.07 * 844 + 4); // just the row gap, no 18vh extra
   await page.evaluate(() => scrollTo(0, 900));
   await page.waitForTimeout(300);
   expect(await rightCol(page).first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");

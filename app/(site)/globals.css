@@ -478,7 +478,7 @@ main[tabindex="-1"]:focus-visible { outline: none; }
 /* The "+" corner turns and fills electric on hover or keyboard focus. */
 @media (hover: hover) and (pointer: fine) {
   [data-work-card] [data-plus] { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease; }
-  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: rotate(90deg); background-color: #2563EB; border-color: #2563EB; }
+  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: rotate(90deg); background-color: rgb(var(--c-electric)); border-color: rgb(var(--c-electric)); }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
   [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: none; }
