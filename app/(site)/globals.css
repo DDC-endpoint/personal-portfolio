@@ -492,6 +492,13 @@ html:not(.js) .addr-caret { display: none; }
 html:not(.js) [style*="opacity:0"],
 html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform: none !important; }
 
+/* "Tap to play": only where there is no hover, motion is on and the stage
+   has a live headset (the scene sets data-headset): not on the lite tier,
+   without WebGL or without JS. components/hero/Hud.jsx */
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  [data-hero-stage][data-headset] ~ [data-hud] [data-hud-hint] { display: block; }
+}
+
 /* ------------------------------------------------------------------ */
 /*  The hero (components/Hero.jsx, components/hero/Hud.jsx;            */
 /*  docs/v5/design.md § 6.1)                                           */

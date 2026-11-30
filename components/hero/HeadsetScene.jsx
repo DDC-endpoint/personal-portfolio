@@ -49,11 +49,15 @@ export default function HeadsetScene({ stageRef }) {
   const trail = useTrailMask({ stageRef, enabled: !flags.trail && !flags.still });
   useLayoutEffect(() => {
     const built = buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
-    if (trail.texture) built.uniforms.uTrail.value = trail.texture;
     clock.current.game = false;
     setHeadset(built);
     return () => built.dispose();
-  }, [gltf, gl, invalidate, flags, trail.texture]);
+  }, [gltf, gl, invalidate, flags]);
+  // The trail's texture arrives from an effect (useTrailMask), after the
+  // first render: it's wired in without rebuilding the headset.
+  useLayoutEffect(() => {
+    if (headset && trail.texture) headset.uniforms.uTrail.value = trail.texture;
+  }, [headset, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
   const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false });
@@ -119,7 +123,7 @@ export default function HeadsetScene({ stageRef }) {
       io.disconnect();
       clearTimeout(c.wake);
     };
-  }, [stageRef, invalidate]);
+  }, [stageRef, invalidate, trail.sleep]);
 
   useEffect(() => {
     const stage = stageRef.current;

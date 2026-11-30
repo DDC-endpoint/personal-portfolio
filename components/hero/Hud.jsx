@@ -14,8 +14,9 @@ import { HUD, STATUS } from "@/lib/site";
 //   - the hero's one lede line, bottom right (passed in: it's copy, painted
 //     from the first frame, never part of the arrival);
 //   - "TAP TO PLAY", at the stage's bottom right, only where there's no
-//     hover (phones) and motion is on (reduced motion has no trail to play
-//     with). The trail (components/hero/useTrailMask.js) hides it after the
+//     hover (phones), motion is on and the stage has a live headset (the CSS
+//     in globals.css gates on the stage's data-headset: the lite tier, no
+//     WebGL and no JS have nothing to play with). The trail (components/hero/useTrailMask.js) hides it after the
 //     first tap: it carries data-hud-hint for that.
 // Positions come from the hero's layout tokens (globals.css → "The hero"),
 // so the HUD and the stage never drift apart. The arrival
@@ -89,7 +90,7 @@ export default function Hud({ lede }) {
       <p
         data-hud-hint=""
         aria-hidden="true"
-        className="absolute hidden rounded-full border border-ink-faint/40 bg-paper px-2.5 py-1 [@media(hover:none)_and_(prefers-reduced-motion:no-preference)]:block"
+        className="absolute hidden rounded-full border border-ink-faint/40 bg-paper px-2.5 py-1"
       >
         Tap to play
       </p>

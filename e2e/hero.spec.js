@@ -178,9 +178,14 @@ test.describe("the arrival", () => {
   });
 });
 
+// The hint shows only over a live headset (the stage's data-headset), so
+// these ask for the full tier and wait for the draw.
+const liveHeadset = (page) => expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
+
 test("phones get a TAP TO PLAY hint in the HUD; a mouse doesn't", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?tier=full");
   await arrived(page);
+  await liveHeadset(page);
   const hint = page.locator("[data-hud] [data-hud-hint]");
   await expect(hint).toHaveCount(1);
   if (info.project.name === "mobile") {
@@ -206,8 +211,9 @@ for (const theme of ["light", "dark"]) {
   test(`phones: the TAP TO PLAY hint is an opaque chip with AA contrast (${theme})`, async ({ page }, info) => {
     test.skip(info.project.name !== "mobile");
     if (theme === "dark") await page.addInitScript(() => localStorage.setItem("theme", "dark"));
-    await page.goto("/");
+    await page.goto("/?tier=full");
     await arrived(page);
+    await liveHeadset(page);
     const { color, bg } = await page.locator("[data-hud-hint]").evaluate((el) => {
       const s = getComputedStyle(el);
       return { color: s.color, bg: s.backgroundColor };
@@ -217,6 +223,14 @@ for (const theme of ["light", "dark"]) {
     expect(contrast(color, bg)).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+test("phones: no hint where there is no live headset (the lite tier)", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile");
+  await page.goto("/?tier=lite");
+  await arrived(page);
+  await page.waitForTimeout(2500);
+  await expect(page.locator("[data-hud-hint]")).toBeHidden();
+});
 
 test("a short phone screen (390 × 664): the name, the lede and the XP bar all fit", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile");
@@ -503,6 +517,21 @@ test.describe("the headset", () => {
   test("desktop: the pointer reveals the in-game headset, and a resting pointer holds it", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop");
     const errors = trackErrors(page);
+    // Count the stage canvas's draws; note the draw's end (the scan's clock).
+    await page.addInitScript(() => {
+      window.__draws = [];
+      const gl = WebGL2RenderingContext.prototype;
+      for (const k of ["drawArrays", "drawElements"]) {
+        const f = gl[k];
+        gl[k] = function (...a) {
+          if (this.canvas.closest?.("[data-stage]")) window.__draws.push(performance.now());
+          return f.apply(this, a);
+        };
+      }
+      new MutationObserver(() => {
+        if (window.__drawnAt === undefined && document.querySelector("[data-hero-stage]")?.dataset.headset === "drawn") window.__drawnAt = performance.now();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-headset"] });
+    });
     await page.goto("/?tier=full");
     await arrived(page);
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
@@ -519,9 +548,11 @@ test.describe("the headset", () => {
     await page.mouse.move(...at(0.05, 0.95), { steps: 3 });
     await page.waitForTimeout(900);
     const before = await crop();
-    // Sweep across the cup, then rest on it for a second.
+    // Mid-sweep: the pointer has just crossed the cup.
     await page.mouse.move(...at(0.1, 0.33));
     await page.mouse.move(...at(0.3, 0.33), { steps: 12 });
+    expect(changedPixels(before, await crop())).toBeGreaterThan(300);
+    // Resting on it for a second: held.
     await page.waitForTimeout(1000);
     const held = await crop();
     const revealed = changedPixels(before, held);
@@ -530,8 +561,24 @@ test.describe("the headset", () => {
     // still pass over the lines, a small change by comparison).
     await page.waitForTimeout(500);
     expect(changedPixels(held, await crop())).toBeLessThan(revealed / 4);
-    // Leaving the stage lets it shrink away (and the ghost takes over).
-    await page.mouse.move(1430, 20);
+    // No continuous redraw while it holds. The scan draws too, so measure in
+    // a scan's rest: a nudge on the cup at 0.3 s into a period puts the next
+    // 1.3 to 2.2 s after it, with the ribbon gone and the ghost (3 s idle) not
+    // yet due; count the draws from 1.75 s to 2.6 s into the period.
+    const P = SCAN.periodS * 1000, S = SCAN.sweepS * 1000;
+    const phase = () => page.evaluate((P) => (performance.now() - window.__drawnAt) % P, P);
+    await page.waitForFunction((P) => { const ph = (performance.now() - window.__drawnAt) % P; return ph > 300 && ph < 450; }, P, { polling: "raf", timeout: 10_000 });
+    await page.mouse.move(...at(0.3, 0.335));
+    await page.waitForFunction(([P, from]) => (performance.now() - window.__drawnAt) % P > from, [P, S + 250], { polling: "raf", timeout: 10_000 });
+    const n0 = await page.evaluate(() => window.__draws.length);
+    await page.waitForFunction(([P, to]) => (performance.now() - window.__drawnAt) % P > to, [P, P - 400], { polling: "raf", timeout: 10_000 });
+    expect(await page.evaluate(() => window.__draws.length)).toBe(n0);
+    expect(await phase()).toBeLessThan(P - 100);
+    // Off the cup (the far corner; leaving the stage would start the ghost
+    // right on the cup): the reveal shrinks away within the trail's life.
+    await page.mouse.move(...at(0.05, 0.95), { steps: 3 });
+    await page.waitForTimeout(TRAIL.lifeS * 1000 + 200);
+    expect(changedPixels(before, await crop())).toBeLessThan(revealed / 4);
     expect(errors).toEqual([]);
   });
 
@@ -544,7 +591,18 @@ test.describe("the headset", () => {
     const hint = page.locator("[data-hud-hint]");
     await expect(hint).toBeVisible();
     const bb = await page.locator("[data-hero-stage]").boundingBox();
+    // Tap in the ghost's rest (its swoop, from the warm-up, would also paint).
+    const warmed = Date.now();
+    await page.waitForTimeout(Math.max(0, (TRAIL.swoopS + TRAIL.lifeS) * 1000 + 400 - (Date.now() - warmed)));
+    const clip = { x: bb.x + bb.width * 0.2, y: bb.y + bb.height * 0.2, width: bb.width * 0.6, height: bb.height * 0.3 };
+    const crop = async () => {
+      await frames(page);
+      return raw(await page.screenshot({ clip }));
+    };
+    const before = await crop();
     await page.touchscreen.tap(bb.x + bb.width * 0.5, bb.y + bb.height * 0.36);
+    await page.waitForTimeout(250);
+    expect(changedPixels(before, await crop())).toBeGreaterThan(400);
     await expect(hint).toBeHidden();
     expect(errors).toEqual([]);
   });
