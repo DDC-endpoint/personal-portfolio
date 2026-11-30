@@ -772,7 +772,8 @@ test("FAQ questions are named by their text alone", async ({ page, isMobile }) =
 
 // An instant jump that leaves a price card's top above the viewport (its body
 // still showing) must still raise it: the mask block's own clip-path hides its
-// top edge from the observer (lib/inView.js).
+// top edge from the observer (lib/inView.js). On desktop this passed on the old
+// code too, so it is a regression guard there; mobile is the reproducing case.
 test("the last price card rises after an instant jump past its top", async ({ page }) => {
   await page.goto("/services");
   await page.waitForTimeout(2500);
