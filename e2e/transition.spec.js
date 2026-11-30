@@ -403,7 +403,7 @@ test.describe("transitions", () => {
     await page.goto("/no-such-page");
     await settle(page);
     await mark(page);
-    await page.getByRole("link", { name: "Back to damiandc.com" }).click();
+    await page.locator("main").getByRole("link", { name: "Home" }).click();
     await expect(curtain(page)).toHaveAttribute("data-curtain", /^cover/, { timeout: 8000 });
     await page.waitForURL(/\/$/, { waitUntil: "load" });
     expect(await sameDocument(page)).toBe(false);

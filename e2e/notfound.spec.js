@@ -14,6 +14,7 @@ test("the 404 has the number, a line and three links, and no board", async ({ pa
   await expect(links(page)).toHaveCount(3);
   await expect(links(page).nth(0)).toHaveAttribute("href", "/");
   await expect(links(page).nth(1)).toHaveAttribute("href", "/portfolio");
+  await expect(links(page).nth(1)).toHaveText("Work");
   await expect(links(page).nth(2)).toHaveAttribute("href", "/services");
   await expect(page.locator("[data-iso-board]")).toHaveCount(0);
   await expect(page.locator("[data-iso]")).toHaveCount(0);

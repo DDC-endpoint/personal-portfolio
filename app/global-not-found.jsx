@@ -13,6 +13,7 @@
 // resolves and the curtain lifts (Damian, 2026-10-28). No Nav or Footer: the
 // three links are the way out.
 import RootLayout from "./(site)/layout";
+import { DecodeLabel } from "@/components/Scramble";
 import NotFoundNumber from "@/components/NotFoundNumber";
 
 export const metadata = {
@@ -21,7 +22,7 @@ export const metadata = {
 
 const LINKS = [
   { href: "/", label: "Home" },
-  { href: "/portfolio", label: "Portfolio" },
+  { href: "/portfolio", label: "Work" },
   { href: "/services", label: "Services" },
 ];
 
@@ -30,8 +31,10 @@ export default function GlobalNotFound() {
     <RootLayout>
       <main className="grid min-h-screen place-items-center px-6 py-24">
         <div className="text-center">
-          <div className="section-label">Page not found</div>
+          {/* COPY DRAFT — Damian approves */}
+          <DecodeLabel className="section-label">Page not found</DecodeLabel>
           <NotFoundNumber className="mt-6 block font-display text-[clamp(7rem,28vw,18rem)] leading-[0.9] tracking-tightest text-ink" />
+          {/* COPY DRAFT — Damian approves */}
           <p className="mx-auto mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
             That page doesn’t exist, or it has moved. These will get you somewhere.
           </p>
