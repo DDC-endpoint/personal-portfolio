@@ -1,22 +1,24 @@
-import { EMAIL, NAV_LINKS, SOCIALS, VERSION, YEAR } from "@/lib/site";
+import { EMAIL, NAV_LINKS, SOCIALS, VERSION, WHATSAPP_LINK, YEAR } from "@/lib/site";
 import { cvRequestHref } from "@/lib/contact";
 import FooterWordmark from "./FooterWordmark";
+import { ScrambleText } from "./Scramble";
 
-// V5 footer (docs/v5/design.md § 5.5): a rounded navy card on an ivory
-// surround, on every page. The surround is data-chapter-fixed="ivory" and the
-// card data-chapter-fixed="navy", so neither follows the page's chapter
-// (lib/chapters.js); neither is counted as a chapter. `credit` is an optional
-// line (Task 11); nothing renders when it's empty.
+// V5 footer (docs/v5/design.md § 5.5, revised 2026-12-01): a rounded card on
+// the page's own surround, on every page. One theme: the card follows the
+// light/dark toggle like everything else (a raised mist surface with a hairline
+// in both). It is the target of every "Let's talk" (id="footer") and carries
+// the contact links: the email and WhatsApp side by side. `credit` is an
+// optional line (Task 11); nothing renders when it's empty.
 
 const mono = "font-mono text-[11px] uppercase tracking-[0.2em]";
 const link = "link-line hover:text-electric transition-colors duration-300";
 
 export default function Footer({ credit = "" }) {
   return (
-    <footer data-chapter-fixed="ivory" className="relative bg-ivory px-3 md:px-6 pb-3 md:pb-6 pt-10">
+    <footer id="footer" className="relative bg-ivory px-3 md:px-6 pb-3 md:pb-6 pt-10">
       <div
-        data-chapter-fixed="navy"
-        className="rounded-[28px] md:rounded-[40px] bg-ivory text-ink px-6 md:px-12 pt-10 md:pt-14 pb-8 md:pb-10"
+        data-footer-card=""
+        className="rounded-[28px] md:rounded-[40px] border border-rule bg-mist text-ink px-6 md:px-12 pt-10 md:pt-14 pb-8 md:pb-10"
       >
         <FooterWordmark>Damian De Cruz</FooterWordmark>
 
@@ -40,6 +42,17 @@ export default function Footer({ credit = "" }) {
               </a>
               <a href={`mailto:${EMAIL}`} className="text-base text-ink-soft link-line hover:text-electric transition-colors duration-300">
                 {EMAIL}
+              </a>
+              <a
+                href={WHATSAPP_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${mono} group inline-flex items-center gap-2 text-ink hover:text-electric transition-colors duration-300`}
+              >
+                <ScrambleText text="WhatsApp" />
+                <span aria-hidden="true" className="transition-transform duration-500 group-hover:translate-x-0.5">
+                  ↗
+                </span>
               </a>
             </div>
           </div>

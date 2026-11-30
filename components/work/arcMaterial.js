@@ -8,8 +8,7 @@ import { Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from "th
 // rounded edge (no DOM over the canvas). One geometry for all of them, one
 // material each (their uniforms differ).
 //
-// Colours are the theme's tokens, read by the scene where the section is (a
-// navy chapter remaps them) and passed as sRGB 0..1; the shaders write sRGB
+// Colours are the theme's tokens, read by the scene where the section is and passed as sRGB 0..1; the shaders write sRGB
 // straight out, like the hero headset's, so a token here matches the same
 // token in the DOM. A screenshot texture is sampled as stored (no colour
 // space conversion) for the same reason.
@@ -24,8 +23,7 @@ import { Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from "th
 //   uFade    0..1, the screenshot fading in over the placeholder once loaded.
 // Per card: uMap and uHasMap (until it loads, the card is a plain token plane,
 // never a hole), uEnd (the end card: an empty window with an electric plus).
-// Shared tokens: uBase (paper), uRule, uElectric, uFog (the backdrop: ivory,
-// which a navy chapter remaps to navy).
+// Shared tokens: uBase (paper), uRule, uElectric, uFog (the backdrop: the page colour).
 
 // The card's size in scene units: 16:10, as the 1440×900 screenshots.
 export const CARD = { w: 2, h: 1.25, radius: 0.045, margin: 0.09, segX: 32 };

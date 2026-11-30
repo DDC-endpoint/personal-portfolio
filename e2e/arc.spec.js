@@ -243,7 +243,7 @@ test.describe("desktop", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[1].slug}$`), { timeout: 10_000 });
   });
 
-  test("the end card types your-site.com and links to Contact", async ({ page }) => {
+  test("the end card types your-site.com and links to the footer", async ({ page }) => {
     await page.goto("/?tier=lite");
     await settle(page);
     await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");

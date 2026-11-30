@@ -3,7 +3,6 @@ import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
 import ScrollProgress from "@/components/ScrollProgress";
-import ChapterBackdrop from "@/components/ChapterBackdrop";
 import CaseHero from "@/components/case/CaseHero";
 import CaseBrief from "@/components/case/CaseBrief";
 import CaseMedia from "@/components/case/CaseMedia";
@@ -43,7 +42,6 @@ export default async function CaseStudyPage({ params }) {
   if (!project || !study) notFound();
   return (
     <>
-      <ChapterBackdrop />
       <ClientEnhancements />
       <ScrollProgress />
       <Nav />

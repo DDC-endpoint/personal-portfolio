@@ -2,9 +2,9 @@ import { test, expect } from "@playwright/test";
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "hover/scroll checks run on desktop"));
 
-// Contact's WhatsApp button (a mono pill; the Résumé section's Request CV
+// The footer's WhatsApp button (a mono pill; the Résumé section's Request CV
 // button it stood in for is gone, the CV link lives in the footer now), so it scrambles.
-const cvButton = (page) => page.locator("#contact a[href^='https://wa.me']");
+const cvButton = (page) => page.locator("footer a[href^='https://wa.me']");
 // Scrambling text is the bare aria-hidden span (the arrow span beside it has a class); a static sr-only copy carries the name.
 const visible = (el) => el.locator(':scope > span[aria-hidden="true"]:not([class])');
 

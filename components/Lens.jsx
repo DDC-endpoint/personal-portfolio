@@ -110,7 +110,6 @@ export default function Lens() {
     <section
       ref={sectionRef}
       id="lens"
-      data-chapter="ivory"
       data-lens-mode={mode}
       data-collage={mode === "collage" ? "" : undefined}
       className={`relative border-t border-rule pt-32 md:pt-44 ${mode === "collage" ? "" : "pb-32 md:pb-44"}`}

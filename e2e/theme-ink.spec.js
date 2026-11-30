@@ -6,11 +6,17 @@ import { trackErrors } from "./helpers";
 // plain cross-fade.
 
 const NEW_ROOT = "::view-transition-new(root)";
-// The toggle is in the menu (V5, Task 6): opens it first if it's closed.
+// From md the toggle is in the bar (revisions R1); on phones it's in the
+// menu, which this opens first if it's closed.
+const TOGGLE = /Switch to (dark|light) mode/;
 async function toggle(page) {
+  // next dev's badge (bottom right) can sit over the menu's toggle; it isn't the site.
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  const inBar = page.locator("header").getByRole("button", { name: TOGGLE });
+  if (await inBar.isVisible()) return inBar;
   const button = page.locator('header button[aria-controls="site-menu"]');
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
-  return page.locator("#site-menu").getByRole("button", { name: /Switch to (dark|light) mode/ });
+  return page.locator("#site-menu").getByRole("button", { name: TOGGLE });
 }
 const settle = (page) =>
   page.waitForFunction(() => document.querySelector("[data-curtain]")?.dataset.curtain === "idle", null, { timeout: 60_000 });
@@ -25,7 +31,7 @@ test("the toggle floods the new theme in from the button, then cleans up", async
   const ink = await page.evaluate((p) => {
     const a = document.getAnimations().find((a) => a.effect?.pseudoElement === p);
     const kf = a.effect.getKeyframes();
-    const btn = [...document.querySelectorAll("button")].find((b) => /Switch to/.test(b.getAttribute("aria-label")));
+    const btn = [...document.querySelectorAll("button")].find((b) => /Switch to/.test(b.getAttribute("aria-label")) && b.getClientRects().length);
     const r = btn.getBoundingClientRect();
     return { from: kf[0].maskPosition, size: kf[0].maskSize, cx: r.left + r.width / 2, cy: r.top + r.height / 2, cls: document.documentElement.className };
   }, NEW_ROOT);

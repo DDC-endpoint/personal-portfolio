@@ -77,8 +77,7 @@ export default function HeadsetScene({ stageRef, exit }) {
     return () => delete exit.current.invalidate;
   }, [exit, invalidate]);
 
-  // The theme's ink-faint and electric, read where the hero is (a chapter
-  // may remap the tokens), again whenever <html> changes theme.
+  // The theme's ink-faint and electric, read where the hero is, again whenever <html> changes theme.
   useEffect(() => {
     if (!headset) return;
     const read = () => {

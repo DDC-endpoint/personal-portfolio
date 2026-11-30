@@ -96,10 +96,10 @@ test("spades-solutions shows 'not launched' beside its live (GitHub Pages) link"
   await expect(page.getByRole("link", { name: /Visit live/ })).toHaveAttribute("href", "https://ddc-endpoint.github.io/spades-solutions/index.html");
 });
 
-test("the media run is a navy chapter, the hero and More projects are not", async ({ page }) => {
+test("one theme: the case study has no colour chapters (revisions R1)", async ({ page }) => {
   await page.goto("/work/aloys-travels");
-  await expect(page.locator('[data-case-media][data-chapter="navy"]')).toHaveCount(1);
-  await expect(page.locator("[data-case-hero][data-chapter], [data-more-projects][data-chapter]")).toHaveCount(0);
+  await expect(page.locator("[data-case-media]")).toHaveCount(1);
+  await expect(page.locator("[data-chapter], [data-chapter-fixed]")).toHaveCount(0);
 });
 
 test.describe("no JS", () => {

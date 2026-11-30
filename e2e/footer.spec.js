@@ -1,39 +1,50 @@
 import { test, expect } from "@playwright/test";
-import { SOCIALS, NAV_LINKS } from "../lib/site.js";
+import { SOCIALS, NAV_LINKS, WHATSAPP_LINK } from "../lib/site.js";
 
-// V5 § 5.5: a navy card on an ivory surround, on every page.
+// V5 § 5.5 (revised 2026-12-01): a rounded card on a page-coloured surround,
+// on every page. It follows the light/dark toggle like the rest of the page,
+// and carries the contact links: the email and WhatsApp beside it. It is the
+// target of every "Let's talk".
 const IVORY = "rgb(246, 246, 241)";
-const NAVY = "rgb(11, 31, 58)";
+const DARK = "rgb(6, 20, 42)";
 
 for (const path of ["/", "/portfolio", "/services", "/privacy"]) {
-  test(`${path}: the footer card has the pages, socials, email, Request CV and the version`, async ({ page }) => {
+  test(`${path}: the footer card has the pages, socials, email, WhatsApp, Request CV and the version`, async ({ page }) => {
     await page.goto(path);
     const footer = page.locator("footer");
+    await expect(footer).toHaveAttribute("id", "footer");
     await expect(footer).toHaveCSS("background-color", IVORY);
-    const card = footer.locator('[data-chapter-fixed="navy"]');
+    const card = footer.locator("[data-footer-card]");
     await expect(card).toHaveCount(1);
-    await expect(card).toHaveCSS("background-color", NAVY);
     for (const l of NAV_LINKS) await expect(card.locator(`a[href="${l.href}"]`)).toHaveText(l.label);
     for (const s of SOCIALS) await expect(card.locator(`a[href="${s.href}"]`)).toHaveText(s.label);
     const mail = card.locator('a[href^="mailto:hello@damiandc.com"]');
     await expect(mail.filter({ hasText: "Request CV" })).toHaveCount(1);
     await expect(card.locator('a[href="mailto:hello@damiandc.com"]')).toHaveText("hello@damiandc.com");
+    const wa = card.locator('a[href^="https://wa.me"]');
+    await expect(wa).toHaveCount(1);
+    await expect(wa).toHaveAttribute("href", WHATSAPP_LINK);
+    await expect(wa).toHaveAttribute("target", "_blank");
+    await expect(wa).toContainText(/whatsapp/i);
     await expect(card).toContainText("v:05");
     await expect(card).toContainText("© 2026");
     await expect(card).toContainText("Damian De Cruz");
-    // never counted as a chapter
-    await expect(footer.locator('[data-chapter="navy"]')).toHaveCount(0);
   });
 }
 
-test("the card stays navy on an ivory surround while the page is in a navy chapter", async ({ page }) => {
-  await page.goto("/");
-  await page.locator('#work').scrollIntoViewIfNeeded();
-  await page.locator('#work').evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
-  const footer = page.locator("footer");
-  await expect(footer).toHaveCSS("background-color", IVORY);
-  await expect(footer.locator("[data-chapter-fixed=navy]")).toHaveCSS("background-color", NAVY);
+test("the footer follows the theme: the card is not navy in light, and the page's dark in dark", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  await page.goto("/privacy");
+  const card = page.locator("footer [data-footer-card]");
+  const light = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(light).not.toBe("rgb(11, 31, 58)");
+  await expect(card.locator("a", { hasText: "Privacy" })).toHaveCSS("color", "rgb(11, 31, 58)");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expect(page.locator("footer")).toHaveCSS("background-color", DARK);
+  const dark = await card.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(dark).not.toBe(DARK);
+  expect(dark).not.toBe(light);
+  await expect(card.locator("a", { hasText: "Privacy" })).toHaveCSS("color", IVORY);
 });
 
 test("no JS: the wordmark and links are in the server HTML and visible", async ({ browser }) => {

@@ -3,8 +3,8 @@ import { ENTRIES } from "../lib/timeline.js";
 
 const lit = (page) => page.locator('#timeline [data-milestone][data-lit="true"]');
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop");
-// The Timeline is a navy chapter (V5): its pads take the chapter's brightened electric.
-const ELECTRIC = "rgb(59, 130, 246)";
+// One theme (revisions R1): the pads take the page's electric (light theme).
+const ELECTRIC = "rgb(37, 99, 235)";
 
 // Scrolls so the circuit's scroll progress is p (offsets "start 0.7" → "end 0.55").
 async function scrollToProgress(page, p) {
@@ -234,7 +234,7 @@ test.describe("no JS", () => {
     const looks = await page.locator("#timeline [data-milestone]").evaluateAll((els) =>
       els.map((el) => [getComputedStyle(el).opacity, getComputedStyle(el.querySelector("h3")).color])
     );
-    expect(looks).toEqual(Array(ENTRIES.length).fill(["1", "rgb(246, 246, 241)"]));
+    expect(looks).toEqual(Array(ENTRIES.length).fill(["1", "rgb(11, 31, 58)"])); // full ink (light theme)
     await expect(page.locator("[data-trace-fallback]")).toBeVisible();
     await expect(page.locator("[data-head]")).toHaveCount(0);
     await expect(page.locator("[data-counter=side]")).toBeHidden();

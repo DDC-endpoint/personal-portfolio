@@ -218,9 +218,10 @@ test.describe("dark theme", () => {
     await page.waitForTimeout(600);
     const c = frame(page, "02").locator("[data-caption]");
     expect(await c.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(246, 246, 241)");
-    // the ink/72 wash serialises as rgba or as oklab, depending on the engine
+    // the dark navy (#06142A, revisions R1) at 72%; it serialises as rgba or
+    // as oklab, depending on the engine
     expect(await c.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(
-      /rgba\(11, 31, 58, 0\.72\)|oklab\(0\.239\d* -0\.013\d* -0\.056\d* \/ 0\.72\)/
+      /rgba\(6, 20, 42, 0\.72\)|oklab\(0\.192\d* -0\.009\d* -0\.048\d* \/ 0\.72\)/
     );
   });
 });

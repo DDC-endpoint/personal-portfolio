@@ -462,13 +462,13 @@ test("no console errors", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the end card types your-site.com and links to Contact", async ({ page }) => {
+test("the end card types your-site.com and links to the footer", async ({ page }) => {
   await page.goto("/portfolio");
   const end = page.locator("[data-portfolio-end]");
   await end.scrollIntoViewIfNeeded();
   await expect(end.getByText("Your project next.")).toBeVisible();
   await expect(end.locator("[data-address]")).toHaveText("your-site.com", { timeout: 4000 });
-  await expect(end.getByRole("link", { name: "Start a project" })).toHaveAttribute("href", "/#contact");
+  await expect(end.getByRole("link", { name: "Start a project" })).toHaveAttribute("href", "#footer");
 });
 
 test("“See the full portfolio” on /services lands here", async ({ page }) => {

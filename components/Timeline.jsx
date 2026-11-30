@@ -76,7 +76,7 @@ export default function Timeline() {
   const litNow = reduce ? ENTRIES.length : lit;
 
   return (
-    <section ref={sectionRef} id="timeline" data-chapter="navy" className="relative px-6 md:px-10 py-32 md:py-44 border-t border-rule bg-paper">
+    <section ref={sectionRef} id="timeline" className="relative px-6 md:px-10 py-32 md:py-44 border-t border-rule bg-paper">
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-12 md:col-span-3">
           <div className="md:sticky md:top-32">

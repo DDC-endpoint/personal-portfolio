@@ -63,7 +63,7 @@ export default function WorkCard({ project: p, index, column }) {
       <div ref={rootRef} data-work-card="" data-slug={p.slug} data-upcoming="" data-in={landed ? "" : undefined} className="group relative">
         <div data-face="" className="relative aspect-[4/5] overflow-hidden bg-[#06142A]">
           {/* The loop above the caption, in the navy tokens of the face. */}
-          <div data-chapter-fixed="navy" className="absolute inset-x-0 top-0 h-3/5">
+          <div className="tokens-dark absolute inset-x-0 top-0 h-3/5">
             <UpcomingBuild year={p.year} />
           </div>
           <Caption p={p} />

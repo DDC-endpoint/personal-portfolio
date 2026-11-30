@@ -157,6 +157,6 @@ test("end card copy", () => {
     domain: "your-site.com",
     line: "Your project next.",
     cta: "Start a project", // the arrow sits beside it, outside the scramble
-    href: "#contact",
+    href: "#footer",
   });
 });

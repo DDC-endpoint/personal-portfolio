@@ -456,7 +456,7 @@ export default function SelectedWork() {
   // A card's activation: the zoom into its case study from the card's
   // rectangle on screen (the header says how). Anything that can't zoom
   // follows the card's own link, the same path as any link (the curtain, or
-  // Lenis for #contact).
+  // Lenis for an in-page target).
   const onCardActivate = useCallback(
     (slug, screenRect) => {
       const i = CARDS.findIndex((c) => c.slug === slug);
@@ -530,7 +530,6 @@ export default function SelectedWork() {
     <section
       ref={sectionRef}
       id="work"
-      data-chapter="navy"
       data-arc=""
       data-arc-mode={mode}
       style={{ "--arc-pin": PIN }}

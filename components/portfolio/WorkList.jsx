@@ -243,7 +243,7 @@ function Preview({ listRef, reduced, filter }) {
       className="pointer-events-none fixed left-0 top-0 z-[60] overflow-hidden border border-rule bg-[#06142A] will-change-transform"
     >
       <img ref={imgRef} alt="" width={1440} height={900} decoding="async" className="h-full w-full object-cover object-top" />
-      <div ref={buildRef} hidden data-chapter-fixed="navy" className="absolute inset-0">
+      <div ref={buildRef} hidden className="tokens-dark absolute inset-0">
         <UpcomingBuild />
       </div>
     </div>

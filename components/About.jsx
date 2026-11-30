@@ -17,7 +17,7 @@ import { DecodeLabel } from "./Scramble";
 //   mount.
 export default function About() {
   return (
-    <section id="about" data-chapter="ivory" className="relative px-6 md:px-10 py-32 md:py-48">
+    <section id="about" className="relative px-6 md:px-10 py-32 md:py-48">
       <Reveal>
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           <DecodeLabel as="h2" className="section-label">§ 01 — About</DecodeLabel>

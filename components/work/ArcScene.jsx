@@ -106,8 +106,8 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     if (onScreen()) invalidate();
   }, [onScreen, invalidate]);
 
-  // The tokens, read where the section is (its chapter remaps them), again
-  // whenever the theme or the page's chapter changes.
+  // The tokens, read where the section is, again whenever the theme
+  // changes.
   useEffect(() => {
     if (!built) return;
     const read = () => {
@@ -117,7 +117,7 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     };
     read();
     const mo = new MutationObserver(read);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-chapter-now"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => mo.disconnect();
   }, [built, sectionRef, kick]);
 

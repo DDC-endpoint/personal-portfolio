@@ -62,7 +62,6 @@ export default function Hero() {
   return (
     <section
       id="top"
-      data-chapter="ivory"
       ref={ref}
       data-hero=""
       data-still={still ? "" : undefined}

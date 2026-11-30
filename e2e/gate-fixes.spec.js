@@ -63,7 +63,7 @@ test.describe("the Lens viewer", () => {
 test.describe("the electric cards' buttons", () => {
   const bg = (loc) => loc.evaluate((a) => getComputedStyle(a).backgroundColor);
 
-  for (const [path, card] of [["/", "#contact"], ["/services", "#start"]]) {
+  for (const [path, card] of [["/services", "#start"]]) {
     test(`${path}: both buttons change colour on hover and on keyboard focus`, async ({ page }, info) => {
       desktopOnly(info);
       await page.goto(path);

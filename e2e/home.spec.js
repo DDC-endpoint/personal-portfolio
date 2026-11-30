@@ -65,11 +65,11 @@ test("structured data is still on the page", async ({ page }) => {
   expect(types.sort()).toEqual(["Organization", "Person", "ProfilePage", "WebSite"]);
 });
 
-test("the sections run in the V5 order, and Leadership and Résumé are gone", async ({ page }) => {
+test("the sections run in the V5 order, with no Contact (it lives in the footer), and Leadership and Résumé are gone", async ({ page }) => {
   await page.goto("/");
   const ids = await page.locator("main > section[id]").evaluateAll((els) => els.map((el) => el.id));
-  expect(ids).toEqual(["top", "about", "work", "skills", "timeline", "lens", "contact"]);
-  await expect(page.locator("#leadership, #resume")).toHaveCount(0);
+  expect(ids).toEqual(["top", "about", "work", "skills", "timeline", "lens"]);
+  await expect(page.locator("#leadership, #resume, #contact")).toHaveCount(0);
   await expect(page.getByText("Want the long form")).toHaveCount(0);
 });
 

@@ -38,10 +38,10 @@ async function settle(page) {
 const mark = (page) => page.evaluate(() => { window.__marker = 1; window.__started = true; window.__arrival = []; });
 const sameDocument = (page) => page.evaluate(() => window.__marker === 1);
 
-// A page in the nav: Work and Services are in the bar from md; every page is
-// in the menu (V5, Task 6).
+// A page in the nav: from md the bar has all four pages (revisions R1);
+// phones reach them through the menu.
 async function clickNav(page, name) {
-  if ((await page.viewportSize()).width >= 768 && ["Work", "Services"].includes(name)) {
+  if ((await page.viewportSize()).width >= 768) {
     await page.locator("header nav").getByRole("link", { name, exact: true }).click();
   } else {
     await page.getByRole("button", { name: "Menu" }).click();
@@ -319,7 +319,11 @@ test.describe("transitions", () => {
 
     test("Home → /services by the nav, at the top: a 0.94 s cover and a 1.09 s lift", async ({ page }) => {
       const errors = trackErrors(page);
-      await page.goto("/");
+      // The lite hero: this times the curtain, and headless Chromium's WebGL
+      // hero can hold the main thread for ~0.4 s of the cover (2026-12-01:
+      // lite ~960 ms every run, full ~970 or ~1340-1410 ms). The real-device
+      // cover with the 3D hero is the perf pass's to measure.
+      await page.goto("/?tier=lite");
       await settle(page);
       await page.evaluate(() => { window.__coveredAt = window.__revealingAt = undefined; });
       // A DOM click: on phones the menu's opening would count towards the time.
@@ -363,7 +367,8 @@ test.describe("transitions", () => {
     expect(at.state).toBeUndefined(); // the arrival waits for the lift, not the other way round
   });
 
-  test("Home → /services from the menu", async ({ page }) => {
+  test("Home → /services from the menu", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the menu is for phones");
     await page.goto("/");
     await settle(page);
     await page.getByRole("button", { name: "Menu" }).click();
@@ -658,7 +663,8 @@ test.describe("details", () => {
     });
   }
 
-  test("the menu: gone on arrival, the page scrolls and isn't inert", async ({ page }) => {
+  test("the menu: gone on arrival, the page scrolls and isn't inert", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the menu is for phones");
     await page.goto("/privacy");
     await settle(page);
     await page.getByRole("button", { name: "Menu" }).click();

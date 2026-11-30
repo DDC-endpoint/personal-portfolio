@@ -11,16 +11,15 @@ import { lockScroll, unlockScroll } from "@/lib/scrollLock";
 
 const { in: FADE_IN, out: FADE_OUT } = MENU_FADE;
 
-// The full-screen menu (docs/v5/design.md § 5.3): a navy overlay with the
-// four pages as large links that wipe in (WipeLines), then the socials, the
-// business email and the theme toggle.
+// The full-screen menu (docs/v5/design.md § 5.3), phones only (md and up has
+// the links in the bar): an overlay on the page's own colours (one theme) with
+// the four pages as large links that wipe in (WipeLines), then the socials,
+// the business email and the theme toggle.
 //
 // - Always in the server HTML, so its links are there without JS. With JS it
 //   is hidden (js: variant) until the nav's button opens it. Without JS the
 //   bar's "Menu" link (href="#site-menu") opens it as a :target, and its own
 //   "Close" link closes it.
-// - data-chapter-fixed="navy": navy whatever the chapter under it (the deep
-//   ink in the dark theme), and never counted as a chapter (lib/chapters.js).
 // - A modal dialog while open: focus moves to the first link, Tab cycles
 //   through the menu and the nav's button (which stays on top as "Close"),
 //   Esc closes it and focus goes back to the button. The page under it is
@@ -86,12 +85,9 @@ export default function Menu({ open, onClose }) {
     // <main> and the footer (the contentinfo landmark, outside <main>).
     const locked = [document.querySelector("main"), document.querySelector("body > footer")];
     for (const el of locked) el?.setAttribute("inert", "");
-    // Paints the canvas navy too (globals.css), for the scrollbar's gutter.
-    document.documentElement.setAttribute("data-menu-open", "");
 
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.documentElement.removeAttribute("data-menu-open");
       for (const el of locked) el?.removeAttribute("inert");
       lenis?.start();
       unlockScroll();
@@ -112,7 +108,7 @@ export default function Menu({ open, onClose }) {
 
   // Hidden with JS until opened; the opacity eases, visibility switches at
   // the start of an opening and the end of a closing. The fades are
-  // lib/menuFade.js's: the nav bar times its colour swap from them.
+  // lib/menuFade.js's.
   const state = open ? "opacity-100" : "js:invisible js:opacity-0";
   const fade = open
     ? `opacity ${FADE_IN.seconds}s ${easeCss(FADE_IN)}, visibility 0s, background-color 0.45s ease`
@@ -128,11 +124,10 @@ export default function Menu({ open, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-label="Site menu"
-      data-chapter-fixed="navy"
       data-lenis-prevent=""
       data-open={open ? "" : undefined}
       style={{ transition: fade }}
-      className={`fixed inset-0 z-[56] bg-ivory text-ink nojs:hidden nojs:target:block motion-reduce:!transition-none ${state}`}
+      className={`fixed inset-0 z-[56] md:hidden bg-ivory text-ink nojs:hidden nojs:target:block motion-reduce:!transition-none ${state}`}
     >
       {/* A close inside the dialog for screen readers: aria-modal keeps them
           in here, away from the bar's button, and iOS VoiceOver has no Esc.

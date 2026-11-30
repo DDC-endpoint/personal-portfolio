@@ -136,7 +136,6 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
       role="dialog"
       aria-modal="true"
       aria-label="Photo viewer"
-      data-chapter-fixed="ivory"
       data-lenis-prevent
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}

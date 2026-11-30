@@ -56,7 +56,8 @@ test("dark mode: a frosted navy backdrop", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openViewer(page);
   const b = await backdrop(page);
-  expect(near(b.colour, [11, 31, 58, 0.8]), `got ${b.colour}`).toBe(true);
+  // The dark theme's background, #06142A (revisions R1).
+  expect(near(b.colour, [6, 20, 42, 0.8]), `got ${b.colour}`).toBe(true);
   expect(b.filter).toContain("blur");
 });
 

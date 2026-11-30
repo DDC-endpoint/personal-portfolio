@@ -1,12 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NAV_LINKS, NAV_PRIMARY, TALK, STATUS, HUD, VERSION, AVAILABILITY } from "../../lib/site.js";
-
-describe("NAV_PRIMARY", () => {
-  it("links Work and Services", () => {
-    expect(NAV_PRIMARY.map((l) => l.href)).toEqual(["/portfolio", "/services"]);
-    expect(NAV_PRIMARY.map((l) => l.label)).toEqual(["Work", "Services"]);
-  });
-});
+import { NAV_LINKS, TALK, STATUS, HUD, VERSION, AVAILABILITY } from "../../lib/site.js";
 
 describe("NAV_LINKS", () => {
   it("labels the four pages, with Portfolio relabelled Work", () => {
@@ -19,8 +12,8 @@ describe("NAV_LINKS", () => {
 });
 
 describe("TALK", () => {
-  it("points at the contact section", () => {
-    expect(TALK).toEqual({ href: "/#contact", label: "Let's talk" });
+  it("points at the footer, on the same page", () => {
+    expect(TALK).toEqual({ href: "#footer", label: "Let's talk" });
   });
 });
 

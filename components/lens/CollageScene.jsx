@@ -87,8 +87,8 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     if (onScreen()) invalidate();
   }, [onScreen, invalidate]);
 
-  // The tokens, read where the section is, again whenever the theme or the
-  // page's chapter changes.
+  // The tokens, read where the section is, again whenever the
+  // theme changes.
   useEffect(() => {
     if (!built) return;
     const read = () => {
@@ -98,7 +98,7 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     };
     read();
     const mo = new MutationObserver(read);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "data-chapter-now"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => mo.disconnect();
   }, [built, sectionRef, kick]);
 

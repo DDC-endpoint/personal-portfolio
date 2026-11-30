@@ -4,7 +4,7 @@ import Enter from "./Enter";
 import Mosaic from "./Mosaic";
 import PhoneFrame from "./PhoneFrame";
 
-// The media run (a navy chapter): the full-width shot (the second page capture,
+// The media run: the full-width shot (the second page capture,
 // when there is one), the second paragraph,
 // the desktop and phone frames side by side (only for a project with a phone
 // shot) and the tilted mosaic of page shots (only with pages). Images uncover
@@ -16,7 +16,7 @@ export default function CaseMedia({ project: p, study: c }) {
   // than two pages (ai-studio) there isn't one, and paragraph 2 leads the run.
   const wideShot = shots.mosaic[1];
   return (
-    <section data-case-media="" data-chapter="navy" aria-label="The work" className="overflow-hidden px-5 py-20 md:px-10 md:py-32">
+    <section data-case-media="" aria-label="The work" className="overflow-hidden px-5 py-20 md:px-10 md:py-32">
       <div className="mx-auto grid max-w-[1500px] gap-16 md:gap-28">
         {wideShot ? (
           <Enter kind="mask" data-wide-shot="">
