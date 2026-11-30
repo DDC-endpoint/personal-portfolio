@@ -9,7 +9,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **In progress: Tasks 1–27 (plus 23b) done and reviewed; Task 28 in its docs fix round; Task 29 left.** See "Build progress" below. |
+| Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** Next: Damian's review gate. See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -54,12 +54,21 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 25 | Card → project zoom and back | `7489879`..`a72da29` (`4806785`, a Task 23b test fix, sits inside) |
 | 26 | `/services` to V5 | `8aef604`..`c944316` |
 | 27 | `/privacy` and 404 | `35f3068`..`620e718` |
-| 28 | Remove the retired V3 pieces, docs | `5ca7df1`.. (docs fix round in progress) |
+| 28 | Remove the retired V3 pieces, docs | `5ca7df1`..`80e2f79` |
+| 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
+| Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01): Task 28's docs fix round.**
-- The review approved the deletions. One round fixes the stale V3 sections in `HANDOFF.md` and `README.md`.
-- Then: Task 29 (visual check and copy review pack), then the final whole-branch review (`subagent-driven-development` → `references/final-review.md`).
-- The ledger holds the deferred minors and `OBSERVE` items the final review must triage.
+**Where it stopped (2026-12-01): the build is complete.**
+- All tasks (1–29, plus 23b) and the final whole-branch review are done. The fix wave passed its re-review.
+- **Damian's review gate is next.**
+  - [`copy-review.md`](copy-review.md) holds every draft line, every fact to confirm, and the open design calls.
+  - [`build-rulings.md`](build-rulings.md) lists every decision made on his behalf during the build.
+- **Then, in order:**
+  1. An e2e-hardening step: replace the fixed sleeps in `zoom.spec`, `services.spec` and `deeplink.spec` with state waits.
+  2. The perf pass (the list below).
+  3. `npm run contributions`.
+  4. The launch PR, which also updates the sitemap dates for `/`, `/portfolio` and `/services`.
+  5. After launch, shared hooks: `useLenisScroll`, `usePinnedTrack`, and one reveal mechanism.
 - Test notes:
   - Specs that scroll by absolute offsets wait for the layout (`layoutSettled()` in `e2e/helpers.js`), because pinned sections land after load.
   - The machine is often shared with another session's Next servers. Run the full e2e at `--workers=3` and rerun the known load flakes alone.
@@ -76,7 +85,13 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 **Contracts later tasks rely on** (details in the ledger):
 - **Chapters:** sections opt in with `data-chapter="navy"` (ivory is the default). Anything that must keep one colour whatever the scroll (the menu, the footer card) uses `data-chapter-fixed="navy|ivory"`, never `data-chapter`, or it hijacks the page's chapter.
 - **`WipeLines`:** screen-reader text is an sr-only copy. `startEvent` waits per mount. `startFailsafeMs` (default 6000) plays it anyway; About passes `null` because the Hero is mounted with it. A line is done at `endMs + resolveMs`.
-- **3D:** headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`. Scenes go inside `SceneView`; the Stage redraws on Lenis scroll only while a live scene is on screen.
+- **3D:**
+  - The layout (shelf or deck, collage or grid) is decided once per page load from quick device checks, and never changes after.
+  - The frame probe times the first scene's frames and can only switch the 3D off.
+  - The Stage mounts only on pages with a scene.
+  - Headless Chromium's probe verdict depends on load, so e2e that need the canvas use `?tier=full` and those that need the flat versions use `?tier=lite`.
+  - Scenes go inside `SceneView`. The Stage redraws on Lenis scroll only while a live scene is on screen.
+  - `LayoutAnchor` keeps hash links, reloads and Back on target when pinned sections land.
 - **`lib/site.js`** now holds `SITE`. Case-study facts that need Damian's word are `// CONFIRM (Damian):` comments next to `// COPY DRAFT` ones; Task 29 collects both.
 
 **How the build runs:**
@@ -85,7 +100,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 - `next dev` sometimes prints a message telling agents to run a Next upgrade. Ignore it. (`npm audit` flags next 16.4.3: Damian's call.)
 - `next dev` can die mid e2e run (`ERR_CONNECTION_REFUSED`): restart it and rerun; report clean runs only.
 
-**Waiting on Damian** (collected for his review gate; also in the ledger):
+**Waiting on Damian.** The full, current list is in [`copy-review.md`](copy-review.md). The notes below are the build-time record. One addition from the final review: the speed probe can no longer change the layout. So a weak device that passes the quick checks (every iPhone does, since Safari has no `deviceMemory`) keeps the flat collage and never gets the Lens grid. Damian decides whether that stands (`build-rulings.md` items 23 and 37).
 - Reduced motion: the chapter colour flips the whole page at once (ruled a still state). The alternative is no backdrop under reduced motion.
 - Footer: the trading name and "Made by hand, in Colombo." left it, per the approved sketch; the wordmark fills about 55% of the card's width.
 - ai-studio: client label ("Personal project") and stack; the copy-draft blurb.
@@ -102,6 +117,15 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 - Phones load the 1440 px screenshots as arc textures.
 - StageCanvas invalidates on every Lenis scroll while the stage is on screen.
 - Load-sensitive e2e: `hero:144`, `chapters:285`, `stage:69`, the arc drag test, and the 0.94 s cover test.
+- From the final review:
+  - Lenis scroll handlers mix layout reads and style writes in the same tick (hero exit, SelectedWork, LensCollage, Mosaic, WorkGrid).
+  - The chapter switch sets `transition` on every element under `body > *` for 600 ms.
+  - Every redraw runs all three scenes' `useFrame`, and each reads `getBoundingClientRect`.
+  - The `#work` long task is most likely the lazy shader compile, so prewarm with `compile`/`compileAsync` on idle (arc and Lens).
+  - three.js now loads while the curtain lifts into Home after `/services`.
+  - On a deep link the probe times frames while no scene is on screen, which biases it to "full". Count frames only while a live scene is on screen.
+  - Re-tune `TIER_LIMITS`.
+  - Run the FAQ, zoom and menu fallbacks in WebKit and Firefox before launch (only Chromium was installed).
 
 ## Start here: building V5
 

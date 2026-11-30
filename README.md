@@ -81,7 +81,7 @@ V5 replaces most of the V3 home page and ships as one launch. The plan and build
   - `npm run process-hoodie` makes the hero cut-out from the hoodie photo.
   - `npm run build-headset` builds the headset model.
   - `npm run headset-still` renders the headset still (`scripts/render-headset-still.mjs`).
-- **Tier query:** `?tier=full` or `?tier=lite` forces the 3D tier. Headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`.
+- **Tier query:** `?tier=full` or `?tier=lite` forces the 3D tier. The layout is decided once per page load from quick device checks; the frame probe can only switch the 3D off. Headless Chromium's probe verdict depends on load, so E2E that need the canvas use `?tier=full`.
 
 ## Reference
 

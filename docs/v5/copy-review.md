@@ -194,7 +194,10 @@ No draft markers. Its sections and copy are settled.
 - Clicking a side card opens it directly. Keep that, or should the first click bring it to the centre?
 - The tuned shelf is radius 5.5 at 22° per card (the plan said 9 and 16°). Keep the tuned values?
 - On weak phones (the lite tier), card clicks use the curtain, not the zoom. Fine?
-- Weak phones that dropped to lite after a first "full" keep the flat collage. The design said weak devices get the grid. Keep the collage?
+- Weak devices and the Lens (updated after the final review). The layout is now decided once per page load from quick device checks (memory, cores, width, reduced motion, WebGL); the speed probe can only switch the 3D off. So a weak device that passes the quick checks keeps the flat collage and never gets the photo grid. That includes every iPhone, since Safari reports no memory figure. The design said weak devices get the grid. Options:
+  - (a) keep it as it is;
+  - (b) swap to the grid while the Lens is still off screen;
+  - (c) run the speed probe under the first-load curtain, so it can still choose the layout.
 
 ### Timeline
 

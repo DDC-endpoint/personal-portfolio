@@ -21,7 +21,7 @@ Commands and flags added in V5:
 - `npm run process-hoodie`: keys the hoodie photo into the hero cut-out (`public/hero/hoodie@1000.webp` and `@640.webp`).
 - `npm run build-headset`: builds the headset model.
 - `npm run headset-still`: renders the headset still (`scripts/render-headset-still.mjs`) used as the no-WebGL fallback.
-- `?tier=full|lite` on any page forces the device tier. Headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`.
+- `?tier=full|lite` on any page forces the device tier. The layout is decided once per page load from quick device checks; the frame probe can only switch the 3D off. Headless Chromium's probe verdict depends on load, so E2E that need the canvas use `?tier=full`.
 
 ---
 
