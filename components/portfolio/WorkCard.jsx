@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import { delayFor } from "@/lib/portfolio";
 import { shotsFor } from "@/lib/caseStudies";
 import { onReveal } from "@/lib/motion";
+import ZoomLink, { ZoomShot } from "@/components/transition/ZoomLink";
+import { useArmed } from "@/components/transition/zoomState";
 
 // One /portfolio card (docs/v5/design.md § 8). Grid: a tall full-bleed shot
 // (the case study's hero) under a navy veil with the title, categories and a
-// "+" corner; the whole card is one link to /work/<slug>, and its shot carries
-// data-zoom="<slug>" for the page transition (Task 25). It rises through a
+// "+" corner; the whole card is one link to /work/<slug>, a ZoomLink (Task 25:
+// its shot zooms into the case study's hero, and Back shrinks it home; the
+// card it comes back to is in place at once, not rising). It rises through a
 // mask wipe (a clip on [data-face], never glyph noise) as its row enters, never
 // before the curtain clears, staggered by its column in the row (`column`, set
 // by the grid). List mode lives in WorkList.jsx.
@@ -20,7 +23,8 @@ const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function WorkCard({ project: p, index, column }) {
   const rootRef = useRef(null);
-  const [landed, setLanded] = useState(false);
+  const armed = useArmed();
+  const [landed, setLanded] = useState(() => armed === p.slug);
   const href = `/work/${p.slug}`;
   const label = `${p.title}, ${p.year}`;
 
@@ -50,23 +54,25 @@ export default function WorkCard({ project: p, index, column }) {
 
   return (
     <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in={landed ? "" : undefined} className="group relative">
-      <a
+      <ZoomLink
+        slug={p.slug}
         href={href}
         aria-label={label}
         data-hover
         className="relative block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
       >
         <div data-face="" className="relative aspect-[4/5] overflow-hidden bg-[#06142A]">
-          <img
-            data-zoom={p.slug}
-            src={shotsFor(p.slug).hero}
-            alt={`${p.title} website, home page`}
-            width={1440}
-            height={900}
-            loading={index < 2 ? "eager" : "lazy"}
-            decoding="async"
-            className="absolute inset-0 h-full w-full object-cover object-top"
-          />
+          <ZoomShot slug={p.slug}>
+            <img
+              src={shotsFor(p.slug).hero}
+              alt={`${p.title} website, home page`}
+              width={1440}
+              height={900}
+              loading={index < 2 ? "eager" : "lazy"}
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover object-top"
+            />
+          </ZoomShot>
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#06142A]/90 via-[#06142A]/15 to-transparent" />
           <span
             data-plus=""
@@ -84,7 +90,7 @@ export default function WorkCard({ project: p, index, column }) {
             </p>
           </div>
         </div>
-      </a>
+      </ZoomLink>
     </div>
   );
 }

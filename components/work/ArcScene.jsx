@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
-import { ImageBitmapLoader, Raycaster, Texture, Vector2, Vector3 } from "three";
+import { ImageBitmapLoader, Matrix4, Raycaster, Texture, Vector2, Vector3 } from "three";
 import { ARC, arcPose, bendFor, deckPose, mixPose } from "@/lib/arc";
 import { CARD, buildCards } from "./arcMaterial";
 
@@ -11,9 +11,12 @@ import { CARD, buildCards } from "./arcMaterial";
 //
 // `shelf` is SelectedWork's shared state (a ref): it writes the target
 // rotation (from the pinned scroll on desktop, from the deck's swipe on
-// phones), the mode ("arc" or "deck"), the focused card and the resting
-// pointer; this writes back hooks (invalidate, pick, rectOf) and reports the
-// hovered card (onHover) and the end of the arrival (onArrived).
+// phones), the mode ("arc" or "deck"), the focused card, the resting pointer,
+// the card a zoom's DOM bridge stands in for (hidden: its plane isn't drawn)
+// and whether the shelf is coming back from a zoom (returning: no arrival,
+// the cards are simply where they were); this writes back hooks (invalidate,
+// pick, rectOf, centreRect, drawn) and reports the hovered card (onHover) and
+// the end of the arrival (onArrived).
 //
 // - Layout: lib/arc.js. The arc on desktop; the phone deck is the same curve,
 //   tighter (DECK_ARC), framed so the centre card fills most of the width.
@@ -210,19 +213,18 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     [built, boxRef]
   );
 
-  // A card's rectangle on screen (client px): its corners projected.
-  const rectOf = useCallback(
-    (i) => {
+  // A card's rectangle on screen (client px): its corners, placed by
+  // `matrix` (a world matrix), projected.
+  const project = useCallback(
+    (matrix) => {
       const box = boxRef.current?.getBoundingClientRect();
       const cam = camera.current;
-      const mesh = built?.meshes[i];
-      if (!box || !cam || !mesh) return null;
-      built.group.updateMatrixWorld();
+      if (!box || !cam) return null;
       cam.updateMatrixWorld();
       let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
       const v = new Vector3();
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        v.set((sx * CARD.w) / 2, (sy * CARD.h) / 2, 0).applyMatrix4(mesh.matrixWorld).project(cam);
+        v.set((sx * CARD.w) / 2, (sy * CARD.h) / 2, 0).applyMatrix4(matrix).project(cam);
         const px = box.left + ((v.x + 1) / 2) * box.width;
         const py = box.top + ((1 - v.y) / 2) * box.height;
         l = Math.min(l, px);
@@ -232,21 +234,45 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       }
       return new DOMRect(l, t, r - l, b - t);
     },
-    [built, boxRef]
+    [boxRef]
   );
+  const rectOf = useCallback(
+    (i) => {
+      const mesh = built?.meshes[i];
+      if (!mesh) return null;
+      built.group.updateMatrixWorld();
+      return project(mesh.matrixWorld);
+    },
+    [built, project]
+  );
+  // Where the centre card sits on screen (the pose of a card square in the
+  // middle of the shelf, whichever it is): a zoom's Back lands its card there.
+  const centreRect = useCallback(() => {
+    if (!built) return null;
+    const pose = arcPose(0, 0, FRAMING[shelf.current.mode === "deck" ? "deck" : "arc"].opts);
+    built.group.updateMatrixWorld();
+    const local = new Matrix4().makeTranslation(pose.x, pose.y, pose.z).multiply(new Matrix4().makeScale(pose.scale, pose.scale, pose.scale));
+    return project(built.group.matrixWorld.clone().multiply(local));
+  }, [built, project, shelf]);
+  // Card i is drawn with its screenshot in full.
+  const drawn = useCallback((i) => Boolean(built && st.current.loaded[i] && st.current.fade[i] >= 1), [built]);
 
   useEffect(() => {
     const s = shelf.current;
     s.invalidate = kick;
     s.pick = pick;
     s.rectOf = rectOf;
+    s.centreRect = centreRect;
+    s.drawn = drawn;
     kick();
     return () => {
       if (s.invalidate === kick) s.invalidate = null;
       if (s.pick === pick) s.pick = null;
       if (s.rectOf === rectOf) s.rectOf = null;
+      if (s.centreRect === centreRect) s.centreRect = null;
+      if (s.drawn === drawn) s.drawn = null;
     };
-  }, [shelf, kick, pick, rectOf]);
+  }, [shelf, kick, pick, rectOf, centreRect, drawn]);
 
   // The scene going (a lost stage, a resize to a page without it) takes its
   // hover with it.
@@ -313,7 +339,9 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     }
     const bend = bendFor(c.vel);
 
-    // The arrival starts once enough of the box is on screen.
+    // The arrival starts once enough of the box is on screen; coming back
+    // from a zoom, the cards are already in place.
+    if (c.arriveFrom === null && s.returning) c.arriveFrom = now - ARRIVE_MS;
     if (c.arriveFrom === null) {
       const shown = (Math.min(box.bottom, vh) - Math.max(box.top, 0)) / box.height;
       if (shown >= ARRIVE_SHARE) c.arriveFrom = now;
@@ -348,7 +376,7 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       }
       // Past 90° round, a card would face away behind the circle.
       const angle = Math.abs(i - c.rot) * stepDeg;
-      m.visible = angle <= 90;
+      m.visible = angle <= 90 && s.hidden !== i;
       m.position.set(pose.x, pose.y, pose.z);
       m.rotation.set(0, pose.rotY, pose.rotZ);
       m.scale.setScalar(pose.scale);

@@ -3,6 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 import MotionProvider from "@/components/MotionProvider";
 import PageTransitions from "@/components/transition/PageTransitions";
+import { ZoomLanding } from "@/components/transition/ZoomLink";
 import { SiteCursor } from "@/components/ClientEnhancements";
 import TierProvider from "@/components/three/TierProvider";
 import Stage from "@/components/three/Stage";
@@ -86,6 +87,9 @@ export default function RootLayout({ children }) {
         <MotionProvider>
           {/* The device tier (lib/deviceTier.js): which visitors get the 3D stage. */}
           <TierProvider>
+            {/* Before the page: a Back across a card's zoom lands the page
+                where it was left before the page's own layout effects run. */}
+            <ZoomLanding />
             {children}
             {/* The page transition's curtain (and the first-load loader): persists
                 across client-side page changes, so it can cover one page and reveal the next. */}

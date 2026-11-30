@@ -218,6 +218,42 @@ html.ink-switch::view-transition-new(root) {
   mask-size: 0 0;
 }
 
+/* The card → case-study zoom (components/transition/ZoomLink.jsx, Task 25):
+   a card's shot and its case study's hero share one view-transition name,
+   the hero as class zoom-hero, a card (or the arc's bridge) as zoom-card. The
+   group carries the shot from one box to the other. Only the hero's picture
+   (the whole 16:10 shot) shows in flight, filling the group cropped from the
+   top as the images are: in a 4:5 card's box it's exactly that card's crop,
+   so the two never double-expose. Into a case study the hero is the new
+   snapshot (the group takes the new element's class); back out, the old.
+   Reduced motion never arms a zoom (the curtain's still path swaps the page
+   at once); the last rule is its backstop. */
+::view-transition-group(.zoom-hero),
+::view-transition-group(.zoom-card) {
+  animation-duration: 0.7s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-image-pair(.zoom-hero),
+::view-transition-image-pair(.zoom-card) { overflow: clip; }
+::view-transition-old(.zoom-hero),
+::view-transition-new(.zoom-hero),
+::view-transition-old(.zoom-card),
+::view-transition-new(.zoom-card) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  animation: none;
+}
+::view-transition-old(.zoom-hero),
+::view-transition-new(.zoom-card) { opacity: 0; }
+/* The hero's frame stays clear while its shot flies in (its mist would show
+   as an empty box, still in the navy chapter's colour coming from Home). */
+html:active-view-transition-type(zoom) [data-zoom-frame] { background-color: transparent; border-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.zoom-hero),
+  ::view-transition-group(.zoom-card) { animation: none !important; }
+}
+
 ::selection { background: rgb(var(--c-ink)); color: rgb(var(--c-ivory)); }
 
 /* Keyboard focus ring — electric token works in both light and dark themes */

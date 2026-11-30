@@ -1,12 +1,15 @@
 import WipeLines from "@/components/WipeLines";
 import { shotsFor } from "@/lib/caseStudies";
 import Enter from "./Enter";
+import { ZoomShot } from "@/components/transition/ZoomLink";
 
 // The case study's opening (docs/v5/design.md § 9, ivory): the title as the
 // page's h1, overlapping the large site shot (the hero image carries
 // data-zoom-target for the page transition's zoom, Task 25), and the meta
 // column: Client, Role, Stack, Year and the project's tags, which fade up line
-// by line. The shot uncovers through a mask wipe, never glyph noise.
+// by line. The shot uncovers through a mask wipe, never glyph noise; arriving
+// by a card's zoom (Task 25, its ZoomShot is the zoom's landing) it's simply
+// there.
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function CaseHero({ project: p, study: c }) {
@@ -27,19 +30,21 @@ export default function CaseHero({ project: p, study: c }) {
             {p.title}
           </WipeLines>
         </div>
-        <Enter kind="mask" className="col-span-12 min-w-0 md:col-span-9 md:col-start-4 md:row-start-2">
-          <div className="overflow-hidden rounded-md border border-rule bg-mist">
-            <img
-              data-zoom-target={p.slug}
-              src={shotsFor(p.slug).hero}
-              alt={`${p.title} website, home page`}
-              width={1440}
-              height={900}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              className="aspect-[16/10] w-full object-cover object-top"
-            />
+        <Enter kind="mask" zoom={p.slug} className="col-span-12 min-w-0 md:col-span-9 md:col-start-4 md:row-start-2">
+          <div data-zoom-frame="" className="overflow-hidden rounded-md border border-rule bg-mist">
+            <ZoomShot slug={p.slug} hero>
+              <img
+                data-zoom-target={p.slug}
+                src={shotsFor(p.slug).hero}
+                alt={`${p.title} website, home page`}
+                width={1440}
+                height={900}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                className="aspect-[16/10] w-full object-cover object-top"
+              />
+            </ZoomShot>
           </div>
         </Enter>
         <dl className="col-span-12 grid min-w-0 gap-y-4 md:col-span-3 md:col-start-1 md:row-start-2 md:self-end md:pt-8">

@@ -1,10 +1,11 @@
 import WipeLines from "@/components/WipeLines";
 import { moreProjects, shotsFor } from "@/lib/caseStudies";
 import Enter from "./Enter";
+import ZoomLink, { ZoomShot } from "@/components/transition/ZoomLink";
 
 // More projects (ivory): the next two in PROJECTS order, wrapping round. Each
-// card is one link to its own case study, its shot a data-zoom target (Task
-// 25), uncovered by a mask wipe.
+// card is one link to its own case study, a ZoomLink (Task 25: its shot zooms
+// into that study's hero), uncovered by a mask wipe.
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function MoreProjects({ slug }) {
@@ -19,23 +20,25 @@ export default function MoreProjects({ slug }) {
           {next.map((q, i) => (
             <li key={q.slug}>
               <Enter kind="mask" delay={i * 120}>
-                <a
+                <ZoomLink
+                  slug={q.slug}
                   href={`/work/${q.slug}`}
                   aria-label={`${q.title}, ${q.year}`}
                   data-hover
                   className="group block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden rounded-md border border-rule bg-[#06142A]">
-                    <img
-                      data-zoom={q.slug}
-                      src={shotsFor(q.slug).hero}
-                      alt={`${q.title} website, home page`}
-                      width={1440}
-                      height={900}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.02]"
-                    />
+                    <ZoomShot slug={q.slug}>
+                      <img
+                        src={shotsFor(q.slug).hero}
+                        alt={`${q.title} website, home page`}
+                        width={1440}
+                        height={900}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                      />
+                    </ZoomShot>
                   </div>
                   <div className="mt-4 flex items-baseline justify-between gap-4">
                     <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-ink">{q.title}</h3>
@@ -43,7 +46,7 @@ export default function MoreProjects({ slug }) {
                       {q.year} +
                     </span>
                   </div>
-                </a>
+                </ZoomLink>
               </Enter>
             </li>
           ))}

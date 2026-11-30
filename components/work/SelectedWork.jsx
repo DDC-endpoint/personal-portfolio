@@ -1,5 +1,7 @@
 "use client";
-import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { useRouter } from "next/navigation";
 import ArcDeck from "./ArcDeck";
 import BrowserFrame from "../projects/BrowserFrame";
 import EndCard from "../projects/EndCard";
@@ -12,6 +14,9 @@ import { ARC, centreIndex, dwell, progressForRotation, rotationForProgress } fro
 import { getLenis, onLenis } from "@/lib/lenis";
 import { END_CARD, homeStrip } from "@/lib/projects";
 import { useReducedMotion } from "@/lib/useReducedMotion";
+import { ZOOM_TYPE, forgetArc, recallArc, rememberArc } from "@/lib/zoom";
+import { ZoomShot } from "../transition/ZoomLink";
+import { afterViewTransition, canZoom, getNav, useArmed } from "../transition/zoomState";
 
 // The arc's scene is 3D code: its chunk loads only once the stage is ready
 // (SceneView renders it then). React.lazy, so it suspends into SceneView's
@@ -52,9 +57,20 @@ const ArcScene = lazy(() => import("./ArcScene"));
 //   and tags, wiped in again (WipeLines) each time the centre changes. With
 //   the counter, it shows in the arc and deck modes only (the row's cards
 //   carry their own captions).
-// - Click (or tap) on a 3D card: onCardActivate(slug, screenRect), with the
-//   card's rectangle on screen. Task 25's zoom starts from there; for now it
-//   follows the card's own link.
+// - Click (or tap) on a 3D card, or Enter on its (hidden) link while the
+//   scene is live: onCardActivate(slug, screenRect), with the card's
+//   rectangle on screen. The zoom into its case study (Task 25,
+//   components/transition/ZoomLink.jsx) starts there: the scene's card is a
+//   WebGL plane, so a DOM <img> of the same shot (the bridge,
+//   [data-zoom-bridge]) is placed exactly over it and carries the shared
+//   element's name, and the plane is hidden. The arc remembers the card
+//   (lib/zoom.js → rememberArc) and where the centre card sits in the stage.
+//   Back across that zoom (the zoom armed again for that card) mounts the
+//   shelf already turned to it, with the bridge over the centre card, so the
+//   page shrinks back into it; once the zoom has played and the scene has
+//   drawn the card, the plane shows again and the bridge goes. Without view
+//   transitions, with reduced motion, for the end card or with no scene, a
+//   click follows the card's own link (the curtain).
 // - The scene reports the hovered card as data-arc-hover="<slug>" and the
 //   end of its fan-out as data-arc-arrived on #work.
 
@@ -76,6 +92,23 @@ const pad = (n) => String(n).padStart(2, "0");
 const WIDE = "(min-width: 768px)";
 const PIN = `${COUNT * ARC.pinVhPerCard}svh`;
 const SCENE_LABEL = "Selected projects as cards on a curved shelf";
+
+// Where the centre card sat in the stage when a zoom left the shelf
+// ({ slug, x, y, w, h } relative to the stage, and the viewport it was
+// measured in), so Back can put the bridge there. Kept for the tab's life
+// (a Back is a client-side page change, so the module stays).
+let lastCentre = null;
+
+// The viewport's width class, read on the client (the server and hydration
+// see null, then the real value; a client-side page change sees it at once,
+// so Back to Home renders the right layout in its first commit).
+const subscribeWide = (fn) => {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", fn);
+  return () => mq.removeEventListener("change", fn);
+};
+const wideNow = () => window.matchMedia(WIDE).matches;
+const wideServer = () => null;
 
 // Each mode's classes for the parts that change shape.
 const LAYOUT = {
@@ -116,23 +149,44 @@ export default function SelectedWork() {
   const stageRef = useRef(null);
   const listRef = useRef(null);
   const deckApi = useRef(null);
+  const router = useRouter();
+  // Back across a zoom from one of these cards: the card it came from (and,
+  // if the viewport is the one it left, the bridge's place over the centre
+  // card). Decided once, in the first render (hydration never has a zoom
+  // armed).
+  const armed = useArmed();
+  const [back] = useState(() => {
+    const i = armed && recallArc() === armed ? CARDS.findIndex((c) => c.slug === armed) : -1;
+    if (i < 0) return null;
+    const at = lastCentre?.slug === armed && lastCentre.vw === window.innerWidth && lastCentre.vh === window.innerHeight ? lastCentre : null;
+    return { i, slug: armed, rect: at && { x: at.x, y: at.y, w: at.w, h: at.h } };
+  });
+  // The zoom's DOM bridge: { slug, x, y, w, h } in the stage, or null.
+  const [bridge, setBridge] = useState(() => (back?.rect ? { slug: back.slug, ...back.rect } : null));
   // Shared with the scene (ArcScene.jsx's header says who writes what).
-  const shelf = useRef({ mode: "static", target: 0, focus: null, pointer: null, invalidate: null, pick: null, rectOf: null, onHover: null, onArrived: null });
+  const shelf = useRef({
+    mode: "static",
+    target: back?.i ?? 0,
+    focus: null,
+    pointer: null,
+    hidden: back?.rect ? back.i : null,
+    returning: Boolean(back),
+    invalidate: null,
+    pick: null,
+    rectOf: null,
+    centreRect: null,
+    drawn: null,
+    onHover: null,
+    onArrived: null,
+  });
   const tier = useTier();
   const reduced = useReducedMotion();
-  const [wide, setWide] = useState(null);
+  const wide = useSyncExternalStore(subscribeWide, wideNow, wideServer);
   // The tier the layout follows: the first "full" or "lite" decided.
-  const [layoutTier, setLayoutTier] = useState(null);
-  const [centre, setCentre] = useState(0);
-  const centreRef = useRef(0);
+  const [layoutTier, setLayoutTier] = useState(() => (tier === "full" || tier === "lite" ? tier : null));
+  const [centre, setCentre] = useState(back?.i ?? 0);
+  const centreRef = useRef(back?.i ?? 0);
 
-  useLayoutEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
   useLayoutEffect(() => {
     if (layoutTier === null && (tier === "full" || tier === "lite")) setLayoutTier(tier);
   }, [tier, layoutTier]);
@@ -190,6 +244,62 @@ export default function SelectedWork() {
     shelf.current.invalidate?.();
     if (mode === "static" || mode === "still") place(0);
   }, [mode, place]);
+
+  // Back across a zoom, on the arc: the page is put where the card sits in
+  // the centre of the pinned track, in the commit that brings Home in, so
+  // the zoom's new snapshot already has the shelf turned to it (this runs
+  // after the layout's ZoomLanding, which put the page where it was left).
+  useLayoutEffect(() => {
+    if (!back || modeRef.current !== "arc") return;
+    const t = trackRef.current;
+    const f = frameRef.current;
+    if (!t || !f) return;
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: Math.round(top + (back.i / (COUNT - 1)) * (t.offsetHeight - f.offsetHeight)), behavior: "instant" });
+    // Once, on the mount that came back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Then, once the zoom has played and the scene has drawn the card with its
+  // screenshot (or after a while, or at once if the visitor scrolls), the
+  // plane shows again and the bridge goes, two frames later.
+  useEffect(() => {
+    if (!back) return;
+    forgetArc();
+    const s = shelf.current;
+    let raf = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      off();
+      cancelAnimationFrame(raf);
+      s.hidden = null;
+      s.returning = false;
+      s.invalidate?.();
+      raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setBridge(null))));
+    };
+    const until = performance.now() + 2500;
+    const wait = () => {
+      if (s.drawn?.(back.i) || performance.now() > until) return finish();
+      raf = requestAnimationFrame(wait);
+    };
+    const stop = afterViewTransition(() => {
+      raf = requestAnimationFrame(wait);
+    });
+    const events = ["wheel", "touchmove", "keydown"];
+    const off = () => {
+      for (const t of events) window.removeEventListener(t, finish);
+    };
+    for (const t of events) window.addEventListener(t, finish, { passive: true });
+    return () => {
+      stop();
+      off();
+      cancelAnimationFrame(raf);
+    };
+    // Once, on the mount that came back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The scene going live hides the strip; the scene going (a lost stage)
   // shows it again, slid to where the shelf is.
@@ -334,13 +444,47 @@ export default function SelectedWork() {
     next.focus({ preventScroll: true });
   };
 
-  // Task 25 (the zoom into the case study) takes over here, from the card's
-  // rectangle on screen. For now: the card's own link, so the click takes
-  // the same path as any link (the curtain, or Lenis for #contact).
-  const onCardActivate = useCallback((slug, screenRect) => {
-    void screenRect;
-    listRef.current?.querySelector(`[data-arc-card="${slug}"]`)?.click();
-  }, []);
+  // A card's activation: the zoom into its case study from the card's
+  // rectangle on screen (the header says how). Anything that can't zoom
+  // follows the card's own link, the same path as any link (the curtain, or
+  // Lenis for #contact).
+  const onCardActivate = useCallback(
+    (slug, screenRect) => {
+      const i = CARDS.findIndex((c) => c.slug === slug);
+      const card = CARDS[i];
+      const nav = getNav();
+      const stage = stageRef.current;
+      if (!card || card.end || !screenRect || !nav || !stage || !canZoom()) {
+        listRef.current?.querySelector(`[data-arc-card="${slug}"]`)?.click();
+        return;
+      }
+      const box = stage.getBoundingClientRect();
+      const rel = (r) => ({ x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height });
+      const s = shelf.current;
+      const centred = s.centreRect?.();
+      flushSync(() => setBridge({ slug, ...rel(screenRect) }));
+      if (!nav.zoom(card.href, slug)) {
+        setBridge(null);
+        return;
+      }
+      s.hidden = i;
+      s.invalidate?.();
+      rememberArc(slug);
+      lastCentre = centred ? { slug, ...rel(centred), vw: window.innerWidth, vh: window.innerHeight } : null;
+      router.push(card.href, { transitionTypes: [ZOOM_TYPE] });
+    },
+    [router]
+  );
+  // Enter on a card's link while the scene is live (the list is hidden then):
+  // the same activation, from where the scene drew the card.
+  const onListClick = (e) => {
+    const a = e.target.closest?.("[data-arc-index]");
+    if (!a || !live() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const i = Number(a.dataset.arcIndex);
+    if (CARDS[i]?.end) return;
+    e.preventDefault();
+    onCardActivate(CARDS[i].slug, shelf.current.rectOf?.(i) ?? null);
+  };
 
   const live = () => Boolean(stageRef.current?.querySelector('[data-scene="live"]'));
   // The pointer over the 3D cards (not touch): the scene picks the card.
@@ -410,8 +554,8 @@ export default function SelectedWork() {
 
       <div ref={trackRef} data-arc-track="" className={L.track}>
         <div ref={frameRef} data-arc-frame="" className={L.frame}>
-          <ArcDeck enabled={mode === "deck"} count={COUNT} pitch={pitch} onPosition={place} api={deckApi} className={L.stage}>
-            <div ref={stageRef} className="h-full w-full" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={onStageClick}>
+          <ArcDeck enabled={mode === "deck"} count={COUNT} pitch={pitch} onPosition={place} api={deckApi} start={back?.i ?? 0} className={L.stage}>
+            <div ref={stageRef} className="relative h-full w-full" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={onStageClick}>
               <SceneView
                 className={L.scene}
                 label={SCENE_LABEL}
@@ -423,6 +567,7 @@ export default function SelectedWork() {
                     onFocus={onFocus}
                     onBlur={onBlur}
                     onKeyDown={onKeyDown}
+                    onClick={onListClick}
                     className={L.list}
                   >
                     {CARDS.map((card, i) => (
@@ -444,6 +589,19 @@ export default function SelectedWork() {
               >
                 <ArcScene shelf={shelf} boxRef={stageRef} sectionRef={sectionRef} cards={CARDS} />
               </SceneView>
+              {bridge && (
+                <ZoomShot slug={bridge.slug}>
+                  <img
+                    data-zoom-bridge={bridge.slug}
+                    src={CARDS.find((c) => c.slug === bridge.slug)?.shot}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="pointer-events-none absolute z-[1] object-cover object-top"
+                    style={{ left: bridge.x, top: bridge.y, width: bridge.w, height: bridge.h }}
+                  />
+                </ZoomShot>
+              )}
             </div>
           </ArcDeck>
 

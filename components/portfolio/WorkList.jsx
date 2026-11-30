@@ -1,12 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { shotsFor } from "@/lib/caseStudies";
 
 // /portfolio's list mode (docs/v5/design.md § 8): numbered hairline rows (number,
 // title, categories, year), each one link to /work/<slug>. On a hover-capable
 // desktop a site preview follows the pointer over the rows, showing the hovered
 // row's shot.
+//
+// Rows open their case study through the curtain (plain links, which the page
+// transition takes), not the card zoom (Task 25): a row has no shot of its own
+// to zoom from, only the preview that follows the pointer (none on phones),
+// and Back brings /portfolio back in its grid view, with no row to shrink into.
 //
 // The preview is decorative (aria-hidden, pointer-events none, below the custom
 // cursor ring's z-index so the ring stays on top). It only exists where
@@ -42,7 +46,7 @@ export default function WorkList({ projects, reduced, ready, filter }) {
         {projects.map((p) => (
           <li key={p.slug} className="min-w-0">
             <div data-work-card="" data-row={p.slug} data-in="" className="group relative border-b border-rule">
-              <Link
+              <a
                 href={`/work/${p.slug}`}
                 aria-label={`${p.title}, ${p.year}`}
                 data-hover
@@ -54,7 +58,7 @@ export default function WorkList({ projects, reduced, ready, filter }) {
                   {p.tags.slice(0, 2).join(" · ")}
                 </span>
                 <span data-year="" className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
-              </Link>
+              </a>
             </div>
           </li>
         ))}

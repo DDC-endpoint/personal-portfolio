@@ -9,6 +9,8 @@ import { TIMING } from "@/lib/curtain";
 import { NAV_LINKS } from "@/lib/site";
 import { coverStarts, markRevealed, shouldPlayIntro } from "@/lib/motion";
 import { getLenis } from "@/lib/lenis";
+import { ZOOM_TYPE, findZoomEdge } from "@/lib/zoom";
+import { arm, canZoom, disarm, registerNav, setLanding } from "./zoomState";
 
 // The page transition (docs/v3/plan-phase-5.md, its look from Phase 6: the
 // curtain). Mounted once in the site layout, which persists across
@@ -41,6 +43,15 @@ import { getLenis } from "@/lib/lenis";
 // hydration: one more round trip before the first load could lift, 350 ms
 // at a 300 ms RTT.) html[data-transitions="ready"] says the controller is
 // live.
+//
+// Card → case-study links zoom instead (Task 25, ./ZoomLink.jsx): the click
+// handler passes them over (data-zoom) and they navigate themselves, after
+// telling this controller (zoomState → registerNav: zoom) so it keeps track
+// of the page on screen, where the page was left, and which steps were
+// zooms. Back or Forward across a zoom zooms again (no curtain), landing the
+// page where it was left (ZoomLanding); every other step, and every link the
+// curtain takes, disarms the zoom first. Without view transitions (or with
+// reduced motion) a zoom link comes back here as a normal one (curtain).
 
 const NAV_OFFSET = 80; // the fixed nav, as SmoothScroll's in-page links
 const PHOTO_WAIT_MS = 400; // the reveal waits this long for Home's hero photo
@@ -133,6 +144,9 @@ export default function PageTransitions() {
   const waiters = useRef([]);
   // Where each page was left (by URL), so Back and Forward return there.
   const positions = useRef(new Map());
+  // The zooms made in this tab ({ from, to, slug }), so Back and Forward
+  // across one zoom too.
+  const zooms = useRef([]);
   // The first-load intro: the loader is in the server HTML, on the covering
   // curtain (data-curtain="intro"); it unmounts once the curtain has lifted.
   const [intro, setIntro] = useState(true);
@@ -289,6 +303,7 @@ export default function PageTransitions() {
       const live = () => run === token.current;
       const url = path + hash;
       busy.current = true;
+      disarm(); // no shared element pairs up under (or over) the curtain
       positions.current.set(current, window.scrollY);
       try {
         if (still()) {
@@ -342,6 +357,7 @@ export default function PageTransitions() {
       positions.current.set(current, window.scrollY); // the page still on screen
       current = here();
       const path = pageOf(window.location.pathname);
+      disarm();
       if (!inFlight && (!path || path === pathRef.current)) return;
       if (inFlight) callOff();
       // Back to somewhere that isn't one of the pages, mid-transition: load it.
@@ -390,7 +406,14 @@ export default function PageTransitions() {
       if (!a || !(a instanceof HTMLAnchorElement)) return;
       const hit = intercept(
         e,
-        { href: a.href, origin: a.origin, target: a.target, download: a.hasAttribute("download"), raw: a.getAttribute("href") },
+        {
+          href: a.href,
+          origin: a.origin,
+          target: a.target,
+          download: a.hasAttribute("download"),
+          raw: a.getAttribute("href"),
+          zoom: a.hasAttribute("data-zoom"),
+        },
         window.location,
       );
       if (!hit) return;
@@ -405,8 +428,74 @@ export default function PageTransitions() {
       else go(hit.path, hit.hash);
     }
 
+    // Back or Forward across a zoom zooms again, with no curtain, landing the
+    // page where it was left. React renders an update made during a popstate
+    // event synchronously (so the browser can restore the scroll), and a
+    // synchronous commit never runs a view transition: so this takes the
+    // step before the router hears of it (a capturing listener on window runs
+    // first) and, just after the event, has the router replace the entry's
+    // page with the "zoom" type instead, as a link's navigation would.
+    function onPopZoom(e) {
+      const to = here();
+      const zoom = findZoomEdge(zooms.current, current, to);
+      const path = pageOf(window.location.pathname);
+      if (!zoom || !path || busy.current || !introRef.current.done || !canZoom()) return;
+      e.stopImmediatePropagation();
+      positions.current.set(current, window.scrollY);
+      current = to;
+      setLanding({ path, top: positions.current.get(to) ?? 0 });
+      arm(zoom.slug);
+      const href = window.location.href;
+      setTimeout(() => router.replace(href, { scroll: false, transitionTypes: [ZOOM_TYPE] }), 0);
+    }
+
+    // A zoom link (./ZoomLink.jsx) about to navigate: keep track, and arm its
+    // slug. false: not now (a transition is running; during the intro the
+    // page opens once the intro allows, under the curtain).
+    function zoom(href, slug) {
+      const url = new URL(href, window.location.href);
+      const path = pageOf(url.pathname);
+      if (!path) return true; // not one of the pages: the link's own navigation
+      if (busy.current) {
+        if (!introRef.current.done) introRef.current.pending = { kind: "transition", path, hash: url.hash };
+        return false;
+      }
+      const to = path + url.hash;
+      positions.current.set(current, window.scrollY);
+      // The browser mustn't restore this entry's scroll itself on Back: it
+      // would move the page on screen before the zoom's first snapshot.
+      // ZoomLanding lands it (and the curtain lands any other step).
+      // Entries pushed from here on inherit it.
+      try {
+        window.history.scrollRestoration = "manual";
+      } catch {
+        // read-only somewhere: the zoom still runs
+      }
+      zooms.current = [...zooms.current.slice(-30), { from: current, to, slug }];
+      current = to;
+      setLanding({ path, top: 0 });
+      arm(slug);
+      return true;
+    }
+
+    // A zoom link that can't zoom (no view transitions, reduced motion):
+    // what a click on a normal link does.
+    function curtain(href) {
+      const url = new URL(href, window.location.href);
+      const path = pageOf(url.pathname);
+      if (!path) return window.location.assign(url.href);
+      if (busy.current) {
+        if (!introRef.current.done) introRef.current.pending = { kind: "transition", path, hash: url.hash };
+        return;
+      }
+      if (path === pageOf(window.location.pathname)) scrollHere(url.hash);
+      else go(path, url.hash);
+    }
+
     goRef.current = go;
+    const unregister = registerNav({ zoom, curtain });
     document.addEventListener("click", onClick);
+    window.addEventListener("popstate", onPopZoom, { capture: true });
     window.addEventListener("popstate", onPop);
     const cancelIdle = whenIdle(async () => {
       for (const p of PAGES) if (p !== window.location.pathname) router.prefetch(p);
@@ -415,9 +504,11 @@ export default function PageTransitions() {
     });
     return () => {
       cancelled = true;
+      unregister();
       cancelIdle();
       clearTimeout(fallback);
       document.removeEventListener("click", onClick);
+      window.removeEventListener("popstate", onPopZoom, { capture: true });
       window.removeEventListener("popstate", onPop);
       // Drop the curtain's engine, so a remount (React's dev double mount, for
       // one) builds a fresh one instead of reusing a destroyed one.

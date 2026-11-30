@@ -18,6 +18,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 //   The landing eases in over a few frames.
 // - A tap is left alone (the link, or the scene's pick, takes it); the click
 //   that ends a drag is swallowed.
+// - `start`: the card it starts at (Back from a card's zoom returns to it).
 // - `api` (a ref) gets goTo(i), for keyboard focus. `pitch()` is the
 //   distance in px between two cards. With `enabled` false it does nothing
 //   (the section is in another mode), but stays mounted so the scene under
@@ -27,9 +28,9 @@ const RESIST = 0.35;
 const FLING_MS = 180; // how far ahead the release's speed projects
 const SETTLE = 12; // 1/s
 
-export default function ArcDeck({ enabled, count, pitch, onPosition, api, className = "", children }) {
+export default function ArcDeck({ enabled, count, pitch, onPosition, api, start = 0, className = "", children }) {
   const ref = useRef(null);
-  const s = useRef({ pos: 0, target: 0, raf: 0, drag: null, swallow: false, last: 0 });
+  const s = useRef({ pos: start, target: start, raf: 0, drag: null, swallow: false, last: 0 });
   const live = useRef({ enabled, count, pitch, onPosition });
   useLayoutEffect(() => {
     live.current = { enabled, count, pitch, onPosition };
