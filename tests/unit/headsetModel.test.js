@@ -39,4 +39,45 @@ describe("headset.glb", () => {
     expect(hits).toHaveLength(1);
     expect(hits[0].mesh).toBeTypeOf("number");
   });
+
+  test("has exactly 10 meshes, one per named part", () => {
+    const { json } = readGlb();
+    expect(json.meshes).toHaveLength(NODES.length);
+    const meshes = NODES.map((name) => json.nodes.find((n) => n.name === name).mesh);
+    expect(new Set(meshes).size).toBe(NODES.length);
+  });
+
+  describe("fit (POSITION accessor bounds, metres, head-centred)", () => {
+    // { min: [x, y, z], max: [x, y, z] } of a named node's mesh.
+    const bounds = (name) => {
+      const { json } = readGlb();
+      const node = json.nodes.find((n) => n.name === name);
+      const acc = json.accessors[json.meshes[node.mesh].primitives[0].attributes.POSITION];
+      return { min: acc.min, max: acc.max };
+    };
+
+    test("headProxy is centred on the origin", () => {
+      const { min, max } = bounds("headProxy");
+      for (let i = 0; i < 3; i++) expect(Math.abs(min[i] + max[i]) / 2).toBeLessThan(0.002);
+    });
+
+    // The visor wraps round to land on the cups' front shells, so its ends
+    // reach back to z ≈ 0.05; its front clears the face, and all of it stays
+    // in the front half of the head.
+    test("visor sits in front of the face", () => {
+      const visor = bounds("visor"), head = bounds("headProxy");
+      expect(visor.max[2]).toBeGreaterThan(head.max[2] + 0.01);
+      expect(visor.min[2]).toBeGreaterThan(0);
+    });
+
+    test.each(["cupL", "cupR"])("%s spans ear height (y ≈ 0)", (name) => {
+      const { min, max } = bounds(name);
+      expect(min[1]).toBeLessThan(0.01);
+      expect(max[1]).toBeGreaterThan(-0.01);
+    });
+
+    test("band rises above the head", () => {
+      expect(bounds("band").max[1]).toBeGreaterThan(bounds("headProxy").max[1]);
+    });
+  });
 });
