@@ -349,6 +349,53 @@ test("desktop list: keyboard focus shows that row's preview beside the row, blur
   await expect(preview).toHaveCSS("opacity", "0");
 });
 
+test("desktop list: the pointer leaving returns the preview to the focused row", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const preview = page.locator("[data-preview]");
+  await rowOf(page, "interact-district-3220").locator("a").focus();
+  await page.keyboard.press("Tab"); // focus-visible on row 2
+  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  const hover = rowOf(page, "kahatagaha-graphite");
+  await hover.scrollIntoViewIfNeeded();
+  const hb = await hover.boundingBox();
+  await page.mouse.move(300, hb.y + hb.height / 2);
+  await page.mouse.move(420, hb.y + hb.height / 2, { steps: 3 });
+  await expect(preview.locator("img")).toHaveAttribute("src", /kahatagaha-graphite/);
+  await page.mouse.move(420, 20, { steps: 4 }); // out of the list
+  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview).toHaveCSS("opacity", "1");
+});
+
+test("desktop list: tabbing row to row never dips the preview's opacity", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only");
+  await page.goto("/portfolio");
+  await ready(page);
+  await viewButton(page, "List").click();
+  const preview = page.locator("[data-preview]");
+  await rowOf(page, "interact-district-3220").locator("a").focus();
+  await page.keyboard.press("Tab");
+  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview).toHaveCSS("opacity", "1");
+  await page.evaluate(() => {
+    window.__ops = [];
+    const el = document.querySelector("[data-preview]");
+    const loop = () => {
+      window.__ops.push(el.style.opacity + "|" + getComputedStyle(el).opacity);
+      window.__raf = requestAnimationFrame(loop);
+    };
+    loop();
+  });
+  await page.keyboard.press("Tab");
+  await expect(preview.locator("img")).toHaveAttribute("src", /danella-de-cruz/);
+  await page.waitForTimeout(300);
+  const ops = await page.evaluate(() => (cancelAnimationFrame(window.__raf), window.__ops));
+  expect(ops.length).toBeGreaterThan(3);
+  expect(ops.every((o) => o === "1|1")).toBe(true);
+});
+
 test("desktop list: categories are not clipped at 1440", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop only");
   await page.goto("/portfolio");

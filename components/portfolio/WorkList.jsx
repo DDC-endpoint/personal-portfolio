@@ -166,14 +166,10 @@ function Preview({ listRef, reduced, filter }) {
       if (!row) return hide();
       show(row);
     };
-    const onLeave = () => {
-      inside = false;
-      hide();
-    };
     // Keyboard: the preview follows focus, beside the focused row.
-    const onFocusIn = (e) => {
-      const row = e.target.closest?.("[data-row]");
-      if (!row || !e.target.matches(":focus-visible")) return;
+    const placeAtFocus = (link) => {
+      const row = link.closest("[data-row]");
+      if (!row) return false;
       warmUp();
       const r = row.getBoundingClientRect();
       px = r.left + r.width * 0.55;
@@ -181,8 +177,20 @@ function Preview({ listRef, reduced, filter }) {
       show(row);
       target();
       kick();
+      return true;
     };
-    const onFocusOut = () => {
+    const onLeave = () => {
+      inside = false;
+      // Keyboard focus is still on a row: go back to it rather than hide.
+      const focused = list.querySelector("a:focus-visible");
+      if (!focused || !placeAtFocus(focused)) hide();
+    };
+    const onFocusIn = (e) => {
+      if (e.target.matches?.(":focus-visible")) placeAtFocus(e.target);
+    };
+    const onFocusOut = (e) => {
+      // Focus moving straight to another row: focusin swaps the shot, no hide in between.
+      if (e.relatedTarget && list.contains(e.relatedTarget) && e.relatedTarget.closest("[data-row]")) return;
       if (!inside) hide();
     };
     list.addEventListener("pointermove", onMove);
