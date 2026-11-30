@@ -240,7 +240,11 @@ export default function SelectedWork() {
       const fh = f.offsetHeight;
       let span = r.height - fh;
       const key = `${Math.round(r.top + window.scrollY)}|${Math.round(r.height)}|${fh}`;
-      if (last.key && key !== last.key && last.rot !== null && last.rot > EPS && last.rot < COUNT - 1 - EPS && span > 0) {
+      const restore = last.key && key !== last.key && last.rot !== null && last.rot > EPS && last.rot < COUNT - 1 - EPS && span > 0;
+      // Record the geometry before the restore: the scroll it fires (Lenis's
+      // immediate scrollTo is synchronous) re-enters read() and must see it as seen.
+      last.key = key;
+      if (restore) {
         const y = Math.round(r.top + window.scrollY + progressForRotation(last.rot, COUNT) * span);
         const lenis = getLenis();
         if (lenis) lenis.scrollTo(y, { immediate: true });
@@ -248,7 +252,6 @@ export default function SelectedWork() {
         r = t.getBoundingClientRect();
         span = r.height - fh;
       }
-      last.key = key;
       const rot = dwell(rotationForProgress(span > 0 ? -r.top / span : 0, COUNT));
       if (rot === last.rot) return; // far from #work, nothing moves
       last.rot = rot;

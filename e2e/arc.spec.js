@@ -257,8 +257,13 @@ test.describe("desktop", () => {
   });
 
   test("a screenshot that fails to load leaves a usable card and a clean page", async ({ page }) => {
-    // The browser logs a failed request itself; that's not a page error.
-    const errors = trackErrors(page);
+    // The browser logs the failed screenshot request itself; that one is
+    // expected. Every other error (a chunk, a font, an API call) still fails.
+    const errors = [];
+    page.on("pageerror", (e) => errors.push({ text: e.message, url: "" }));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push({ text: m.text(), url: m.location().url });
+    });
     await page.route(/\/projects\/[^/]+\.webp/, (route) => route.fulfill({ status: 404, body: "" }));
     await page.goto("/?tier=full");
     await settle(page);
@@ -277,7 +282,8 @@ test.describe("desktop", () => {
     await page.mouse.down();
     await page.mouse.up();
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[0].slug}$`), { timeout: 10_000 });
-    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+    const expected = (e) => /Failed to load resource/.test(e.text) && /\/projects\/.*\.webp/.test(e.url);
+    expect(errors.filter((e) => !expected(e)).map((e) => e.text)).toEqual([]);
   });
 
   test("a lost WebGL context mid-pin keeps the arc layout, with the strip at the centre card", async ({ page }) => {
