@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARC, BEND_GAIN, DECK, DWELL, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor, dwell } from "../../lib/arc.js";
+import { ARC, BEND_GAIN, DECK, DWELL, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
 
 describe("arcPose", () => {
   it("puts the card at the rotation at the front centre, facing the camera", () => {
@@ -56,6 +56,16 @@ describe("arcPose", () => {
   });
   it("puts cards more than 90 degrees round behind the origin (z < 0)", () => {
     expect(arcPose(2 + 90 / ARC.stepDeg + 0.5, 2).z).toBeLessThan(0);
+  });
+});
+
+describe("the arc's defaults", () => {
+  it("turn the side cards visibly away, a step round and further", () => {
+    expect(Math.abs(arcPose(3, 2).rotY)).toBeCloseTo((ARC.stepDeg * Math.PI) / 180);
+    expect(Math.abs(arcPose(3, 2).rotY)).toBeGreaterThan(0.3);
+  });
+  it("show the centre card and its two neighbours either side in front of the circle", () => {
+    for (const d of [-2, -1, 0, 1, 2]) expect(arcPose(2 + d, 2).z).toBeGreaterThan(0);
   });
 });
 
@@ -204,5 +214,23 @@ describe("dwell", () => {
     expect(dwell(1.3, 0)).toBeCloseTo(1.3);
     expect(dwell(NaN)).toBe(0);
     expect(Number.isFinite(dwell(1.3, NaN))).toBe(true);
+  });
+});
+
+describe("progressForRotation", () => {
+  it("is the inverse of the pinned scroll's mapping", () => {
+    for (const p of [0, 0.1, 0.4, 0.5, 0.77, 1]) {
+      const rot = dwell(rotationForProgress(p, 6));
+      expect(progressForRotation(rot, 6)).toBeCloseTo(p, 6);
+    }
+  });
+  it("maps whole cards to i / (count - 1)", () => {
+    for (let i = 0; i < 6; i++) expect(progressForRotation(i, 6)).toBeCloseTo(i / 5, 6);
+  });
+  it("clamps, and is finite for bad input", () => {
+    expect(progressForRotation(-3, 6)).toBeCloseTo(0, 9);
+    expect(progressForRotation(99, 6)).toBeCloseTo(1, 6);
+    expect(progressForRotation(NaN, 6)).toBeCloseTo(0, 9);
+    expect(progressForRotation(2, 1)).toBe(0);
   });
 });

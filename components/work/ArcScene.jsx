@@ -37,11 +37,9 @@ import { CARD, buildCards } from "./arcMaterial";
 //   frames come from the Stage (it redraws on Lenis scroll while a live scene
 //   is on screen). GPU resources are built in effects and freed in their
 //   cleanups.
-// The curve per mode, merged over lib/arc.js's ARC. Desktop's is tighter and
-// rounder than ARC's own, so five cards show and the side ones visibly turn
-// away (tuned on the real shelf at 1440×900); the phone deck's is flatter,
-// so the next card peeks in at the edge.
-export const SHELF_ARC = { radius: 5.5, stepDeg: 22 };
+// The curve per mode: desktop uses lib/arc.js's ARC as it is (tuned on the
+// real shelf at 1440×900); the phone deck's is flatter, so the next card
+// peeks in at the edge, and overrides it.
 export const DECK_ARC = { radius: 6, stepDeg: 20 };
 const ARRIVE_MS = 1200;
 const STAGGER_MS = 50;
@@ -50,7 +48,7 @@ const FOV = 30;
 // most this share of its height, and the camera's lift (in units of its
 // distance) so the arc reads as a curve.
 const FRAMING = {
-  arc: { width: 0.36, height: 0.52, lift: 0.1, opts: SHELF_ARC },
+  arc: { width: 0.36, height: 0.52, lift: 0.1 },
   deck: { width: 0.74, height: 0.86, lift: 0, opts: DECK_ARC },
 };
 // How fast the shown rotation follows the target (1/s), per mode: the deck
@@ -132,6 +130,7 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     let idle = 0;
     const idleCb = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 50));
     const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
+    const loader = new ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" });
     const upload = () => {
       idle = 0;
       const next = queue.shift();
@@ -146,7 +145,6 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       kick();
       if (queue.length) idle = idleCb(upload, { timeout: 500 });
     };
-    const loader = new ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" });
     const load = () => {
       cards.forEach((c, i) => {
         if (!c.shot) return;
@@ -179,6 +177,7 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     return () => {
       cancelled = true;
       io.disconnect();
+      loader.abort(); // in-flight screenshot loads stop with the scene
       if (idle) cancelIdle(idle);
       for (const t of textures) {
         t.dispose();
@@ -378,6 +377,7 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       u.uFade.value = c.fade[i];
     });
     if (busy) invalidate();
+    else c.last = 0; // after an idle the next frame starts with no time step
   });
 
   return (

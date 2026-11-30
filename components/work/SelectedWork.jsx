@@ -8,7 +8,7 @@ import SceneView from "../three/SceneView";
 import { useTier } from "../three/TierProvider";
 import WipeLines from "../WipeLines";
 import { DecodeLabel } from "../Scramble";
-import { ARC, centreIndex, dwell, rotationForProgress } from "@/lib/arc";
+import { ARC, centreIndex, dwell, progressForRotation, rotationForProgress } from "@/lib/arc";
 import { getLenis, onLenis } from "@/lib/lenis";
 import { END_CARD, homeStrip } from "@/lib/projects";
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -112,6 +112,7 @@ LAYOUT.still = LAYOUT.static;
 export default function SelectedWork() {
   const sectionRef = useRef(null);
   const trackRef = useRef(null);
+  const frameRef = useRef(null);
   const stageRef = useRef(null);
   const listRef = useRef(null);
   const deckApi = useRef(null);
@@ -221,14 +222,37 @@ export default function SelectedWork() {
   // event when the page has Lenis (it reports native scrolls too; the Stage
   // redraws on the same event), else a passive native listener; and again on
   // a resize, which moves the track under a resting scroll.
+  //
+  // The rotation is the shelf's own state, not the scroll's: when the track's
+  // geometry changes mid-pin (a height change, content above reflowing), the
+  // same scrollY would map to a different card, so the page is scrolled
+  // instantly back to where the last rotation belongs (the inverse of the
+  // mapping, as turnTo does).
   useEffect(() => {
     if (mode !== "arc") return;
+    const last = { key: "", rot: null };
+    const EPS = 1e-3;
     const read = () => {
       const t = trackRef.current;
-      if (!t) return;
-      const r = t.getBoundingClientRect();
-      const span = r.height - window.innerHeight;
-      place(dwell(rotationForProgress(span > 0 ? -r.top / span : 0, COUNT)));
+      const f = frameRef.current;
+      if (!t || !f) return;
+      let r = t.getBoundingClientRect();
+      const fh = f.offsetHeight;
+      let span = r.height - fh;
+      const key = `${Math.round(r.top + window.scrollY)}|${Math.round(r.height)}|${fh}`;
+      if (last.key && key !== last.key && last.rot !== null && last.rot > EPS && last.rot < COUNT - 1 - EPS && span > 0) {
+        const y = Math.round(r.top + window.scrollY + progressForRotation(last.rot, COUNT) * span);
+        const lenis = getLenis();
+        if (lenis) lenis.scrollTo(y, { immediate: true });
+        else window.scrollTo({ top: y, behavior: "instant" });
+        r = t.getBoundingClientRect();
+        span = r.height - fh;
+      }
+      last.key = key;
+      const rot = dwell(rotationForProgress(span > 0 ? -r.top / span : 0, COUNT));
+      if (rot === last.rot) return; // far from #work, nothing moves
+      last.rot = rot;
+      place(rot);
     };
     let off = null;
     const follow = (lenis) => {
@@ -275,7 +299,7 @@ export default function SelectedWork() {
     const t = trackRef.current;
     if (!t) return;
     const top = t.getBoundingClientRect().top + window.scrollY;
-    const y = Math.round(top + (i / (COUNT - 1)) * (t.offsetHeight - window.innerHeight));
+    const y = Math.round(top + (i / (COUNT - 1)) * (t.offsetHeight - (frameRef.current?.offsetHeight ?? window.innerHeight)));
     const lenis = getLenis();
     if (lenis) lenis.scrollTo(y, { duration: 0.9 });
     else window.scrollTo({ top: y, behavior: "instant" });
@@ -317,13 +341,21 @@ export default function SelectedWork() {
 
   const live = () => Boolean(stageRef.current?.querySelector('[data-scene="live"]'));
   // The pointer over the 3D cards (not touch): the scene picks the card.
+  // It redraws only when the card under it changes (the scene re-picks the
+  // resting pointer on every frame it draws anyway).
+  const hovered = useRef(null);
   const onPointerMove = (e) => {
     if (e.pointerType === "touch") return;
-    shelf.current.pointer = { x: e.clientX, y: e.clientY };
-    shelf.current.invalidate?.();
+    const s = shelf.current;
+    s.pointer = { x: e.clientX, y: e.clientY };
+    const i = s.pick?.(e.clientX, e.clientY) ?? null;
+    if (i === hovered.current) return;
+    hovered.current = i;
+    s.invalidate?.();
   };
   const onPointerLeave = () => {
     shelf.current.pointer = null;
+    hovered.current = null;
     shelf.current.invalidate?.();
   };
   const onStageClick = (e) => {
@@ -374,7 +406,7 @@ export default function SelectedWork() {
       </div>
 
       <div ref={trackRef} data-arc-track="" className={L.track}>
-        <div data-arc-frame="" className={L.frame}>
+        <div ref={frameRef} data-arc-frame="" className={L.frame}>
           <ArcDeck enabled={mode === "deck"} count={COUNT} pitch={pitch} onPosition={place} api={deckApi} className={L.stage}>
             <div ref={stageRef} className="h-full w-full" onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onClick={onStageClick}>
               <SceneView
@@ -400,7 +432,7 @@ export default function SelectedWork() {
                             className="rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
                           />
                         ) : (
-                          <ArcCard card={card} index={i} />
+                          <ArcCard card={card} index={i} caption={mode === "static" || mode === "still"} />
                         )}
                       </li>
                     ))}
@@ -431,9 +463,10 @@ export default function SelectedWork() {
   );
 }
 
-// One project's DOM card: its window and screenshot, and its caption. The
-// link to its case study.
-function ArcCard({ card, index }) {
+// One project's DOM card: its window and screenshot, and (in the plain row
+// only; the arc and deck have the label) its caption. The link to its case
+// study.
+function ArcCard({ card, index, caption }) {
   return (
     <a
       href={card.href}
@@ -454,7 +487,9 @@ function ArcCard({ card, index }) {
           className="absolute inset-0 h-full w-full object-cover object-top"
         />
       </BrowserFrame>
-      <span className="mt-3 block font-mono text-[11px] uppercase tracking-[0.2em] text-ink">{`${card.n} — ${card.title} — ${card.year}`}</span>
+      {caption && (
+        <span className="mt-3 block font-mono text-[11px] uppercase tracking-[0.2em] text-ink">{`${card.n} — ${card.title} — ${card.year}`}</span>
+      )}
     </a>
   );
 }

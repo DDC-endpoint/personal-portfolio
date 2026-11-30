@@ -214,6 +214,114 @@ test.describe("desktop", () => {
     await expect(counter(page)).toHaveText(`${String(i + 1).padStart(2, "0")} / 06`);
     expect(errors).toEqual([]);
   });
+
+  test("a mouse drag across the DOM deck turns it (no native link drag), and a plain click still navigates", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=lite");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+    const deck = page.locator("#work [data-arc-deck]");
+    await deck.scrollIntoViewIfNeeded();
+    await expect(counter(page)).toHaveText("01 / 06");
+    const b = await deck.boundingBox();
+    const [x, y] = [b.x + b.width * 0.6, b.y + b.height * 0.4];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(x - i * 20, y);
+      await page.waitForTimeout(16);
+    }
+    await page.mouse.up();
+    await expect(counter(page)).toHaveText("02 / 06");
+    await expect(label(page)).toContainText(TITLES[1]);
+    expect(page.url()).not.toMatch(/\/work\//); // the drag didn't follow a link
+    expect(errors).toEqual([]);
+    // A click with no movement follows the link (the case study's own page is
+    // not under test here, so errors are checked before it).
+    const first = await links(page).nth(1).boundingBox();
+    await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+    await expect(page).toHaveURL(new RegExp(`/work/${STRIP[1].slug}$`), { timeout: 10_000 });
+  });
+
+  test("the end card types your-site.com and links to Contact", async ({ page }) => {
+    await page.goto("/?tier=lite");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+    await page.locator("#work").scrollIntoViewIfNeeded();
+    await expect(links(page).last()).toHaveAttribute("href", END_CARD.href);
+    await links(page).first().focus();
+    for (let i = 0; i < COUNT - 1; i++) await page.keyboard.press("ArrowRight");
+    await expect(links(page).last()).toBeFocused();
+    await expect(counter(page)).toHaveText(`0${COUNT} / 0${COUNT}`);
+    await expect(page.locator("#work [data-end-card] [data-address]")).toHaveText(END_CARD.domain, { timeout: 6000 });
+  });
+
+  test("a screenshot that fails to load leaves a usable card and a clean page", async ({ page }) => {
+    // The browser logs a failed request itself; that's not a page error.
+    const errors = trackErrors(page);
+    await page.route(/\/projects\/[^/]+\.webp/, (route) => route.fulfill({ status: 404, body: "" }));
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 0);
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 5000 });
+    await page.waitForTimeout(1500);
+    // Still live (the failed card is its token plane), with every link there and the centre card clickable.
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live");
+    await expect(links(page)).toHaveCount(COUNT);
+    await expect(links(page).first()).toHaveAttribute("href", `/work/${STRIP[0].slug}`);
+    const frame = await page.locator("#work [data-arc-frame]").boundingBox();
+    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+    await expect(work(page)).toHaveAttribute("data-arc-hover", STRIP[0].slug);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page).toHaveURL(new RegExp(`/work/${STRIP[0].slug}$`), { timeout: 10_000 });
+    expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+  });
+
+  test("a lost WebGL context mid-pin keeps the arc layout, with the strip at the centre card", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 0.5);
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    const track = () => page.locator("#work [data-arc-track]").evaluate((el) => el.offsetHeight);
+    const before = await track();
+    const i = await centreNow(page, COUNT);
+    await page.locator("[data-stage] canvas").evaluate((el) => {
+      const gl = el.getContext("webgl2") ?? el.getContext("webgl");
+      gl.getExtension("WEBGL_lose_context").loseContext();
+    });
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "fallback", { timeout: 10_000 });
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    expect(await track()).toBe(before);
+    await expect(page.locator("#work [data-arc-list] li").nth(i)).toHaveAttribute("data-near", "");
+    await expect(page.locator("#work [data-arc-list] li[data-near]")).toHaveCount(1);
+    await expect(label(page)).toContainText(TITLES[i]);
+    await expect(counter(page)).toHaveText(`0${i + 1} / 06`);
+    expect(errors).toEqual([]);
+  });
+
+  test("a height change mid-pin keeps the same card in the centre", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 0.4);
+    await expect(counter(page)).toHaveText("03 / 06");
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await page.waitForTimeout(600);
+    await expect(counter(page)).toHaveText("03 / 06");
+    await expect(label(page)).toContainText(TITLES[2]);
+    expect(await centreNow(page, COUNT)).toBe(2);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.waitForTimeout(600);
+    await expect(counter(page)).toHaveText("03 / 06");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("phones", () => {

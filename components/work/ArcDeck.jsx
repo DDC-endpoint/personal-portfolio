@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 // The phone deck (docs/v5/design.md § 6.3): Selected Work's cards as a
 // horizontal swipe deck, dragged with inertia, snapping to a card. Used below
@@ -31,7 +31,9 @@ export default function ArcDeck({ enabled, count, pitch, onPosition, api, classN
   const ref = useRef(null);
   const s = useRef({ pos: 0, target: 0, raf: 0, drag: null, swallow: false, last: 0 });
   const live = useRef({ enabled, count, pitch, onPosition });
-  live.current = { enabled, count, pitch, onPosition };
+  useLayoutEffect(() => {
+    live.current = { enabled, count, pitch, onPosition };
+  });
 
   useEffect(() => {
     const el = ref.current;
@@ -114,6 +116,11 @@ export default function ArcDeck({ enabled, count, pitch, onPosition, api, classN
         if (moving) goTo(st.pos);
       }
     };
+    // The cards are links, and a mouse drag on a link starts the browser's own
+    // link drag (which cancels the pointer): the deck's drag takes its place.
+    const onDragStart = (e) => {
+      if (live.current.enabled) e.preventDefault();
+    };
     const onClick = (e) => {
       if (!st.swallow) return;
       e.preventDefault();
@@ -124,6 +131,7 @@ export default function ArcDeck({ enabled, count, pitch, onPosition, api, classN
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onCancel);
     el.addEventListener("click", onClick, true);
+    el.addEventListener("dragstart", onDragStart);
     return () => {
       stop();
       el.removeEventListener("pointerdown", onDown);
@@ -131,6 +139,7 @@ export default function ArcDeck({ enabled, count, pitch, onPosition, api, classN
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onCancel);
       el.removeEventListener("click", onClick, true);
+      el.removeEventListener("dragstart", onDragStart);
       if (api) api.current = null;
     };
   }, [api]);
@@ -146,7 +155,7 @@ export default function ArcDeck({ enabled, count, pitch, onPosition, api, classN
   }, [enabled]);
 
   return (
-    <div ref={ref} data-arc-deck={enabled ? "" : undefined} className={`${enabled ? "touch-pan-y select-none" : ""} ${className}`}>
+    <div ref={ref} data-arc-deck={enabled ? "" : undefined} className={`${enabled ? "touch-pan-y touch-pinch-zoom select-none" : ""} ${className}`}>
       {children}
     </div>
   );
