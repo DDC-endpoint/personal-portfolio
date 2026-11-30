@@ -6,22 +6,22 @@ import { trackErrors, blockCurtain } from "./helpers";
 
 const curtain = (page) => page.locator("[data-curtain]");
 const panels = (page) => page.locator("[data-curtain] [data-panel]");
-const portrait = (page) => page.locator("[data-portrait]");
+const heroSection = (page) => page.locator("#top[data-hero]");
 
-// Records every data-curtain and portrait data-state from the first paint, and
+// Records every data-curtain and hero data-arrival from the first paint, and
 // whether the curtain was ever in the DOM after the transition started.
 async function record(page) {
   await page.addInitScript(() => {
     window.__curtain = [];
-    window.__portrait = [];
+    window.__arrival = [];
     const log = () => {
       const v = document.querySelector("[data-curtain]")?.getAttribute("data-curtain");
       if (v && window.__curtain.at(-1) !== v) window.__curtain.push(v);
-      const p = document.querySelector("[data-portrait]")?.getAttribute("data-state");
-      if (p && window.__portrait.at(-1) !== p) window.__portrait.push(p);
+      const p = document.querySelector("#top[data-hero]")?.getAttribute("data-arrival");
+      if (p && window.__arrival.at(-1) !== p) window.__arrival.push(p);
       if (window.__started && document.querySelector(".morph-loader")) window.__curtainAfter = true;
     };
-    new MutationObserver(log).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-curtain", "data-state"] });
+    new MutationObserver(log).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-curtain", "data-arrival"] });
   });
 }
 
@@ -35,7 +35,7 @@ async function settle(page) {
 }
 
 // Leaves a marker on window: if it survives, the page change was client-side.
-const mark = (page) => page.evaluate(() => { window.__marker = 1; window.__started = true; window.__portrait = []; });
+const mark = (page) => page.evaluate(() => { window.__marker = 1; window.__started = true; window.__arrival = []; });
 const sameDocument = (page) => page.evaluate(() => window.__marker === 1);
 
 // A page in the nav: Work and Services are in the bar from md; every page is
@@ -61,7 +61,7 @@ const addLink = (page, href) =>
 const idle = (page) => expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 8000 });
 
 test.describe("arriving on Home", () => {
-  test("from /services: the name rises and the portrait waves after the lift (Phase 6)", async ({ page }) => {
+  test("from /services: the name rises and the hero arrives after the lift (Phase 6; V5 arrival)", async ({ page }) => {
     const errors = trackErrors(page);
     await record(page);
     await page.goto("/services");
@@ -83,8 +83,8 @@ test.describe("arriving on Home", () => {
     expect(await sameDocument(page)).toBe(true);
     // No loader on a page change: the curtain is the only cover.
     expect(await page.evaluate(() => window.__curtainAfter)).toBeFalsy();
-    await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 10000 });
-    expect(await page.evaluate(() => window.__portrait)).toContain("wave");
+    await expect(heroSection(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+    expect(await page.evaluate(() => window.__arrival)).toContain("playing");
     // As the lift starts, the name is still below its line; it rises after.
     const hero = await page.evaluate(() => window.__heroAtReveal);
     expect(hero).toBeTruthy();
@@ -190,44 +190,6 @@ test.describe("the curtain", () => {
     expect(lift["2"]).toBeLessThan(lift["3"]);
     await idle(page);
     await expect(page).toHaveURL(/\/portfolio$/);
-  });
-
-  // Under the full curtain nothing of Home shows, so its portrait's loop
-  // stops (lib/motion.js → onCover): on a mid-range phone one of its frames
-  // there cost 134 ms while the next page was being built (2026-10-29).
-  test("the departing portrait stops drawing under the full curtain", async ({ page }) => {
-    await page.goto("/");
-    await settle(page);
-    await expect(page.locator("[data-portrait]")).toHaveAttribute("data-state", /^(static|skipped)$/, { timeout: 10000 });
-    // The renderer counts its loop's frames (lib/portraitRenderer.js), on the
-    // page or in its worker. At the cover: the loop has stopped, and a moment
-    // later (if Home is still there to ask) it hasn't drawn since.
-    await page.evaluate(() => {
-      const cv = document.querySelector("[data-portrait] canvas");
-      window.__under = new Promise((resolve) => {
-        const mo = new MutationObserver(async () => {
-          if (document.querySelector("[data-curtain]").dataset.curtain !== "covered") return;
-          mo.disconnect();
-          // The cover's state is set a moment before the page hears of it
-          // (lib/motion.js → coverStarts, in the same task).
-          await new Promise((r) => setTimeout(r, 0));
-          const at = await cv.portraitSnapshot();
-          const later = await Promise.race([
-            new Promise((r) => setTimeout(r, 150)).then(() => cv.portraitSnapshot()),
-            new Promise((r) => setTimeout(() => r(null), 600)),
-          ]);
-          resolve({ frames: at.frames, running: at.running, later: later?.frames ?? null });
-        });
-        mo.observe(document.querySelector("[data-curtain]"), { attributes: true, attributeFilter: ["data-curtain"] });
-      });
-    });
-    await clickNav(page, "Services");
-    await expect(page).toHaveURL(/\/services$/);
-    await idle(page);
-    const under = await page.evaluate(() => window.__under);
-    expect(under.frames).toBeGreaterThan(0); // it was drawing up to the cover
-    expect(under.running).toBe(false); // and stopped there
-    if (under.later !== null) expect(under.later).toBe(under.frames);
   });
 
   test("the cursor stays behind the curtain and lives through the page change", async ({ page, isMobile }) => {
@@ -377,12 +339,12 @@ test.describe("transitions", () => {
     });
   });
 
-  // Home's portrait is prepared well before the lift; the curtain mustn't
-  // wait for its wave (which itself waits for the lift). Since 2026-10-30 the
-  // lift also waits for the main thread to keep up (PageTransitions →
-  // settled), so the time to the lift says nothing here: the portrait must be
-  // prepared, its still drawn, by the time the curtain lifts.
-  test("a change to Home doesn't wait on the portrait's wave", async ({ page }) => {
+  // Home's hero photo is loaded before the lift (PageTransitions →
+  // heroPhotoReady), and the hero's arrival waits for the lift, not the other
+  // way round. Since 2026-10-30 the lift also waits for the main thread to
+  // keep up (PageTransitions → settled), so the time to the lift says nothing
+  // here.
+  test("a change to Home has the hero photo in by the lift, and the arrival after it", async ({ page }) => {
     await page.goto("/services");
     await settle(page);
     await page.evaluate(() => {
@@ -391,14 +353,14 @@ test.describe("transitions", () => {
       new MutationObserver((_, o) => {
         if (c.dataset.curtain !== "lifting") return;
         o.disconnect();
-        const p = document.querySelector("[data-portrait]");
-        window.__preparedAtLift = { prepared: p?.hasAttribute("data-prepared"), state: p?.dataset.state };
+        const img = document.querySelector("[data-hero-photo]");
+        window.__preparedAtLift = { prepared: !!img?.complete, state: document.querySelector("#top[data-hero]")?.dataset.arrival };
       }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
     });
     await transitionTo(page, () => page.evaluate(() => document.querySelector('#site-menu nav a[href="/"]').click()), /\/$/);
     const at = await page.evaluate(() => window.__preparedAtLift);
     expect(at.prepared).toBe(true);
-    expect(at.state).not.toBe("wave"); // the wave waits for the lift, not the other way round
+    expect(at.state).toBeUndefined(); // the arrival waits for the lift, not the other way round
   });
 
   test("Home → /services from the menu", async ({ page }) => {
@@ -537,7 +499,7 @@ test.describe("first load", () => {
     });
   }
 
-  test("Home keeps its entrance: the name rises and the portrait waves after the lift starts", async ({ page }) => {
+  test("Home keeps its entrance: the name rises and the hero arrives after the lift starts", async ({ page }) => {
     await record(page);
     await page.addInitScript(() => {
       new MutationObserver(() => {
@@ -547,7 +509,7 @@ test.describe("first load", () => {
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-curtain"] });
     });
     await page.goto("/");
-    await expect(portrait(page)).toHaveAttribute("data-state", "wave", { timeout: 10000 });
+    await expect(heroSection(page)).toHaveAttribute("data-arrival", "playing", { timeout: 10000 });
     await idle(page);
     const t = await page.evaluate(() => window.__heroAtReveal);
     const dy = Number(t.match(/^matrix\(1, 0, 0, 1, 0, (-?[\d.]+)\)$/)?.[1]);

@@ -492,7 +492,82 @@ html:not(.js) .addr-caret { display: none; }
 html:not(.js) [style*="opacity:0"],
 html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform: none !important; }
 
-/* Hero blob */
+/* ------------------------------------------------------------------ */
+/*  The hero (components/Hero.jsx, components/hero/Hud.jsx;            */
+/*  docs/v5/design.md § 6.1)                                           */
+/* ------------------------------------------------------------------ */
+/* Layout tokens, shared by the stage, the name and the HUD so they never
+   drift apart. Phones: the stage is a little over half the screen's height
+   and never wider than the screen; the space left over goes above it, so
+   the name, the lede and the XP bar end the first screen. The stacked
+   name's two lines take 1.76 × its size (2 × 0.84 line height, plus the
+   masks' padding). */
+[data-hero] {
+  --hud-x: 24px;
+  --hud-top: 100px;
+  --hud-bottom: 16px;
+  --hero-pb: 84px;
+  --name-stack: 17vw;
+  --stage-h: min(58svh, 125vw);
+  --stage-w: calc(var(--stage-h) * 0.8);
+  --stage-top: max(140px, calc(100svh - var(--stage-h) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
+}
+@media (min-width: 48rem) {
+  [data-hero] { --hud-x: 40px; --name-stack: 12vw; }
+}
+/* Desktop (lg, where the side zones fit the name and the lede): the stage is
+   as tall as the screen allows under the nav, never wider than 46vw,
+   bottom-anchored and centred; the name's row sits behind the shoulders (its
+   top a little over halfway down the stage). */
+@media (min-width: 64rem) {
+  [data-hero] {
+    --hud-top: 108px;
+    --hud-bottom: 24px;
+    --stage-h: min(calc(100svh - 104px), 57.5vw);
+    --name-size: 10.5vw;
+    --name-top: calc(100% - var(--stage-h) * 0.47);
+  }
+}
+
+/* The cut-out's sleeves run off the photo's sides, so its lower sides are
+   straight: they and the bottom edge fade into the page instead. */
+.hero-photo {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to top, transparent, #000 11%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to top, transparent, #000 11%);
+  mask-composite: intersect;
+}
+/* Dark theme: a faint electric glow behind the shoulders. */
+.hero-glow { background: radial-gradient(55% 40% at 50% 68%, rgb(var(--c-electric) / 0.16), transparent 72%); }
+
+/* The wipe's parts and the XP fill, at rest (and without JS): the cover and
+   the block are gone, the bar is filled. */
+[data-hero-cover] { transform: scaleX(0); transform-origin: right; }
+[data-hero-bar] { transform: scaleX(0); }
+[data-hud-fill] { transform: scaleX(var(--xp, 1)); }
+/* TAP TO PLAY, at the stage's bottom right. */
+[data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 30px); right: calc(50% - var(--stage-w) / 2 + 12px); }
+@media (min-width: 64rem) { [data-hud-hint] { top: auto; bottom: 16px; } }
+
+/* The arrival's start states (components/hero/useHeroArrival.js), only with
+   JS and motion allowed, until the hero's data-arrival is "done". Each is
+   held by a 15 s step-end animation rather than a plain style: if the
+   scripts never run, the hero shows when the curtain's own 15 s failsafe
+   does. The arrival's WAAPI animations sit above these and take over. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .js [data-hero]:not([data-arrival="done"]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) [data-hud-bracket] { animation: hero-hold-bracket 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) :is([data-hud-decode], [data-hud-fade], [data-hud-hint]) { animation: hero-hold-fade 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) [data-hud-fill] { animation: hero-hold-fill 15s step-end; }
+}
+@keyframes hero-hold-rise { from, to { transform: translateY(110%); } }
+@keyframes hero-hold-cover { from, to { transform: scaleX(1); } }
+@keyframes hero-hold-bracket { from, to { transform: scale(0); opacity: 0; } }
+@keyframes hero-hold-fade { from, to { opacity: 0; } }
+@keyframes hero-hold-fill { from, to { transform: scaleX(0); } }
+
+/* Services' blob */
 @keyframes float-slow {
   0%, 100% { transform: translate3d(0,0,0) scale(1); }
   50%      { transform: translate3d(-20px,-30px,0) scale(1.05); }

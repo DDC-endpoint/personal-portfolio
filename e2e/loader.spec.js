@@ -1,25 +1,25 @@
 import { test, expect } from "@playwright/test";
 
 // The morph loader (Phase 6 Task 7) and the entrances after the lift (Task 8).
-const KICKER = "Creative Technologist · Freelance Web Designer";
-const portrait = (page) => page.locator("[data-portrait]");
+const hero = (page) => page.locator("#top[data-hero]");
 const loader = (page) => page.locator(".morph-loader");
 const curtain = (page) => page.locator("[data-curtain]");
 const gone = (page) => expect(loader(page)).toHaveCount(0, { timeout: 9000 });
 
-// Records every data-state the portrait passes through, from the first paint,
-// when the state became "wave" and when the curtain started to lift.
+// Records every data-arrival the hero passes through (V5, plan Task 12), from
+// the first paint, when it started playing and when the curtain started to
+// lift.
 async function recordStates(page) {
   await page.addInitScript(() => {
     window.__states = [];
     new MutationObserver(() => {
-      const s = document.querySelector("[data-portrait]")?.getAttribute("data-state");
+      const s = document.querySelector("#top[data-hero]")?.getAttribute("data-arrival");
       if (s && window.__states.at(-1) !== s) {
         window.__states.push(s);
-        if (s === "wave") window.__waveAt = performance.now();
+        if (s === "playing") window.__playAt = performance.now();
       }
       if (document.querySelector("[data-curtain]")?.dataset.curtain === "lifting" && window.__liftAt === undefined) window.__liftAt = performance.now();
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-state", "data-curtain"], childList: true });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-arrival", "data-curtain"], childList: true });
   });
 }
 
@@ -83,12 +83,13 @@ test("a reload in the same session is short; a new session is full", async ({ pa
   await fresh.close();
 });
 
-test("a slow portrait holds the count at 96", async ({ page }) => {
-  await page.route("**/hero/portrait.webp*", async (r) => {
+test("a slow hero photo holds the count at 96", async ({ page }) => {
+  await page.route("**/hero/hoodie@*", async (r) => {
     await new Promise((res) => setTimeout(res, 2200));
     await r.continue().catch(() => {});
   });
-  await page.goto("/");
+  // The photo is an <img>, so "load" waits for it: sample before then.
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => document.querySelector(".morph-loader [data-count]") && performance.now() > 1900, null, { timeout: 8000 });
   const n = Number(await loader(page).locator("[data-count]").textContent());
   expect(n).toBeGreaterThan(0);
@@ -96,22 +97,22 @@ test("a slow portrait holds the count at 96", async ({ page }) => {
   await gone(page);
 });
 
-test("reduced motion: no curtain, no loader, no wave", async ({ page }) => {
+test("reduced motion: no curtain, no loader, no arrival", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await recordStates(page);
   await page.goto("/");
   await expect(curtain(page)).toBeHidden();
-  await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 10000 });
-  expect(await page.evaluate(() => window.__states)).not.toContain("wave");
+  await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+  expect(await page.evaluate(() => window.__states)).not.toContain("playing");
 });
 
-test("forced colours: no curtain, no wave", async ({ page }) => {
+test("forced colours: no curtain, no arrival", async ({ page }) => {
   await page.emulateMedia({ forcedColors: "active" });
   await recordStates(page);
   await page.goto("/");
   await expect(curtain(page)).toBeHidden();
-  await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 10000 });
-  expect(await page.evaluate(() => window.__states)).not.toContain("wave");
+  await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+  expect(await page.evaluate(() => window.__states)).not.toContain("playing");
 });
 
 test("without JS there's no loader", async ({ browser }) => {
@@ -119,7 +120,7 @@ test("without JS there's no loader", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/");
   await expect(curtain(page)).toBeHidden();
-  await expect(page.locator("#top").getByText(KICKER, { exact: true })).toBeVisible();
+  await expect(page.locator("#top [data-hero-lede]")).toBeVisible();
   await context.close();
 });
 
@@ -177,31 +178,22 @@ test("the failsafe hides it if scripts never run", async ({ page }) => {
   await expect(curtain(page)).toBeHidden({ timeout: 17000 });
 });
 
-test("slow image skips the wave", async ({ page }) => {
-  await page.route("**/hero/portrait.webp*", async (r) => {
-    await new Promise((res) => setTimeout(res, 3000));
-    await r.continue();
-  });
-  await page.goto("/");
-  await expect(portrait(page)).toHaveAttribute("data-state", "skipped", { timeout: 10000 });
-});
-
-test("a hidden tab gets the finished portrait", async ({ page }) => {
+test("a hidden tab gets the finished hero", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
     Object.defineProperty(document, "hidden", { get: () => true });
   });
   await recordStates(page);
   await page.goto("/");
-  await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 10000 });
-  expect(await page.evaluate(() => window.__states)).not.toContain("wave");
+  await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+  expect(await page.evaluate(() => window.__states)).not.toContain("playing");
 });
 
-test("landing below the hero gets the finished portrait", async ({ page }) => {
+test("landing below the hero gets the finished hero", async ({ page }) => {
   await recordStates(page);
   await page.goto("/#about");
-  await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 10000 });
-  expect(await page.evaluate(() => window.__states)).not.toContain("wave");
+  await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+  expect(await page.evaluate(() => window.__states)).not.toContain("playing");
 });
 
 test("/services' and /portfolio's headings wait for the lift", async ({ page }) => {
@@ -222,39 +214,27 @@ test("/services' and /portfolio's headings wait for the lift", async ({ page }) 
   }
 });
 
-// These need a prompt load: the wave is skipped by design when the portrait
-// is ready later than 2.5 s into the arrival, which an unminified dev build
-// under parallel workers occasionally is. Only these retry.
+// Timing-dependent: an unminified dev build under parallel workers is
+// occasionally slow enough to miss a frame they sample. Only these retry.
 test.describe("every load (timing-dependent)", () => {
   test.describe.configure({ retries: 2 });
 
-  // Until its wave starts, the portrait is skeleton only: never the finished
-  // glyphs, which would flash full and then drop back as the wave begins.
-  test("the portrait never shows finished before its wave, on a reload or a change to Home", async ({ page }) => {
+  // The photo is covered (the wipe's ivory cover) until the arrival, on a
+  // reload and on a change to Home: never shown bare and then covered.
+  test("the photo stays covered until its wipe, on a reload or a change to Home", async ({ page }) => {
     const sample = () => {
-      window.__early = 0;
-      window.__waveInk = null;
-      const tick = async () => {
-        const p = document.querySelector("[data-portrait]");
-        const cv = p?.querySelector("canvas");
-        const shot = cv?.portraitSnapshot && (await cv.portraitSnapshot());
-        if (shot?.width) {
-          const d = shot.data;
-          let ink = 0;
-          for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 20) ink++;
-          if (p.dataset.state === "loading") window.__early = Math.max(window.__early, ink);
-          if (p.dataset.state === "wave" && window.__waveInk === null) window.__waveInk = ink;
-        }
-        if (p?.dataset.state !== "static") requestAnimationFrame(tick);
+      window.__bareBefore = false;
+      const tick = () => {
+        const h = document.querySelector("#top[data-hero]");
+        const cover = h?.querySelector("[data-hero-cover]"), img = h?.querySelector("[data-hero-photo]");
+        if (h && !h.dataset.arrival && cover && img && cover.getBoundingClientRect().width < img.getBoundingClientRect().width * 0.99) window.__bareBefore = true;
+        if (h?.dataset.arrival !== "done") requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     };
     const check = async () => {
-      await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 12000 });
-      const { early, waveInk } = await page.evaluate(() => ({ early: window.__early, waveInk: window.__waveInk }));
-      expect(waveInk).not.toBeNull();
-      // The skeleton blocks are faint (alpha ~0.1), so they barely register.
-      expect(early).toBeLessThanOrEqual(waveInk + 20);
+      await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 12000 });
+      expect(await page.evaluate(() => window.__bareBefore)).toBe(false);
     };
     await page.addInitScript(sample);
     await page.goto("/");
@@ -268,17 +248,16 @@ test.describe("every load (timing-dependent)", () => {
     await check();
   });
 
-  test("the wave starts as the curtain lifts, on a first load and a reload", async ({ page }) => {
+  test("the arrival starts after the curtain lifts, on a first load and a reload", async ({ page }) => {
     await recordStates(page);
     for (const load of [() => page.goto("/"), () => page.reload()]) {
       await load();
-      await expect(portrait(page)).toHaveAttribute("data-state", "wave", { timeout: 10000 });
-      await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 5000 });
-      const { waveAt, liftAt, states } = await page.evaluate(() => ({ waveAt: window.__waveAt, liftAt: window.__liftAt, states: window.__states }));
-      expect(states.slice(0, 3)).toEqual(["loading", "wave", "static"]);
-      // The wave starts as the panels clear, never while they still cover.
+      await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 10000 });
+      const { playAt, liftAt, states } = await page.evaluate(() => ({ playAt: window.__playAt, liftAt: window.__liftAt, states: window.__states }));
+      expect(states.slice(0, 2)).toEqual(["playing", "done"]);
+      // The arrival starts as the panels clear, never while they still cover.
       expect(liftAt).toBeDefined();
-      expect(waveAt).toBeGreaterThan(liftAt);
+      expect(playAt).toBeGreaterThan(liftAt);
     }
   });
 
@@ -308,8 +287,8 @@ test.describe("every load (timing-dependent)", () => {
       }).observe({ type: "layout-shift", buffered: true });
     });
     await page.goto("/");
-    await expect(portrait(page)).toHaveAttribute("data-state", "wave", { timeout: 10000 });
-    await expect(portrait(page)).toHaveAttribute("data-state", "static", { timeout: 5000 });
+    await expect(hero(page)).toHaveAttribute("data-arrival", "playing", { timeout: 10000 });
+    await expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 5000 });
     expect(await page.evaluate(() => window.__cls)).toBeLessThan(0.01);
   });
 });

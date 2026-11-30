@@ -43,7 +43,7 @@ import { getLenis } from "@/lib/lenis";
 // live.
 
 const NAV_OFFSET = 80; // the fixed nav, as SmoothScroll's in-page links
-const PORTRAIT_WAIT_MS = 400; // the reveal waits this long for Home's portrait
+const PHOTO_WAIT_MS = 400; // the reveal waits this long for Home's hero photo
 const FAILSAFE_MS = 15000; // the CSS failsafe has started hiding the curtain (globals.css)
 const SMOOTH_MS = 20; // a frame this quick: the main thread is keeping up
 const SETTLE_MAX_MS = 1500; // the longest the curtain waits for that
@@ -111,12 +111,13 @@ function land(top) {
   main.focus({ preventScroll: true });
 }
 
-// Home's portrait marks itself data-prepared once it can draw (its wave then
-// waits for the lift); don't uncover an empty stage, but never wait long.
-async function portraitDrawn() {
-  const until = performance.now() + PORTRAIT_WAIT_MS;
+// Home's hero photo: don't uncover an empty stage, but never wait long (a
+// failed image is complete too).
+async function heroPhotoReady() {
+  const until = performance.now() + PHOTO_WAIT_MS;
   while (performance.now() < until) {
-    if (document.querySelector("[data-portrait][data-prepared]")) return;
+    const photo = document.querySelector("[data-hero-photo]");
+    if (!photo || photo.complete) return;
     await frames(1);
   }
 }
@@ -309,7 +310,7 @@ export default function PageTransitions() {
           if (!(await arrive(path, run, () => window.location.assign(url)))) return;
           current = url;
           await frames(2); // let the new page paint under the curtain
-          if (path === "/") await portraitDrawn();
+          if (path === "/") await heroPhotoReady();
           if (!live()) return;
           land(targetTop(hash) ?? 0);
           await settled();
@@ -362,7 +363,7 @@ export default function PageTransitions() {
           engine.coverNow(nameOf(path));
           if (!(await arrive(path, run, reload))) return;
           await frames(2);
-          if (path === "/") await portraitDrawn();
+          if (path === "/") await heroPhotoReady();
           if (!live()) return;
           land(positions.current.get(current) ?? 0);
           await settled();

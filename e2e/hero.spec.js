@@ -1,91 +1,222 @@
 import { test, expect } from "@playwright/test";
+import { trackErrors } from "./helpers";
 
-const KICKER = "Creative Technologist · Freelance Web Designer";
+// The V5 hero (docs/v5/design.md § 6.1, plan Task 12): the hoodie photo, the
+// giant name, the light HUD and the arrival after the curtain clears.
+const hero = (page) => page.locator("#top[data-hero]");
+const photo = (page) => page.locator("[data-hero-photo]");
+const name = (page) => page.locator("[data-hero-name]");
+const hud = (page) => page.locator("[data-hud]");
+const arrived = (page) => expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 15_000 });
+const box = (loc) => loc.evaluate((el) => el.getBoundingClientRect().toJSON());
+const text = (html) => html.replace(/<[^>]+>/g, "").replace(/&nbsp;|\s+/g, " ").trim();
 
-test("hero copy and removals", async ({ page, request }) => {
-  await page.goto("/");
-  const hero = page.locator("#top");
-  await expect(hero.getByText("Currently")).toHaveCount(0);
-  await expect(hero.getByText("scroll", { exact: true })).toHaveCount(0);
-  await expect(hero.locator("p")).toContainText("In my second year of");
+test("the server HTML has the name, the photo with its srcset, the lede and no coordinates", async ({ request }) => {
   const html = await (await request.get("/")).text();
-  expect(html).toContain("In my second year of");
-  expect(html).toContain("Creative Technologist");
+  const section = html.match(/<section[^>]*id="top"[^>]*>[\s\S]*?<\/section>/)[0];
+  expect(section).toContain("data-hero");
+  expect(text(section.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1])).toBe("Damian De Cruz.");
+  const img = section.match(/<img[^>]*data-hero-photo[^>]*>/)[0];
+  const srcset = img.match(/srcSet="([^"]+)"|srcset="([^"]+)"/i).slice(1).find(Boolean);
+  expect(srcset).toContain("hoodie@640.webp");
+  expect(srcset).toContain("hoodie@1000.webp");
+  expect(img).toMatch(/fetchpriority="high"/i);
+  expect(img).not.toMatch(/loading="lazy"/);
+  // The LCP image is preloaded in <head>, at high priority, with the same srcset.
+  const preload = html.match(/<link[^>]*rel="preload"[^>]*as="image"[^>]*>|<link[^>]*as="image"[^>]*rel="preload"[^>]*>/)?.[0];
+  expect(preload).toBeTruthy();
+  expect(preload).toMatch(/imagesrcset="[^"]*hoodie@1000\.webp/i);
+  expect(preload).toMatch(/fetchpriority="high"/i);
+  // The V3 portrait's fetch preload is gone (portrait.webp stays only as
+  // the Person image in the structured data).
+  expect(html).not.toMatch(/<link[^>]*portrait\.webp/);
+  // COPY DRAFT lede, the coordinates and the kicker are gone.
+  expect(text(section)).toContain("Creative technologist");
+  expect(section).not.toContain("N 6.9271°");
+  expect(section).not.toContain("Freelance Web Designer");
 });
 
-test("mobile order", async ({ page }, info) => {
+test("the HUD reads P1, the status from lib/site.js and the level", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await arrived(page);
+  await expect(hud(page)).toContainText("P1");
+  await expect(hud(page)).toContainText("Online");
+  await expect(hud(page)).toContainText("Building websites");
+  await expect(hud(page)).toContainText("LVL 2");
+  await expect(page.locator("[data-hud-xp]")).toHaveAttribute("aria-label", /Year 2/);
+  await expect(page.locator("[data-hud-xp]")).toHaveAttribute("title", /Year 2/);
+  await expect(hero(page).getByText("N 6.9271°")).toHaveCount(0);
+  expect(await hero(page).innerText()).not.toContain("6.9271");
+  expect(errors).toEqual([]);
+});
+
+test("phones: the photo sits above the name", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile");
   await page.goto("/");
-  const top = async (loc) => (await loc.boundingBox()).y;
-  const kicker = page.locator("#top").getByText(KICKER, { exact: true }).first();
-  const name = page.locator("#top h1");
-  const portrait = page.locator("[data-portrait]");
-  const lede = page.locator("#top p");
-  const ys = [await top(kicker), await top(name), await top(portrait), await top(lede)];
-  expect([...ys].sort((a, b) => a - b)).toEqual(ys);
-  // The hero ends on the lede: the SERVICES button is gone (Phase 6).
-  await expect(page.locator("#top a[href='/services']")).toHaveCount(0);
+  await arrived(page);
+  const p = await box(photo(page)), n = await box(name(page));
+  expect(p.bottom).toBeLessThanOrEqual(n.top + 1);
+  // The photo is about 55% of the screen's height.
+  expect(p.height / 844).toBeGreaterThan(0.45);
+  expect(p.height / 844).toBeLessThan(0.65);
 });
 
-test("desktop stage", async ({ page }, info) => {
+test("desktop: the photo overlaps the name, which sits behind the shoulders", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   await page.goto("/");
-  const stage = await page.locator("[data-portrait]").boundingBox();
-  const hero = await page.locator("#top").boundingBox();
-  // h1 is block-wide; measure where its letters actually end
-  const nameRight = await page.locator("#top h1 span").evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().right)));
-  expect(Math.abs(stage.y + stage.height - (hero.y + hero.height))).toBeLessThanOrEqual(2);
-  expect(stage.x).toBeGreaterThan(nameRight);
-  expect(Math.abs(stage.width - 568)).toBeLessThanOrEqual(2);
+  await arrived(page);
+  const p = await box(photo(page)), n = await box(name(page)), h = await box(hero(page));
+  const overlapX = Math.min(p.right, n.right) - Math.max(p.left, n.left);
+  const overlapY = Math.min(p.bottom, n.bottom) - Math.max(p.top, n.top);
+  expect(overlapX).toBeGreaterThan(0);
+  expect(overlapY).toBeGreaterThan(0);
+  // Bottom-anchored, centred, and in front of the name.
+  expect(Math.abs(p.bottom - h.bottom)).toBeLessThanOrEqual(2);
+  expect(Math.abs(p.left + p.width / 2 - (h.left + h.width / 2))).toBeLessThanOrEqual(2);
+  const front = await page.evaluate(() => {
+    const stage = document.querySelector("[data-hero-stage]"), h1 = document.querySelector("[data-hero-name]");
+    return Number(getComputedStyle(stage).zIndex) > (Number(getComputedStyle(h1).zIndex) || 0);
+  });
+  expect(front).toBe(true);
+  // The name's words sit left and right, on one row.
+  const words = await page.locator("[data-hero-line]").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+  expect(words).toHaveLength(2);
+  expect(Math.abs(words[0].top - words[1].top)).toBeLessThanOrEqual(2);
+  expect(words[0].right).toBeLessThan(words[1].left);
 });
 
-// The hero's drift (lib/heroDrift.js) and the scroll progress line, on the
-// page's scroll timeline where the browser has one: drawn against wanted at
-// several scroll positions, moving and at rest.
-const drawn = (page) =>
-  page.evaluate(async () => {
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const hero = document.querySelector("#top"), top = hero.getBoundingClientRect().top + scrollY, h = hero.offsetHeight;
-    const p = Math.min(1, Math.max(0, (scrollY - top) / h));
-    const off = [];
-    for (const el of hero.querySelectorAll("[data-drift]")) {
-      const cs = getComputedStyle(el);
-      off.push(Math.abs(new DOMMatrix(cs.transform).m42 - -100 * p), Math.abs(+cs.opacity - (1 - Math.min(1, p / 0.8))));
-    }
-    for (const el of hero.querySelectorAll("[data-drift-meta]")) off.push(Math.abs(+getComputedStyle(el).opacity - (1 - Math.min(1, p / 0.12))));
-    const line = document.querySelector(".scroll-progress");
-    const share = scrollY / (document.documentElement.scrollHeight - innerHeight);
-    off.push(Math.abs(new DOMMatrix(getComputedStyle(line).transform).a - share));
-    return Math.max(...off);
+test("a resize to a phone and back puts the photo and the name back", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await arrived(page);
+  const before = { p: await box(photo(page)), n: await box(name(page)) };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  const phone = { p: await box(photo(page)), n: await box(name(page)) };
+  expect(phone.p.bottom).toBeLessThanOrEqual(phone.n.top + 1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(200);
+  const after = { p: await box(photo(page)), n: await box(name(page)) };
+  for (const k of ["p", "n"]) for (const side of ["left", "top", "width", "height"]) expect(Math.abs(after[k][side] - before[k][side]), `${k}.${side}`).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
+test.describe("the arrival", () => {
+  // Records, at the moment the curtain starts to lift, whether the photo has
+  // painted (loaded, opaque, visible) and is covered; and when
+  // "ddc:hero-drawn" fires.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__drawn = [];
+      addEventListener("ddc:hero-drawn", () => window.__drawn.push(performance.now()));
+      new MutationObserver(() => {
+        const c = document.querySelector("[data-curtain]");
+        if (c?.dataset.curtain !== "lifting" || window.__atLift) return;
+        const img = document.querySelector("[data-hero-photo]");
+        const cover = document.querySelector("[data-hero-cover]");
+        const line = document.querySelector("[data-hero-line]");
+        window.__liftAt = performance.now();
+        window.__atLift = {
+          loaded: img.complete && img.naturalWidth > 0,
+          opacity: getComputedStyle(img).opacity,
+          visibility: getComputedStyle(img).visibility,
+          cover: cover.getBoundingClientRect().width / img.getBoundingClientRect().width,
+          lineY: new DOMMatrix(getComputedStyle(line).transform).m42,
+        };
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-curtain"] });
+    });
   });
 
-test("the hero drifts and the progress line tracks the scroll, on the page's scroll timeline", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".scroll-progress")).toHaveCount(1); // the timeline line, not the frame loop's
-  // The fades are always on the page's scroll timeline (each part a layer
-  // throughout, as framer's kept them); the rise joins them while it scrolls.
-  const props = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll("#top [data-drift], #top [data-drift-meta]")].map((el) =>
-        el.getAnimations().map((a) => `${a.timeline?.constructor.name}:${Object.keys(a.effect.getKeyframes()[0]).filter((k) => k === "opacity" || k === "transform")}`).sort().join(" ")
-      )
+  test("the photo paints under the curtain; the wipe uncovers it and the name rises after the lift", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await arrived(page);
+    const at = await page.evaluate(() => window.__atLift);
+    expect(at.loaded).toBe(true);
+    expect(at.opacity).toBe("1");
+    expect(at.visibility).toBe("visible");
+    expect(at.cover).toBeGreaterThan(0.99); // covered, until the wipe
+    expect(at.lineY).toBeGreaterThan(1); // below its line mask
+    // At rest: uncovered, the name up, the block gone, nothing still animating.
+    expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    expect(await hero(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("the wipe and the rises are transforms (and opacity) only", async ({ page }) => {
+    await page.goto("/");
+    await expect(hero(page)).toHaveAttribute("data-arrival", "playing", { timeout: 15_000 });
+    const props = await hero(page).evaluate((el) =>
+      [...new Set(el.getAnimations({ subtree: true }).flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !["offset", "easing", "composite", "computedOffset"].includes(k))
     );
-  const FADE = "ScrollTimeline:opacity";
-  await expect.poll(async () => (await props()).every((k) => k === FADE)).toBe(true);
-  const moving = await page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        addEventListener("scroll", () => setTimeout(() => resolve([...document.querySelectorAll("#top [data-drift]")].map((el) => el.getAnimations().length))), { once: true });
-        scrollTo({ top: 60, behavior: "instant" });
-      })
-  );
-  expect(moving).toEqual(moving.map(() => 2));
+    expect(props.length).toBeGreaterThan(0);
+    for (const p of props) expect(["transform", "opacity"]).toContain(p);
+  });
+
+  test('"ddc:hero-drawn" fires once, after the lift, as the headset\'s draw starts', async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    const { drawn, liftAt } = await page.evaluate(() => ({ drawn: window.__drawn, liftAt: window.__liftAt }));
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toBeGreaterThan(liftAt);
+    await expect(hero(page)).toHaveAttribute("data-hero-drawn", "");
+  });
+});
+
+test("phones get a TAP TO PLAY hint in the HUD; a mouse doesn't", async ({ page }, info) => {
+  await page.goto("/");
+  await arrived(page);
+  const hint = page.locator("[data-hud] [data-hud-hint]");
+  await expect(hint).toHaveCount(1);
+  if (info.project.name === "mobile") {
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(/tap to play/i);
+  } else await expect(hint).toBeHidden();
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("the hero simply shows", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await arrived(page);
+    expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await expect(hud(page)).toContainText("Building websites");
+    expect(await hero(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+});
+
+test("without JS: the photo, the name and the lede show, uncovered", async ({ browser }, info) => {
+  const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await expect(photo(page)).toBeVisible();
+  await expect(name(page)).toBeVisible();
+  await expect(hero(page).getByText(/Creative technologist/)).toBeVisible();
+  expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+  await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+  await ctx.close();
+});
+
+// The scroll progress line, on the page's scroll timeline where the browser
+// has one (kept from V3: the nav's progress bar stays in V5).
+test("the progress line tracks the scroll, on the page's scroll timeline", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".scroll-progress")).toHaveCount(1);
   for (const y of [0, 37, 120, 300, 640, 2000, 0]) {
     await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
-    expect(await drawn(page)).toBeLessThan(0.01);
+    const off = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const line = document.querySelector(".scroll-progress");
+      const share = scrollY / (document.documentElement.scrollHeight - innerHeight);
+      return Math.abs(new DOMMatrix(getComputedStyle(line).transform).a - share);
+    });
+    expect(off).toBeLessThan(0.01);
   }
-  // At rest the rise is a plain style again, the same value.
-  await page.evaluate(() => scrollTo({ top: 300, behavior: "instant" }));
-  await expect.poll(async () => (await props()).every((k) => k === FADE), { timeout: 2000 }).toBe(true);
-  expect(await drawn(page)).toBeLessThan(0.01);
 });

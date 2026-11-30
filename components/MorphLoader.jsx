@@ -12,8 +12,8 @@ import { shouldPlayIntro } from "@/lib/motion";
 // A full load: a blob morphs at the centre (an electric stroke, a 7% fill, a
 // ghost outline trailing it) with the count inside, "DAMIAN DE CRUZ" decoding
 // under it in regular-weight mono, and the coordinates under that. The count
-// follows real readiness (lib/loader.js): fonts, and on Home the portrait
-// prepared. At 100 the blob settles into a circle and one ring pulses out;
+// follows real readiness (lib/loader.js): fonts, and on Home the hero's
+// photo loaded. At 100 the blob settles into a circle and one ring pulses out;
 // then `onDone` lifts the curtain. The count already rises from the first
 // paint (lib/loader.js → firstPaintCount); the loader takes it over here.
 // A short load (later loads in the session): only the name and coordinates
@@ -66,8 +66,13 @@ const Parts = ({ parts, sep }) =>
 // mount) must not read the flag it has just set.
 let documentKind;
 
-// The page is ready: fonts, and (on Home) the portrait prepared or given up.
-const pageReady = (fonts) => fonts.done && !document.querySelector("[data-portrait]:not([data-prepared])");
+// The page is ready: fonts, and (on Home) the hero's photo loaded or given
+// up (a failed image is complete too), so the arrival never uncovers an
+// empty stage.
+const pageReady = (fonts) => {
+  const photo = document.querySelector("[data-hero-photo]");
+  return fonts.done && (!photo || photo.complete);
+};
 
 export default function MorphLoader({ onDone }) {
   const rootRef = useRef(null);

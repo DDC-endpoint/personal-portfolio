@@ -1,143 +1,97 @@
 "use client";
-import { motion, useAnimationControls } from "framer-motion";
-import { createContext, useContext, useEffect, useRef } from "react";
-import EagerReveal from "./EagerReveal";
-import HeroPortrait from "./HeroPortrait";
-import { useHeroDrift } from "./useHeroDrift";
-import { EASE, onReveal } from "@/lib/motion";
-import { useReducedMotion } from "@/lib/useReducedMotion";
+import { useRef } from "react";
+import Hud from "./hero/Hud";
+import { useHeroArrival } from "./hero/useHeroArrival";
+import { HERO_PHOTO } from "@/lib/heroPhoto";
 
-// The hero's entrance plays on every arrival on Home (Phase 6: first load,
-// reload or page change), starting as the curtain clears (lib/motion.js →
-// onReveal). Until then the name waits below its line mask. It runs on
-// animation controls, not state, so the reveal re-renders nothing: that
-// frame is already busy with the lifting curtain and the portrait's wave.
-const Entrance = createContext({ words: null, fades: null });
-
-function Word({ children, delay = 0 }) {
-  const { words } = useContext(Entrance);
-  // No overflow-hidden here — clipping is handled at the line-div level so
-  // italic glyph overhang is never cut on either side.
-  return (
-    <motion.span custom={delay} initial={{ y: "110%" }} animate={words} className="inline-block">
-      {children}
-    </motion.span>
-  );
-}
-
-function Fade({ children, delay }) {
-  const { fades } = useContext(Entrance);
-  return (
-    <motion.div custom={delay} initial={{ opacity: 0 }} animate={fades}>
-      {children}
-    </motion.div>
-  );
-}
-
+// The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
+// a light game HUD, and nothing else (the anti-goal is clutter).
+//
+// Layout (globals.css → "The hero" holds the tokens):
+//   - phones and tablets (below lg): the HUD's top row, the 4:5 stage (a
+//     little over half the screen), the name on two lines under it, then
+//     the lede and the XP bar;
+//   - desktop (lg and up): the stage is bottom-anchored and centred, and the name spans
+//     the width on one row behind the shoulders, so the photo overlaps it.
+//
+// Hooks for the headset (plan Task 13), the trail (Task 14) and the scroll
+// handoff (Task 15): #top[data-hero], [data-hero-stage] (the headset's
+// SceneView mounts inside it), [data-hero-photo], [data-hero-name],
+// [data-hud] with [data-hud-xp], and the window event "ddc:hero-drawn"
+// (components/hero/useHeroArrival.js).
+//
+// The photo is the LCP element: preloaded at high priority (app/(site)/
+// page.jsx), in the server HTML with its srcset, and never hidden. It paints
+// under the curtain; the arrival's block wipe only takes away the ivory cover
+// laid over it.
 export default function Hero() {
   const ref = useRef(null);
-  const reduced = useReducedMotion();
-  const words = useAnimationControls();
-  const fades = useAnimationControls();
-  const entrance = useRef({ words, fades }).current;
-  useEffect(() => {
-    if (reduced) {
-      words.set({ y: 0 });
-      fades.set({ opacity: 1 });
-      return;
-    }
-    return onReveal(() => {
-      words.start((delay) => ({ y: 0, transition: { duration: 1, ease: EASE, delay } }));
-      fades.start((delay) => ({ opacity: 1, transition: { delay, duration: 0.8 } }));
-    });
-  }, [reduced, words, fades]);
-  // The content drifts up and fades as the page scrolls away; the corner
-  // metadata fades as soon as it scrolls, so it never collides
-  // (lib/heroDrift.js, drawn by the compositor where it can be).
-  useHeroDrift(ref);
+  useHeroArrival(ref);
 
   return (
-    <Entrance.Provider value={entrance}>
-    <section id="top" ref={ref} className="relative min-h-screen w-full overflow-hidden pt-44 md:pt-52">
-      {/* atmospheric blue blobs — dimmed in dark mode so the sky orb behind
-          the portrait doesn't fight the blue glyphs */}
-      <div className="absolute -top-40 -right-32 w-[60vw] h-[60vw] rounded-full bg-sky/70 dark:bg-sky/15 blur-3xl blob pointer-events-none" />
-      <div className="absolute top-1/3 -left-40 w-[40vw] h-[40vw] rounded-full bg-mist dark:bg-[#122848] blur-3xl blob pointer-events-none" style={{ animationDelay: "-6s" }} />
-
-      {/* corner metadata — coordinates top-left, index top-right; both fade out on scroll */}
-      <div data-drift-meta className="absolute top-28 left-6 md:left-10 section-label">
-        <Fade delay={1.15}>
-          <div>N 6.9271° / E 79.8612°</div>
-          <div className="mt-1 text-ink-faint">Colombo · Sri Lanka</div>
-        </Fade>
-      </div>
-      <div className="absolute top-28 right-6 md:right-10 flex flex-col items-end gap-4 z-10">
-        <div data-drift-meta className="section-label text-right">
-          <Fade delay={1.15}>
-            <div>(001)</div>
-            <div className="mt-1 text-ink-faint">Index / Landing</div>
-          </Fade>
-        </div>
-      </div>
-
-      {/* The drifting content is three siblings sharing one scroll drift, so
-          on mobile the portrait sits between the name and the lede while on
-          desktop it is absolute against the section (a transformed parent
-          would otherwise become its containing block). */}
-      <div data-drift className="relative px-6 md:px-10">
-        {/* Role kicker — fades in before the name animates. EagerReveal keeps
-            it painted in the SSR HTML (early LCP) and replays the entrance
-            after hydration, invisible behind the intro curtain. */}
-        <EagerReveal
-          delay={0.1}
-          y={8}
-          duration={0.6}
-          className="mb-4 md:mb-6 font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft"
-        >
-          Creative Technologist · Freelance Web Designer
-        </EagerReveal>
-
-        <h1 className="font-display tracking-tightest leading-[0.82] text-ink text-[17vw] md:text-[13.5vw] uppercase">
-          {/* Each line rises as one unit from behind its line-level mask. */}
-          <div className="overflow-hidden pb-[0.04em] flex flex-wrap items-end gap-x-[0.04em]">
-            <Word delay={0.25}>Damian</Word>
-          </div>
-          <div className="overflow-hidden pb-[0.04em] flex flex-wrap items-end gap-x-[0.04em] -mt-2 md:-mt-4">
-            <Word delay={0.4}>
-              <span className="italic font-display text-electric">De&nbsp;</span>
-            </Word>
-            <Word delay={0.4}>Cruz.</Word>
-          </div>
-        </h1>
-      </div>
-
-      {/* Portrait stage — 4:5, bottom-anchored on desktop, height-capped so
-          its label clears the nav (values: docs/v3/hero-portrait.md) */}
-      <div
-        data-drift
-        className="mx-auto mt-8 w-[min(86vw,60vh)] aspect-[4/5] md:absolute md:bottom-0 md:mt-0 md:right-[calc(40px+5vw)] md:w-[min(40vw,72vh,calc((100vh-190px)*0.8))] max-[1100px]:md:right-10 max-[1100px]:md:w-[min(38vw,72vh,calc((100vh-190px)*0.8))]"
+    <section
+      id="top"
+      ref={ref}
+      data-hero=""
+      className="relative flex flex-col overflow-hidden pt-(--stage-top) pb-(--hero-pb) lg:block lg:h-svh lg:min-h-[560px] lg:p-0"
+    >
+      {/* The giant name. Each line rises as one unit from behind its own
+          line mask; the masks overhang a little so the italic is never cut. */}
+      <h1
+        data-hero-name=""
+        className="relative order-2 mt-3 px-6 font-display text-(length:--name-stack) leading-[0.84] tracking-tightest uppercase text-ink lg:absolute lg:inset-x-0 lg:top-(--name-top) lg:m-0 lg:flex lg:items-end lg:justify-between lg:px-10 lg:text-(length:--name-size)"
       >
-        <HeroPortrait />
-      </div>
-
-      <div data-drift className="relative px-6 md:px-10 pb-16 md:pb-0">
-        <div className="mt-10 md:mt-16 grid grid-cols-12 gap-6 items-end">
-          {/* The largest above-fold text block = the LCP element on both form
-              factors — replay={false} keeps it painted from the very first
-              frame and it never fades (Damian, V3 planning). */}
-          <EagerReveal
-            as="p"
-            replay={false}
-            className="col-span-12 md:col-span-5 text-lg md:text-xl leading-snug text-ink-soft max-w-lg"
-          >
-            In my second year of <span className="italic font-display text-ink">BSc (Hons) Computer Science</span>{" "}
-            at the Informatics Institute of Technology, Colombo, the University of Westminster&rsquo;s
-            campus in Sri Lanka. Building things on the internet at the seam of code, design and curiosity.
-          </EagerReveal>
+        <div className="-mx-[0.08em] overflow-hidden px-[0.08em] pb-[0.04em]">
+          <span data-hero-line="" className="inline-block">
+            Damian
+          </span>
+        </div>{" "}
+        <div className="-mx-[0.08em] overflow-hidden px-[0.08em] pb-[0.04em]">
+          <span data-hero-line="" className="inline-block whitespace-nowrap">
+            <span className="font-display italic text-electric">De</span> Cruz.
+          </span>
         </div>
+      </h1>
 
+      {/* The 4:5 stage, in front of the name. */}
+      <div
+        data-hero-stage=""
+        className="relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
+      >
+        {/* Dark theme only: a faint electric glow behind the shoulders, so
+            the navy hoodie doesn't sink into the navy page. */}
+        <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
+        <img
+          data-hero-photo=""
+          src={HERO_PHOTO.src}
+          srcSet={HERO_PHOTO.srcSet}
+          sizes={HERO_PHOTO.sizes}
+          width={HERO_PHOTO.width}
+          height={HERO_PHOTO.height}
+          fetchPriority="high"
+          alt="Damian De Cruz in a navy hoodie"
+          draggable={false}
+          className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
+        />
+        {/* The arrival's wipe: an ivory cover over the photo, taken away to
+            the right as an electric block rides its edge. Both transforms;
+            both off in the server HTML (globals.css). */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div data-hero-cover="" className="absolute inset-0 bg-ivory" />
+          <div data-hero-block="" className="absolute inset-0">
+            <span data-hero-bar="" className="absolute inset-y-0 left-0 w-[6%] -translate-x-1/2 bg-electric" />
+          </div>
+        </div>
       </div>
+
+      <Hud
+        lede={
+          // COPY DRAFT — Damian approves
+          <p data-hero-lede="" className="whitespace-nowrap font-sans text-[13px] leading-snug normal-case tracking-normal text-ink-soft lg:text-right xl:text-[15px]">
+            Creative technologist · Colombo
+          </p>
+        }
+      />
     </section>
-    </Entrance.Provider>
   );
 }

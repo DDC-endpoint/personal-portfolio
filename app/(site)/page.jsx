@@ -14,6 +14,8 @@ import ScrollProgress from "@/components/ScrollProgress";
 import { ldJson } from "@/lib/jsonld";
 import { homeGraph } from "@/lib/structuredData";
 import { SHARE } from "@/lib/shareImages";
+import { HERO_PHOTO } from "@/lib/heroPhoto";
+import { preload } from "react-dom";
 
 export const metadata = {
   alternates: { canonical: "/" },
@@ -28,6 +30,9 @@ export const metadata = {
 };
 
 export default function Home() {
+  // The hero's photo is the LCP element: fetch it from <head>, first, with
+  // the <img>'s own srcset and sizes so the browser reuses the response.
+  preload(HERO_PHOTO.src, { as: "image", imageSrcSet: HERO_PHOTO.srcSet, imageSizes: HERO_PHOTO.sizes, fetchPriority: "high" });
   return (
     <>
       <ClientEnhancements />

@@ -115,18 +115,21 @@ test("privacy: the Google links' arrows nudge up and right on hover", async ({ p
   }
 });
 
-test("the hero lede is a little wider, and never runs into the portrait", async ({ page }, info) => {
+// V5 (plan Task 12): the lede sits in the HUD's bottom-right corner, beside
+// the bottom-anchored photo; it must clear the photo wherever the one-row
+// desktop layout applies.
+test("the hero lede never runs into the photo", async ({ page }, info) => {
   desktopOnly(info);
   for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-    const { lede, portrait } = await page.evaluate(() => ({
-      lede: document.querySelector("#top p").getBoundingClientRect().toJSON(),
-      portrait: document.querySelector("[data-portrait]").getBoundingClientRect().toJSON(),
+    const { lede, photo } = await page.evaluate(() => ({
+      lede: document.querySelector("[data-hero-lede]").getBoundingClientRect().toJSON(),
+      photo: document.querySelector("[data-hero-photo]").getBoundingClientRect().toJSON(),
     }));
-    if (width === 1440) expect(lede.width).toBeGreaterThan(500);
-    expect(lede.right).toBeLessThan(portrait.left - 24);
+    expect(lede.height, `${width}: one line`).toBeLessThan(30);
+    expect(lede.left, `${width}`).toBeGreaterThan(photo.right + 12);
   }
 });
 
