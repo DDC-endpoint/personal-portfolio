@@ -30,6 +30,7 @@ export default function FaqItem({ q, a }) {
   const textRef = useRef(null);
   const stop = useRef(() => {});
   const anim = useRef(null);
+  const target = useRef(null);
 
   useEffect(() => () => {
     stop.current();
@@ -40,15 +41,32 @@ export default function FaqItem({ q, a }) {
     const p = textRef.current;
     if (!p) return;
     stop.current();
+    // Each word's box is locked to the real word's width, so the overlay
+    // wraps exactly like the final text: nothing reflows or clips.
+    const text = p.firstChild;
+    const range = document.createRange();
     const overlay = document.createElement("span");
     overlay.setAttribute("aria-hidden", "true");
     overlay.setAttribute("data-noise", "");
-    overlay.style.cssText = `position:absolute;inset:0;overflow:hidden;color:${getComputedStyle(p).color}`;
+    overlay.style.cssText = `position:absolute;inset:0;color:${getComputedStyle(p).color}`;
+    const words = [];
+    for (const m of a.matchAll(/\S+/g)) {
+      range.setStart(text, m.index);
+      range.setEnd(text, m.index + m[0].length);
+      const w = document.createElement("span");
+      w.style.cssText = `display:inline-block;width:${range.getBoundingClientRect().width}px;overflow:clip;white-space:nowrap`;
+      if (words.length) overlay.appendChild(document.createTextNode(" "));
+      overlay.appendChild(w);
+      words.push(w);
+    }
     p.setAttribute("data-decoding", "");
     p.appendChild(overlay);
     const t0 = performance.now();
     const draw = () => {
-      overlay.textContent = scrambleText(a, Math.min(1, (performance.now() - t0) / DECODE_MS));
+      const noisy = scrambleText(a, Math.min(1, (performance.now() - t0) / DECODE_MS)).match(/\S+/g) ?? [];
+      words.forEach((w, i) => {
+        if (w.textContent !== noisy[i]) w.textContent = noisy[i];
+      });
     };
     draw();
     const id = setInterval(draw, TICK_MS);
@@ -67,10 +85,13 @@ export default function FaqItem({ q, a }) {
     const d = ref.current;
     if (!d || !motionOk() || cssHeight() || typeof d.animate !== "function") return;
     e.preventDefault();
+    // The direction comes from the target state (d.open stays true while a
+    // close animates, so a second click mid-close reopens).
+    const opening = !(target.current ?? d.open);
+    target.current = opening;
+    const from = d.offsetHeight; // mid-animation: where it is now
     anim.current?.cancel();
-    const from = d.offsetHeight;
-    const opening = !d.open;
-    d.open = opening;
+    d.open = opening || d.open;
     let end = d.offsetHeight; // the open height
     if (!opening) {
       // closing: down to the summary's row and the item's bottom padding
@@ -83,11 +104,12 @@ export default function FaqItem({ q, a }) {
     const done = () => {
       d.style.overflow = "";
       if (anim.current === a2) anim.current = null;
-      if (!opening) d.open = false;
+      if (target.current === opening) target.current = null;
+      if (!opening && anim.current === null) d.open = false;
     };
     a2.onfinish = done;
     a2.oncancel = () => {
-      d.style.overflow = "";
+      if (anim.current === a2) d.style.overflow = "";
     };
   };
 

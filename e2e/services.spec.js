@@ -518,6 +518,79 @@ test.describe("FAQ open", () => {
     await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
   });
 
+  test("the decode keeps the final line breaks: no overlay word moves or clips", async ({ page }) => {
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.evaluate((el) => {
+      window.__bad = [];
+      window.__samples = 0;
+      const p = el.querySelector("p");
+      const t0 = performance.now();
+      const tick = () => {
+        const o = p.querySelector("[data-noise]");
+        if (o) {
+          window.__samples++;
+          const text = p.firstChild;
+          const words = [...o.children];
+          const src = [...text.data.matchAll(/\S+/g)];
+          const r = document.createRange(), r2 = document.createRange();
+          if (o.getBoundingClientRect().height > p.getBoundingClientRect().height + 1) window.__bad.push("taller");
+          if (words.length !== src.length) window.__bad.push("count");
+          words.forEach((w, i) => {
+            r.setStart(text, src[i].index);
+            r.setEnd(text, src[i].index + src[i][0].length);
+            const a = r.getBoundingClientRect();
+            r2.selectNodeContents(w);
+            const b = r2.getBoundingClientRect(); // the noise's own text box, as the real word's is
+            if (Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1) window.__bad.push(`${i}:${a.left - b.left},${a.top - b.top}`);
+          });
+        }
+        if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await item.locator("summary").click();
+    await page.waitForTimeout(1700);
+    expect(await page.evaluate(() => window.__samples)).toBeGreaterThan(3);
+    expect(await page.evaluate(() => window.__bad)).toEqual([]);
+  });
+
+  test("while it decodes the answer can't be selected", async ({ page }) => {
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.locator("summary").click();
+    await expect(item.locator("p[data-decoding]")).toHaveCount(1);
+    expect(await item.locator("p").evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
+    await expect(item.locator("p[data-decoding]")).toHaveCount(0, { timeout: 2000 });
+    expect(await item.locator("p").evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
+  });
+
+  test("fallback: a click mid-close reopens it", async ({ page }) => {
+    await page.addInitScript(() => {
+      const s = CSS.supports.bind(CSS);
+      CSS.supports = (...a) => (/interpolate-size|details-content/.test(a.join(" ")) ? false : s(...a));
+    });
+    await page.goto("/services");
+    await page.addStyleTag({ content: "[data-faq]::details-content { transition: none !important; block-size: auto !important; }" });
+    const item = faq(page, 1);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.locator("summary").click();
+    await expect(item).toHaveAttribute("open", "");
+    await page.waitForTimeout(700);
+    const full = (await item.boundingBox()).height;
+    await item.locator("summary").click(); // closing
+    await page.waitForTimeout(120);
+    await item.locator("summary").click(); // mid-close: reopen
+    await page.waitForTimeout(900);
+    await expect(item).toHaveAttribute("open", "");
+    expect(Math.abs((await item.boundingBox()).height - full)).toBeLessThanOrEqual(2);
+  });
+
   test("measured-height fallback (no interpolate-size) also grows over frames, and closes", async ({ page }) => {
     await page.addInitScript(() => {
       const s = CSS.supports.bind(CSS);

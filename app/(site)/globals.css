@@ -875,5 +875,5 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
     }
     [data-faq][open]::details-content { block-size: auto; }
   }
-  [data-faq] p[data-decoding] { color: transparent; }
+  [data-faq] p[data-decoding] { color: transparent; user-select: none; }
 }
