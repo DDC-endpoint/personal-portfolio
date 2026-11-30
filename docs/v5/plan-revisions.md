@@ -236,12 +236,34 @@
 **Steps:**
 1. Reproduce the overlap at 1440, 1024 and 390 px while scrolling, and find the root cause. Write an e2e that fails on it: no two rows' boxes, and no row and neighbouring section, intersect at any scroll step.
 2. Fix the overlap.
-3. Add:
+3. Make the framed site shots smaller: one row's shot must not fill the page (at most about 55% of the viewport's height at 1440×900). Then add:
    - a hover tilt toward the cursor (max about 6°) with a lift, using transforms only;
    - still states with reduced motion and on touch;
    - "Visit" as an electric pill.
 4. Take screenshots (including a hover) and view them.
 5. Commit: `fix(v5): services recent work spacing, hover tilt, Visit pill`.
+
+### Task R11: /services offers as grouped cards; How it works as a step band; Lens link box
+
+**Files:**
+- Modify:
+  - `components/Services.jsx` and the offer card component (grouped 3-column compact cards: BUILD 01–04, SEARCH & AI 05–07; hover lift with an electric edge; staggered rise of 110 ms; the text appears with its card);
+  - `components/services/HowItWorks.jsx` (the four-column step band with one electric line drawn on scroll; phones stack with a vertical line; still state fully drawn);
+  - the Lens note card's Instagram link (a bigger hit area and a pill box);
+  - the related CSS.
+- Test: `e2e/services.spec.js`, `e2e/lens.spec.js` (the link box).
+
+**Steps:**
+1. Tests:
+   - 7 offer cards in two groups (4 + 3) under the two headings;
+   - prices and copy still match `lib/services.js`;
+   - on desktop, three cards share one row and each card's height is under 60% of the viewport (1440×900); on phones each card's height is under 75% of the viewport;
+   - How it works shows four steps in one row on desktop (equal tops ±4 px), with no sticky counter;
+   - the line's drawn length grows while scrolling in, and is full under reduced motion;
+   - the Lens Instagram link's box is at least 44×44 CSS px (or 44 px tall with padding).
+2. Implement.
+3. Take screenshots (desktop and mobile, light and dark) and view them.
+4. Commit: `feat(v5): services offers as cards, how-it-works step band`.
 
 ### Task R10: Visual check and copy pack refresh
 

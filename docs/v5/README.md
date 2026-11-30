@@ -9,7 +9,8 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** Next: Damian's review gate. See "Build progress" below. |
+| Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
+| Revisions | **In progress:** Damian's review changes, R1–R11 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). See "Where it stopped" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -58,12 +59,18 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01): the build is complete.**
-- All tasks (1–29, plus 23b) and the final whole-branch review are done. The fix wave passed its re-review.
-- **Damian's review gate is next.**
-  - [`copy-review.md`](copy-review.md) holds every draft line, every fact to confirm, and the open design calls.
+**Where it stopped (2026-12-01): building Damian's revisions (R1–R11).**
+- The V5 build (Tasks 1–29, plus 23b) and its final whole-branch review are done.
+- Damian reviewed the result on the dev server and asked for revisions. His answers to five question rounds are the spec: [`revisions-2026-12-01.md`](revisions-2026-12-01.md). It wins over `design.md` where they conflict.
+- The plan is [`plan-revisions.md`](plan-revisions.md), with tasks R1–R9, R11 and then R10 last.
+- It runs subagent-driven in its own workspace. Run `scripts/sdd-workspace docs/v5/plan-revisions.md`, which prints `.superpowers/sdd/plan-revisions`; its `progress.md` is the ledger.
+- **R1 (one theme, desktop navbar, contact in the footer) was in progress** when these docs were written. Check `git log` and the ledger.
+- Order after R1: R2 text effects and loader → R3 hero crop/arrival/visor → R4 square + designed signature → R5 cursor mist → R6 work cards → R7 Lens strip and link box → R8 case studies → R9 services Recent Work → R11 services cards and How it works → R10 visual check. Then a whole-branch review of the revisions.
+- **Signature rule:** never open, copy, trace or commit Damian's real signature, and never pass its path to an agent. R4 designs one from an OFL script font.
+- Then Damian's review gate:
+  - [`copy-review.md`](copy-review.md) holds every draft line, every fact to confirm, and the open design calls (R10 refreshes it).
   - [`build-rulings.md`](build-rulings.md) lists every decision made on his behalf during the build.
-- **Then, in order:**
+- **After the review gate, in order:**
   1. An e2e-hardening step: replace the fixed sleeps in `zoom.spec`, `services.spec` and `deeplink.spec` with state waits.
   2. The perf pass (the list below).
   3. `npm run contributions`.

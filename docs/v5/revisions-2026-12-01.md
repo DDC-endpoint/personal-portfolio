@@ -72,6 +72,27 @@ Damian reviewed the finished V5 build on the dev server and asked for these chan
 - **"Visit live"** becomes a filled electric pill with white mono text `VISIT LIVE ↗` and a hover lift. It's repeated at the end of the media run.
 - **Interact District.** The busy "District news" screen in the mosaic is swapped for a cleaner page of the live site, one not already in the mosaic (re-captured and metadata-stripped as usual).
 
+## 6a. Small fixes
+
+- **Lens note card.** The Instagram link `@nothing._.ddc` gets a bigger hit area and a visible pill box. Today it's tiny.
+
+## 6b. `/services`: How it works and the service cards (Damian, second round)
+
+- **§ 02 How it works becomes a four-column step band.**
+  - The four steps sit side by side, each with a big serif number, its title and its line of copy (unchanged).
+  - One electric line joins them and draws left to right as the section scrolls in.
+  - There's no pin and no sticky counter. Phones stack the steps (2×2 or one column), with the line running vertically.
+  - Reduced motion and no-JS show the line fully drawn.
+- **§ 01 The seven offers become raised cards in a 3-column grid, under two small mono group headings.**
+  - The groups: BUILD (01–04) and SEARCH & AI (05–07).
+  - Each card holds the mono number, the serif title, the description, the three bullets, and the price with its timeline at the foot.
+  - Hover lifts the card with an electric edge.
+  - Copy and prices are unchanged.
+  - The cards are **compact**: no card fills the screen. Desktop shows a full row of three in one viewport, and phones show one card at a time at a modest height.
+- **Arrival.** The cards rise in with the existing stagger (110 ms). The text inside a card appears with its card, with no extra per-card wipe or decode. The section heading follows the site rule.
+- The style stays on `/services` only.
+- **Recent Work** (below) shows smaller web-page cards: one framed site shot must not fill the page.
+
 ## 6. `/services` Recent Work
 
 - **Fix the overlap.** Find what overlaps as you scroll (row shots and text colliding, or a section revealing over another) and fix it at the root.
