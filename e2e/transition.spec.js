@@ -818,7 +818,11 @@ test.describe("robustness", () => {
         const c = document.querySelector("[data-curtain]");
         new MutationObserver((ms) => ms.forEach((m) => {
           window.__left.push(m.oldValue);
-          if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) window.__countAtLift = document.querySelector("[data-count]")?.textContent;
+          if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) {
+            // The loader's progress line: "LOADING NNN%" (zero-padded).
+            const line = document.querySelector(".morph-loader [data-progress]")?.textContent ?? "";
+            window.__countAtLift = /LOADING (\d{3})%/.exec(line)?.[1];
+          }
         })).observe(c, {
           attributes: true,
           attributeFilter: ["data-curtain"],
