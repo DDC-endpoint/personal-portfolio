@@ -153,13 +153,13 @@ test("builds from its outline, then fills, then types", async ({ page }) => {
   await recordBuild(page);
   await page.goto("/");
   await hydrated(page);
-  // Not in view yet: the build hasn't started.
-  await expect(page.locator("[data-terminal]")).not.toHaveAttribute("data-build", /.+/);
+  // Not in view yet: the build is pending.
+  await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "pending");
   await toTerminal(page, 0.5);
   await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done", { timeout: 10000 });
   const seq = await page.evaluate(() => window.__build);
-  expect(seq.map((s) => s.v)).toEqual(["outline", "fill", "typing", "done"]);
-  const [outline, fill, typing] = seq;
+  expect(seq.map((s) => s.v)).toEqual(["pending", "outline", "fill", "typing", "done"]);
+  const [, outline, fill, typing] = seq;
   expect(fill.t - outline.t).toBeGreaterThanOrEqual(450);
   expect(fill.t - outline.t).toBeLessThan(900);
   expect(typing.t - fill.t).toBeGreaterThanOrEqual(250);
@@ -178,16 +178,32 @@ test("the outline is an SVG rect beside the panel", async ({ page }) => {
   await expect(page.locator("[data-build-outline]")).toHaveAttribute("aria-hidden", "true");
 });
 
-// The start state is held by a 15 s step-end animation (as the hero's is), so
-// if the build never starts the panel still shows when the hold ends.
-test("before it's in view, the start state is a 15 s hold", async ({ page }) => {
+// The start state is keyed to data-build="pending", not to a timer, so a
+// visitor who arrives late (after any 15 s) still gets the build with no flash:
+// the panel stays at opacity 0 through the outline, and its opacity only rises
+// on the way to done.
+test("arriving late: the build starts from its start state, with no flash", async ({ page }) => {
+  test.setTimeout(60000);
   await page.goto("/");
   await hydrated(page);
-  const hold = await page.locator("[data-terminal]").evaluate((el) => {
-    const a = el.getAnimations().find((x) => x.animationName === "term-hold");
-    return a ? { name: a.animationName, dur: a.effect.getTiming().duration } : null;
+  await page.waitForTimeout(16000); // well past the old 15 s hold
+  await page.evaluate(() => {
+    window.__s = [];
+    const p = document.querySelector("[data-terminal]");
+    const tick = () => {
+      window.__s.push({ b: p.dataset.build ?? null, o: Number(getComputedStyle(p).opacity) });
+      if (p.dataset.build !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   });
-  expect(hold).toEqual({ name: "term-hold", dur: 15000 });
+  await toTerminal(page, 0.5);
+  await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done", { timeout: 10000 });
+  const s = await page.evaluate(() => window.__s);
+  const outline = s.filter((x) => x.b === "outline");
+  expect(outline.length).toBeGreaterThan(0);
+  for (const x of outline) expect(x.o).toBeLessThan(0.01);
+  for (let i = 1; i < s.length; i++) expect(s[i].o).toBeGreaterThanOrEqual(s[i - 1].o - 0.001);
+  expect(s.at(-1).o).toBeCloseTo(1, 2);
 });
 
 test("reduced motion: the build is done at once, typed in full, the heading shown", async ({ page }) => {

@@ -412,16 +412,16 @@ main[tabindex="-1"]:focus-visible { outline: none; }
    the typing starts. The outline is a build effect only: it is shown while
    data-build is outline, fill or typing, and fades out at done, leaving the
    panel's own border. No-JS and reduced-motion visitors never see it.
-   The start states (panel hidden, outline undrawn) apply only with JS and
-   motion allowed, and are held by a 15 s step-end animation rather than a
-   plain style (as the hero does): if the build never starts, the panel shows
-   when the hold ends. The draw is stroke-dashoffset, the one SVG exception;
-   the fill is opacity. */
+   The terminal mounts at data-build="pending" (Terminal.jsx), and the start
+   states key off pending and outline only, so they hold for as long as the
+   build hasn't started, however late the terminal comes into view. With no
+   JS, or if hydration fails (no attribute), the panel shows as it is. The
+   draw is stroke-dashoffset, the one SVG exception; the fill is opacity. */
 [data-build-outline] { opacity: 0; }
 [data-build-outline] rect { fill: none; stroke: rgb(var(--c-term-accent)); stroke-width: 1px; }
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-terminal]:not([data-build]),
-  .js [data-terminal][data-build="outline"] { animation: term-hold 15s step-end; }
+  .js [data-terminal][data-build="pending"],
+  .js [data-terminal][data-build="outline"] { opacity: 0; }
   .js [data-terminal][data-build="fill"] { animation: term-fill 300ms ease-out both; }
   .js [data-terminal][data-build="outline"] + [data-build-outline],
   .js [data-terminal][data-build="fill"] + [data-build-outline],
@@ -431,7 +431,6 @@ main[tabindex="-1"]:focus-visible { outline: none; }
 }
 @keyframes term-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes term-fill { from { opacity: 0; } to { opacity: 1; } }
-@keyframes term-hold { from, to { opacity: 0; } }
 
 /* Home's arc shelf (components/work/SelectedWork.jsx). While its 3D scene is
    live the list of card links is for the keyboard and screen readers only:

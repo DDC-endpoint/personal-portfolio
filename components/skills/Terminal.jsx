@@ -13,7 +13,7 @@ import { PROMPT, TOOLS, typingSchedule, typedChars, scheduleEnd } from "@/lib/sk
 //
 // Before the typing, the terminal builds itself (docs/v5/design.md § 6.4): its
 // outline draws (500 ms), the panel fills in (300 ms), then the schedule starts.
-// The panel's data-build goes outline → fill → typing → done. Its start states
+// The panel's data-build goes pending (on mount) → outline → fill → typing → done. Its start states
 // are in globals.css (Skills terminal build) and match these durations.
 const OUTLINE_MS = 500;
 const FILL_MS = 300;
@@ -127,6 +127,8 @@ export default function Terminal() {
       panel.dataset.build = "done";
       panel.dataset.term = "done";
     } else {
+      // Its start state, held until the build begins (globals.css).
+      panel.dataset.build = "pending";
       io.observe(panel);
       wide.addEventListener("change", onLayoutChange);
     }
