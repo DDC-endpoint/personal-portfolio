@@ -2,10 +2,11 @@ import { test, expect } from "@playwright/test";
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "hover/scroll checks run on desktop"));
 
-// The Résumé section's Request CV button — a mono button, so it scrambles.
-const cvButton = (page) => page.locator("#resume a[href^='mailto:']");
+// Contact's WhatsApp button (a mono pill; the Résumé section's Request CV
+// button it stood in for is gone, the CV link lives in the footer now), so it scrambles.
+const cvButton = (page) => page.locator("#contact a[href^='https://wa.me']");
 // Scrambling text lives in an aria-hidden span; a static sr-only copy carries the name.
-const visible = (el) => el.locator('[aria-hidden="true"]');
+const visible = (el) => el.locator('[aria-hidden="true"]').first();
 
 // Samples an element's text every 50 ms for 600 ms.
 async function samples(loc) {
@@ -41,10 +42,10 @@ test("mono button scrambles without moving", async ({ page }) => {
   await expect(button).toBeVisible({ timeout: 5000 });
   const w = (await button.boundingBox()).width;
   await button.hover();
-  await expect.poll(() => visible(button).innerText(), { timeout: 1000 }).not.toBe("REQUEST CV");
+  await expect.poll(() => visible(button).innerText(), { timeout: 1000 }).not.toBe("WHATSAPP");
   expect(Math.abs((await button.boundingBox()).width - w)).toBeLessThanOrEqual(0.5);
-  await expect(page.getByRole("link", { name: "Request CV by email" })).toBeVisible();
-  await expect.poll(() => visible(button).innerText(), { timeout: 1000 }).toBe("REQUEST CV");
+  await expect(page.getByRole("link", { name: /^WhatsApp/ })).toBeVisible();
+  await expect.poll(() => visible(button).innerText(), { timeout: 1000 }).toBe("WHATSAPP");
 });
 
 test("underlined links keep their underline and never scramble", async ({ page }) => {
@@ -64,5 +65,5 @@ test("reduced motion never scrambles", async ({ page }) => {
   const button = cvButton(page);
   await button.scrollIntoViewIfNeeded();
   await button.hover();
-  expect(new Set(await samples(visible(button)))).toEqual(new Set(["REQUEST CV"]));
+  expect(new Set(await samples(visible(button)))).toEqual(new Set(["WHATSAPP"]));
 });

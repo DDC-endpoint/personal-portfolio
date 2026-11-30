@@ -339,7 +339,7 @@ export default function Projects() {
   const onEndFocus = useCallback(() => scrollStripTo(END), [scrollStripTo]);
 
   return (
-    <section id="work" className="relative border-t border-rule">
+    <section id="work" data-chapter="navy" className="relative border-t border-rule">
       <div className="grid grid-cols-12 gap-6 px-6 pt-32 md:px-10 md:pt-44">
         <div className="col-span-12 md:col-span-3">
           <DecodeLabel className="section-label">§ 04 — Selected Work</DecodeLabel>

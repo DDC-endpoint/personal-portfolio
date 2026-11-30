@@ -1,16 +1,15 @@
 import Nav from "@/components/Nav";
 import Hero from "@/components/Hero";
 import About from "@/components/About";
-import Leadership from "@/components/Leadership";
 import Skills from "@/components/Skills";
-import Projects from "@/components/Projects";
+import SelectedWork from "@/components/work/SelectedWork";
 import Timeline from "@/components/Timeline";
-import Resume from "@/components/Resume";
 import Lens from "@/components/Lens";
 import Contact from "@/components/Contact";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
 import ScrollProgress from "@/components/ScrollProgress";
+import ChapterBackdrop from "@/components/ChapterBackdrop";
 import { ldJson } from "@/lib/jsonld";
 import { homeGraph } from "@/lib/structuredData";
 import { SHARE } from "@/lib/shareImages";
@@ -35,21 +34,20 @@ export default function Home() {
   preload(HERO_PHOTO.src, { as: "image", imageSrcSet: HERO_PHOTO.srcSet, imageSizes: HERO_PHOTO.sizes, fetchPriority: "high" });
   return (
     <>
+      <ChapterBackdrop />
       <ClientEnhancements />
       <ScrollProgress />
       <Nav />
       <main className="relative">
         <Hero />
         <About />
-        <Leadership />
+        <SelectedWork />
         <Skills />
-        <Projects />
         <Timeline />
-        <Resume />
         <Lens />
         <Contact />
-        <Footer />
       </main>
+      <Footer />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(homeGraph()) }} />
     </>
   );

@@ -2,6 +2,7 @@ import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
 import ScrollProgress from "@/components/ScrollProgress";
+import ChapterBackdrop from "@/components/ChapterBackdrop";
 import Portfolio from "@/components/portfolio/Portfolio";
 import { ldJson } from "@/lib/jsonld";
 import { portfolioGraph } from "@/lib/structuredData";
@@ -37,13 +38,14 @@ export default function PortfolioPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(portfolioGraph()) }} />
+      <ChapterBackdrop />
       <ClientEnhancements />
       <ScrollProgress />
       <Nav />
       <main className="relative">
         <Portfolio />
-        <Footer />
       </main>
+      <Footer />
     </>
   );
 }

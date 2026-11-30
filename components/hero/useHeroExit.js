@@ -48,6 +48,31 @@ function pagePos(el) {
 // The block's landing: About's [data-handoff-target], else its first heading.
 const findTarget = () => document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)");
 
+// Where WipeLines puts its block on the target's first line, so the flight
+// lands exactly there and the wipe takes over with no jump (components/
+// WipeLines.jsx: 0.6em wide, 1cap tall (0.7em without the unit), its bottom
+// on the line's baseline, its left edge on the line's start). Measured the
+// way WipeLines does it, in a hidden copy of the target's font and leading:
+// the baseline from an empty inline-block's bottom, the cap from a 1cap box.
+function wipeBlock(target, cs) {
+  const fs = parseFloat(cs.fontSize) || 16;
+  const lh = parseFloat(cs.lineHeight) || fs * 1.2;
+  const probe = document.createElement("div");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;white-space:nowrap;font:${cs.font};letter-spacing:${cs.letterSpacing};line-height:${lh}px`;
+  const base = document.createElement("span");
+  base.style.display = "inline-block";
+  const cap = document.createElement("span");
+  cap.style.cssText = `display:block;height:${CSS.supports("height", "1cap") ? "1cap" : "0.7em"}`;
+  probe.append(base, cap);
+  (target.parentElement ?? document.body).append(probe);
+  const box = probe.getBoundingClientRect();
+  const baseline = base.getBoundingClientRect().bottom - box.top;
+  const h = cap.getBoundingClientRect().height;
+  probe.remove();
+  return { w: fs * 0.6, h: h || fs * 0.7, baseline: baseline || lh / 2 + fs * 0.35 };
+}
+
 export function useHeroExit(ref, exit) {
   useEffect(() => {
     const hero = ref.current;
@@ -78,16 +103,15 @@ export function useHeroExit(ref, exit) {
       const target = findTarget();
       if (!target) return;
       const t = pagePos(target);
-      const cs = getComputedStyle(target);
-      const fs = parseFloat(cs.fontSize) || 16;
-      const lh = parseFloat(cs.lineHeight) || fs * 1.2;
-      // WipeLines' block: 0.6em wide, a cap-height (0.7em) tall.
-      m.tw = fs * 0.6;
-      m.th = fs * 0.7;
+      // WipeLines' block on the target's first line.
+      const b = wipeBlock(target, getComputedStyle(target));
+      m.tw = b.w;
+      m.th = b.h;
       // From the block's rest at the stage's right edge, mid-height, to the
-      // heading's first line.
+      // wipe block's pose: its left edge on the line's start, its bottom on
+      // the baseline.
       m.dx = t.x + m.tw / 2 - (s.left + x + s.width);
-      m.dy = t.y + lh / 2 - (s.top + y + s.height / 2);
+      m.dy = t.y + b.baseline - m.th / 2 - (s.top + y + s.height / 2);
     };
 
     const written = new Map();

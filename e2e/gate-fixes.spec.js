@@ -203,7 +203,7 @@ test("phones: while the year strip is pinned, nothing shows through behind the h
   expect(cover.bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
   expect(cover.height).toBeGreaterThanOrEqual(cover.stripTop);
   // Scrolled past the Timeline: unpinned again.
-  await page.locator("#resume").scrollIntoViewIfNeeded();
+  await page.locator("#lens").scrollIntoViewIfNeeded();
   await expect(strip).not.toHaveAttribute("data-stuck");
 });
 

@@ -1,16 +1,16 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
 
-// Chapter colours (lib/chapters.js, components/ChapterBackdrop.jsx). Probed on
-// a temporary pair of sections on /privacy until Task 16 gives Home its real
-// chapters (move this there then).
-const URL = "/privacy";
+// Chapter colours (lib/chapters.js, components/ChapterBackdrop.jsx), on Home's
+// real sections: Selected Work (#work) is navy, About (#about) and the Lens
+// (#lens) are ivory (docs/v5/design.md section 5.2).
+const URL = "/";
 const NAVY = "rgb(11, 31, 58)";
 const DEEP = "rgb(6, 20, 42)";
 const IVORY = "rgb(246, 246, 241)";
 
 const backdrop = (page) => page.locator(".chapter-backdrop");
-const navy = (page) => page.getByTestId("chapter-navy");
+const navy = (page) => page.locator("#work");
 const settle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
 // The toggle is in the menu (V5, Task 6): opens it first if it's closed.
 async function toggle(page) {
@@ -24,7 +24,7 @@ const red = (loc, prop = "color") => loc.evaluate((el, prop) => Number(getComput
 // Puts the middle of the navy section at the middle of the viewport.
 async function toNavy(page) {
   await page.evaluate(() => {
-    const r = document.querySelector('[data-testid="chapter-navy"]').getBoundingClientRect();
+    const r = document.querySelector("#work").getBoundingClientRect();
     window.scrollTo(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2);
   });
   await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
@@ -47,10 +47,9 @@ test("scrolling a navy section to mid-viewport turns the page navy", async ({ pa
   await toNavy(page);
   await expect(backdrop(page)).toHaveCSS("background-color", NAVY);
   // Its text turns with it, and so does all the page's content, tagged or
-  // not: the untagged section above, the privacy copy and the nav.
-  await expect(navy(page).locator("h2")).toHaveCSS("color", IVORY);
-  await expect(page.getByTestId("chapter-ivory").locator("h2")).toHaveCSS("color", IVORY);
-  await expect(page.locator("main h2").first()).toHaveCSS("color", IVORY);
+  // not: the ivory sections and the nav.
+  await expect(navy(page).locator("h2").first()).toHaveCSS("color", IVORY);
+  await expect(page.locator("#about [data-handoff-target]")).toHaveCSS("color", IVORY);
   // (The footer card is the exception: navy on an ivory surround, whatever
   // the chapter. Task 7.)
   await expect(page.locator("footer")).toHaveCSS("background-color", IVORY);
@@ -59,14 +58,60 @@ test("scrolling a navy section to mid-viewport turns the page navy", async ({ pa
   // The colours eased only while the chapter changed: at rest, a hover's
   // colour keeps its own timing.
   await expect(page.locator("html")).not.toHaveAttribute("data-chapter-switching", /.*/);
-  const props = await navy(page).locator("h2").evaluate((el) => getComputedStyle(el).transitionProperty.split(", "));
+  const props = await navy(page).locator("h2").first().evaluate((el) => getComputedStyle(el).transitionProperty.split(", "));
   expect(props).not.toContain("color");
   // Back up: ivory again.
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "ivory");
   await expect(backdrop(page)).toHaveCSS("background-color", IVORY);
-  await expect(navy(page).locator("h2")).toHaveCSS("color", NAVY);
+  await expect(navy(page).locator("h2").first()).toHaveCSS("color", NAVY);
   expect(errors).toEqual([]);
+});
+
+test("Home's chapters: Work, Skills, Timeline and Contact are navy; Hero, About and Lens are ivory", async ({ page }) => {
+  await page.goto(URL);
+  await settle(page);
+  const tags = await page.locator("main > section[id]").evaluateAll((els) => els.map((el) => [el.id, el.dataset.chapter]));
+  expect(tags).toEqual([
+    ["top", "ivory"],
+    ["about", "ivory"],
+    ["work", "navy"],
+    ["skills", "navy"],
+    ["timeline", "navy"],
+    ["lens", "ivory"],
+    ["contact", "navy"],
+  ]);
+  for (const [id, want] of [["#about", "ivory"], ["#work", "navy"], ["#skills", "navy"], ["#timeline", "navy"], ["#lens", "ivory"], ["#contact", "navy"]]) {
+    await page.evaluate((sel) => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      window.scrollTo(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2);
+    }, id);
+    await expect(page.locator("html"), id).toHaveAttribute("data-chapter-now", want);
+  }
+});
+
+test("a navy chapter's dark: styles follow the chapter, in the light theme", async ({ page }) => {
+  await page.goto(URL);
+  await settle(page);
+  await page.evaluate(() => {
+    const r = document.querySelector("#skills").getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2);
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  // The Skills terminal's panel has a lifted fill in dark.
+  const panel = page.locator("#skills [class*='font-mono'][class*='rounded-lg']").first();
+  await expect(panel).toHaveCSS("background-color", "rgb(17, 38, 70)");
+  // The Contact card is the electric blue with ivory ink, as in the dark theme.
+  await page.evaluate(() => {
+    const r = document.querySelector("#contact").getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2);
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
+  const card = page.locator("[data-contact-card]");
+  await expect(card).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(card).toHaveCSS("color", IVORY);
+  await expect(card.locator("a[href^='mailto:']").first()).toHaveCSS("background-color", IVORY);
 });
 
 test("in the dark theme a navy chapter is the deep ink", async ({ page }) => {
@@ -76,7 +121,7 @@ test("in the dark theme a navy chapter is the deep ink", async ({ page }) => {
   await expect(backdrop(page)).toHaveCSS("background-color", NAVY);
   await toNavy(page);
   await expect(backdrop(page)).toHaveCSS("background-color", DEEP);
-  await expect(navy(page).locator("h2")).toHaveCSS("color", IVORY);
+  await expect(navy(page).locator("h2").first()).toHaveCSS("color", IVORY);
 });
 
 // Toggles the theme and samples the backdrop from the moment html.dark flips:
@@ -177,8 +222,8 @@ test.describe("no JS", () => {
     await page.goto(URL);
     await expect(page.locator("html")).not.toHaveAttribute("data-chapter-now", /.*/);
     await expect(navy(page)).toHaveCSS("background-color", NAVY);
-    await expect(navy(page).locator("h2")).toHaveCSS("color", IVORY);
-    await expect(page.getByTestId("chapter-ivory").locator("h2")).toHaveCSS("color", NAVY);
+    await expect(navy(page).locator("h2").first()).toHaveCSS("color", IVORY);
+    await expect(page.locator("#about [data-handoff-target]")).toHaveCSS("color", NAVY);
     await expect(page.locator("footer [data-chapter-fixed=navy] .text-ink").first()).toHaveCSS("color", IVORY);
     await expect(page.locator("body")).toHaveCSS("background-color", IVORY);
   });

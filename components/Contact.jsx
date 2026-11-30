@@ -6,6 +6,7 @@ import { CONTACT, colomboClock } from "@/lib/contact";
 import { DecodeLabel, ScrambleText } from "./Scramble";
 import { useGrowCard } from "./useGrowCard";
 import IsoBoard from "./IsoBoard";
+import WipeLines from "./WipeLines";
 
 // § 08 Contact — the closing moment (Damian): a small electric tile under the
 // label grows right and down into a full-width card as you scroll, and shrinks
@@ -13,7 +14,12 @@ import IsoBoard from "./IsoBoard";
 // The server HTML is the full card (no JS, reduced motion) and the layout
 // never reflows. Keyboard focus inside the card holds it fully open.
 // "Ivory" text on the card is text-ivory in light mode and text-ink in dark
-// mode, because the ivory token turns navy there.
+// mode, because the ivory token turns navy there. The section is a navy
+// chapter (docs/v5/design.md § 5.2): inside one the tokens are the dark set
+// even in the light theme, and the dark: variant follows them (globals.css),
+// so the card reads the same in both themes. The headline is a WipeLines, its
+// block in the card's text colour (globals.css: the electric block would
+// vanish on the electric card).
 // The card keeps the light-mode electric (#2563EB) in dark mode too (Damian):
 // the brightened dark-mode token gives its small labels only ~3.4:1.
 // The Isometric Board in ivory glass sits beside the text (above it on
@@ -41,7 +47,7 @@ export default function Contact() {
   const mono = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
   return (
-    <section id="contact" className="relative px-6 md:px-10 pt-32 md:pt-48 pb-20 md:pb-32 border-t border-rule">
+    <section id="contact" data-chapter="navy" className="relative px-6 md:px-10 pt-32 md:pt-48 pb-20 md:pb-32 border-t border-rule">
       <DecodeLabel className="section-label">§ 08 — Contact</DecodeLabel>
 
       <div ref={cardRef} data-contact-card data-electric-card className={`mt-8 md:mt-10 rounded-lg bg-electric dark:bg-[#2563EB] ${onCard}`}>
@@ -58,11 +64,11 @@ export default function Contact() {
             </div>
 
             <div>
-              <h2 className="font-display text-5xl md:text-8xl leading-[0.92] tracking-tight">
+              <WipeLines as="h2" className="font-display text-5xl md:text-8xl leading-[0.92] tracking-tight">
                 {lead}
                 <span className="italic">{accent}</span>
                 {tail}
-              </h2>
+              </WipeLines>
               <p className="mt-6 md:mt-8 max-w-2xl text-lg md:text-xl leading-relaxed">{CONTACT.body}</p>
             </div>
 

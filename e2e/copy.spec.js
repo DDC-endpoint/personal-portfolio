@@ -9,7 +9,7 @@ const text = (loc) =>
     return (sr ? sr.textContent : el.innerText).replace(/\s+/g, " ").trim();
   });
 
-test("About, Leadership, Résumé and footer carry the approved copy", async ({ page }) => {
+test("About and footer carry the approved copy", async ({ page }) => {
   await page.goto("/");
 
   const statement = page.locator("#about p").first();
@@ -28,11 +28,6 @@ test("About, Leadership, Résumé and footer carry the approved copy", async ({ 
   expect(await text(page.locator("#about h3", { hasText: "How I work" }).locator("+ p"))).toBe(
     "Quietly obsessive about details, and fast. Most client sites go from brief to live in a couple of days. I learn fastest by shipping, and I’m always open to projects worth building."
   );
-  expect(await text(page.locator("p", { hasText: "council room" }))).toBe(
-    "Before the code, there was the council room. Years of student leadership and Rotary Interact service taught me how to organise people, run projects and deliver them for a community."
-  );
-  expect(await text(page.locator("#resume p"))).toBe("Education, coursework and current pursuits, on a single page.");
-
   const footer = page.locator("footer");
   await expect(footer).toContainText("© 2026");
   await expect(footer).toContainText("v:05");

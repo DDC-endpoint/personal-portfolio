@@ -32,7 +32,8 @@ test("card grows with scroll and shrinks back", async ({ page }, info) => {
 test("content and links", async ({ page }) => {
   await page.goto("/");
   const c = card(page);
-  await expect(c.locator("h2")).toHaveText("Got something in mind?");
+  // The headline is a WipeLines: its real text is the sr-only copy.
+  await expect(c.locator("h2 > .sr-only")).toHaveText("Got something in mind?");
   await expect(c.getByRole("link", { name: /hello@damiandc\.com/ })).toHaveAttribute("href", /^mailto:hello@damiandc\.com/);
   await expect(c.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", /^https:\/\/wa\.me\//);
   await expect(c.locator("[data-social]")).toHaveCount(4);
@@ -106,19 +107,23 @@ test("keyboard focus ring shows on the electric card", async ({ page }, info) =>
   desktopOnly(info);
   await page.goto("/");
   await cardTopAt(page, 0.2);
-  await page.locator('a:has-text("Request CV")').focus();
+  // Start on the card's email pill (the Résumé section's Request CV link,
+  // which Tab used to start from, is gone: the CV link is in the footer).
+  await page.locator("[data-contact-card] a[href^='mailto:']").first().focus();
   const seen = {};
-  for (let i = 0; i < 30 && Object.keys(seen).length < 2; i++) {
-    await page.keyboard.press("Tab");
-    const s = await page.evaluate(() => {
+  const read = () =>
+    page.evaluate(() => {
       const a = document.activeElement;
       if (!a.closest("[data-contact-card]")) return null;
       const cs = getComputedStyle(a);
       const bg = getComputedStyle(document.querySelector("[data-contact-card]")).backgroundColor;
       return { name: a.textContent, ring: cs.outlineColor, bg, radius: cs.borderTopLeftRadius, pill: a.classList.contains("rounded-full") };
     });
+  for (let i = 0; i < 30 && Object.keys(seen).length < 2; i++) {
+    const s = await read();
     if (s && /hello@/.test(s.name)) seen.email = s;
     if (s && /LinkedIn/.test(s.name)) seen.social = s;
+    await page.keyboard.press("Tab");
   }
   for (const s of Object.values(seen)) expect(s.ring).not.toBe(s.bg);
   expect(seen.email.ring).toBe("rgb(246, 246, 241)");

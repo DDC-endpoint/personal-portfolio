@@ -54,7 +54,9 @@ export function useCardDecode({ active, rootRef, canvasRef, imgRef, hasShot }) {
     ro.observe(canvas);
 
     const readColours = () => {
-      const s = getComputedStyle(document.documentElement);
+      // From the canvas, not <html>: a navy chapter (Selected Work) remaps the
+      // tokens on the page's content only, so only an element inside sees them.
+      const s = getComputedStyle(canvas);
       const v = (n) => `rgb(${s.getPropertyValue(n).trim().split(/\s+/).join(",")})`;
       colours = { mist: v("--c-mist"), electric: v("--c-electric"), font: getComputedStyle(canvas).fontFamily };
     };

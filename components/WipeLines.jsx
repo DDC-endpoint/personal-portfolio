@@ -35,7 +35,8 @@ import { WordSpan } from "./SplitLines";
 //   read from the real characters' positions, so it rides the final glyphs.
 // - When done it renders the natural flow again, the same markup as the
 //   server's, so a later resize wraps like any heading.
-// - The root's data-wipe is idle, running or done.
+// - The root's data-wipe is idle, running or done. Other props (a data-
+//   attribute, an id) go to the root as they are.
 // - Screen readers always get the real text: an sr-only copy comes first and
 //   the whole visual layer (hidden, noise or done) is aria-hidden. The same
 //   pattern as SplitLines; aria-label would name nothing on a p, div or span.
@@ -77,7 +78,7 @@ function writeSegments(segs, text) {
   }
 }
 
-export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, startEvent, startFailsafeMs = 6000 }) {
+export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, startEvent, startFailsafeMs = 6000, ...rest }) {
   const reduce = useReducedMotion();
   const ref = useRef(null);
   const words = useMemo(() => tokenize(children), [children]);
@@ -203,14 +204,14 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
 
   if (!words) {
     return (
-      <Tag ref={ref} data-wipe="done" className={className}>
+      <Tag ref={ref} data-wipe="done" className={className} {...rest}>
         {children}
       </Tag>
     );
   }
 
   return (
-    <Tag ref={ref} data-wipe={state} className={className}>
+    <Tag ref={ref} data-wipe={state} className={className} {...rest}>
       <span className="sr-only">{label}</span>
       <span aria-hidden="true" className={state === "idle" ? "block js:motion-safe:invisible" : "block"}>
         {state === "running" && run ? (

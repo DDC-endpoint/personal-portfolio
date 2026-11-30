@@ -33,9 +33,14 @@ export function useDevelop({ rootRef, canvasRef, imgRef }) {
     let t = -1, raf = 0, failed = false, disposed = false, sampleRun = 0, resample = 0;
 
     const readColours = () => {
-      const s = getComputedStyle(document.documentElement);
+      // From the canvas, not <html>: a navy chapter remaps the tokens on the
+      // page's content, never on <html> (globals.css, Chapters), so only an
+      // element inside it sees them. The tone follows the tokens: dark when
+      // the page colour here is dark (the dark theme, or a navy chapter).
+      const s = getComputedStyle(canvas);
       const v = (n) => `rgb(${s.getPropertyValue(n).trim().split(/\s+/).join(",")})`;
-      colours = { ivory: v("--c-ivory"), electric: v("--c-electric"), dark: document.documentElement.classList.contains("dark") };
+      const ivory = s.getPropertyValue("--c-ivory").trim().split(/\s+/).map(Number);
+      colours = { ivory: v("--c-ivory"), electric: v("--c-electric"), dark: ivory[0] < 128 };
     };
 
     function paint({ dots, grow }) {
@@ -152,12 +157,12 @@ export function useDevelop({ rootRef, canvasRef, imgRef }) {
     });
     ro.observe(canvas);
 
-    // The dots follow a theme change, at any point in the develop.
+    // The dots follow a theme or chapter change, at any point in the develop.
     const mo = new MutationObserver(() => {
       readColours();
       draw();
     });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-chapter-now"] });
 
     readColours();
     update();

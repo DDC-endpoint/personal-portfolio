@@ -1,6 +1,12 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:is(.dark *));
+/* dark: follows whichever token set is in effect, not only html.dark: a navy
+   chapter in the light theme takes the dark tokens (Chapters, below), so a
+   component's dark: classes have to apply inside it too. Same four contexts as
+   the dark token block: html.dark, a data-chapter-fixed="navy" element, the
+   page while ChapterBackdrop names the navy chapter (every child of body but
+   the curtain and the fixed ones), and a navy-tagged element before it runs. */
+@custom-variant dark (&:is(.dark *, [data-chapter-fixed="navy"] *, html[data-chapter-now="navy"] body > :not(.curtain, [data-chapter-fixed]) *, html:not([data-chapter-now]) [data-chapter="navy"] *));
 /* Set pre-paint by the inline script in (site)/layout.jsx when JS runs. */
 @custom-variant js (&:is(.js *));
 /* The opposite: no JS ran. For class-based start states that must not hide
@@ -224,7 +230,12 @@ html.ink-switch::view-transition-new(root) {
    ring would vanish: it takes the card's text colour instead (ivory, which is
    the ink token in dark mode), and the pill buttons keep their shape. */
 [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ivory)); }
-.dark [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ink)); }
+.dark [data-electric-card] :focus-visible,
+html[data-chapter-now="navy"] [data-electric-card] :focus-visible,
+html:not([data-chapter-now]) [data-chapter="navy"] [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ink)); }
+/* A WipeLines headline on an electric card: its block is the card's text
+   colour (the electric block would vanish on the electric card). */
+[data-electric-card] [data-wipe-block] { background-color: currentColor; }
 [data-electric-card] .rounded-full:focus-visible { border-radius: 9999px; }
 /* The nav's "Let's talk" pill keeps its shape too. */
 [data-pill]:focus-visible { border-radius: 9999px; }

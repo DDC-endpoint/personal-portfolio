@@ -14,7 +14,7 @@ import { ScrambleText } from "../Scramble";
 // the viewer fades out instead, and the page stays put (Damian, Phase 5 gate).
 // A modal dialog: focus moves to Close and Tab stays inside. The page under
 // it is locked the way the mobile menu locks it (Nav): lockScroll() (which
-// keeps the page from shifting as the scrollbar goes) and <main> inert, plus
+// keeps the page from shifting as the scrollbar goes) and <main> and the footer inert, plus
 // data-lenis-prevent so the smooth scroll ignores it. The
 // backdrop is frosted page colour, so it follows the theme (Damian).
 
@@ -45,12 +45,13 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
   // Lock the page while open; focus Close.
   useEffect(() => {
     lockScroll();
-    const mainEl = document.querySelector("main");
-    mainEl?.setAttribute("inert", "");
+    // <main> and the footer (the page's contentinfo, outside <main>).
+    const locked = [document.querySelector("main"), document.querySelector("body > footer")];
+    for (const el of locked) el?.setAttribute("inert", "");
     closeBtn.current?.focus();
     return () => {
       unlockScroll();
-      mainEl?.removeAttribute("inert");
+      for (const el of locked) el?.removeAttribute("inert");
     };
   }, []);
 
@@ -135,6 +136,7 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
       role="dialog"
       aria-modal="true"
       aria-label="Photo viewer"
+      data-chapter-fixed="ivory"
       data-lenis-prevent
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}

@@ -18,6 +18,12 @@ import { backdropRgb, chapterAt } from "@/lib/chapters";
 // the sections' bounds are measured on mount and again when the page or the
 // viewport changes size.
 //
+// A jump isn't a scroll: when the scroll position moves by more than a screen
+// and a half between two updates (a client-side back navigation restoring its
+// scroll after this mounted, a link to a far anchor with no smooth scroll),
+// the colour lands at once instead of easing across the chapters it skipped.
+// Smooth scrolling moves in small steps, so it still eases.
+//
 // A navy card or the menu uses data-chapter-fixed="navy" instead, so it
 // never turns the page navy and never follows the scroll.
 const CHAPTERS = "[data-chapter]";
@@ -36,6 +42,7 @@ export default function ChapterBackdrop() {
     let frame = 0;
     let live = false; // easing: not for the first colour, nor reduced motion
     let switching = 0;
+    let lastY = window.scrollY;
 
     const measure = () => {
       const y = window.scrollY;
@@ -49,7 +56,22 @@ export default function ChapterBackdrop() {
     const update = () => {
       const next = chapterAt(sections, window.scrollY + half);
       const isDark = root.classList.contains("dark");
+      const jumped = Math.abs(window.scrollY - lastY) > window.innerHeight * 1.5;
+      lastY = window.scrollY;
       if (next === chapter && isDark === dark) return;
+      if (live && jumped && next !== chapter) {
+        // Land at once: no transition for this change (re-armed next frame).
+        delete el.dataset.live;
+        chapter = next;
+        dark = isDark;
+        root.dataset.chapterNow = next;
+        el.style.backgroundColor = `rgb(${backdropRgb(next, isDark).join(", ")})`;
+        void el.offsetHeight;
+        requestAnimationFrame(() => {
+          if (live) el.dataset.live = "";
+        });
+        return;
+      }
       if (live && next !== chapter) {
         root.dataset.chapterSwitching = "";
         clearTimeout(switching);

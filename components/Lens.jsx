@@ -39,7 +39,7 @@ export default function Lens() {
   const { col, row } = LENS_NOTE.area;
 
   return (
-    <section id="lens" className="relative px-6 md:px-10 py-32 md:py-44 border-t border-rule">
+    <section id="lens" data-chapter="ivory" className="relative px-6 md:px-10 py-32 md:py-44 border-t border-rule">
       <div className="grid grid-cols-12 gap-6 mb-16 md:mb-24">
         <div className="col-span-12 md:col-span-3">
           <DecodeLabel className="section-label">§ 07 — Lens</DecodeLabel>

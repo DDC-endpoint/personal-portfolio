@@ -27,9 +27,9 @@ for (const path of ["/", "/portfolio", "/services", "/privacy"]) {
 }
 
 test("the card stays navy on an ivory surround while the page is in a navy chapter", async ({ page }) => {
-  await page.goto("/privacy");
-  await page.locator('[data-testid="chapter-navy"]').scrollIntoViewIfNeeded();
-  await page.locator('[data-testid="chapter-navy"]').evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.goto("/");
+  await page.locator('#work').scrollIntoViewIfNeeded();
+  await page.locator('#work').evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
   const footer = page.locator("footer");
   await expect(footer).toHaveCSS("background-color", IVORY);

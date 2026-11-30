@@ -307,10 +307,10 @@ test.describe("no JS", () => {
 });
 
 test("the nav reads on a navy chapter", async ({ page }) => {
-  await page.goto("/privacy");
+  await page.goto("/");
   await settle(page);
   await page.evaluate(() => {
-    const r = document.querySelector('[data-testid="chapter-navy"]').getBoundingClientRect();
+    const r = document.querySelector('#work').getBoundingClientRect();
     window.scrollTo(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2);
   });
   await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");

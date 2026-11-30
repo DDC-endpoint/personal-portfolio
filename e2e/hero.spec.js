@@ -710,7 +710,7 @@ test.describe("the exit", () => {
     expect(await handoffs(page)).toBe(1);
   });
 
-  test("reduced motion: no exit animation, the hero rests, and the handoff still fires", async ({ browser }, info) => {
+  test("reduced motion: no exit animation, the hero rests, and no handoff is needed", async ({ browser }, info) => {
     const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport });
     const page = await ctx.newPage();
@@ -720,8 +720,12 @@ test.describe("the exit", () => {
     await scrollToShare(page, 0.5);
     expect(await opacity(page)).toBe(1);
     expect(await coverScale(page)).toBe(0);
+    // About's manifesto is a finished WipeLines from the start under reduced
+    // motion (Task 16), and the handoff doesn't fire once About's wipe is
+    // done, so nothing is waiting for it.
+    await expect(page.locator("#about [data-wipe]").first()).toHaveAttribute("data-wipe", "done");
     await scrollToShare(page, 0.9);
-    expect(await handoffs(page)).toBe(1);
+    expect(await handoffs(page)).toBe(0);
     await ctx.close();
   });
 
