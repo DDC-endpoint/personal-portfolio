@@ -31,13 +31,13 @@ test("the server HTML has the name, the photo with its srcset, the lede and no c
   const img = section.match(/<img[^>]*data-hero-photo[^>]*>/)[0];
   const srcset = img.match(/srcSet="([^"]+)"|srcset="([^"]+)"/i).slice(1).find(Boolean);
   expect(srcset).toContain("hoodie@640.webp");
-  expect(srcset).toContain("hoodie@1000.webp");
+  expect(srcset).toContain("hoodie@800.webp");
   expect(img).toMatch(/fetchpriority="high"/i);
   expect(img).not.toMatch(/loading="lazy"/);
   // The LCP image is preloaded in <head>, at high priority, with the same srcset.
   const preload = html.match(/<link[^>]*rel="preload"[^>]*as="image"[^>]*>|<link[^>]*as="image"[^>]*rel="preload"[^>]*>/)?.[0];
   expect(preload).toBeTruthy();
-  expect(preload).toMatch(/imagesrcset="[^"]*hoodie@1000\.webp/i);
+  expect(preload).toMatch(/imagesrcset="[^"]*hoodie@800\.webp/i);
   expect(preload).toMatch(/fetchpriority="high"/i);
   // The V3 portrait's fetch preload is gone (portrait.webp stays only as
   // the Person image in the structured data).
@@ -98,6 +98,27 @@ test("desktop: the photo overlaps the name, which sits behind the shoulders", as
   expect(words[0].right).toBeLessThan(words[1].left);
 });
 
+// Revisions 2026-12-01 § 3 → Crop: the cut-out's own edge is the photo's
+// edge. The only mask is a short fade at the very bottom, where the frame cuts
+// the body at the chest; nothing fades the sides.
+test("the photo has a clean edge: no side fade, only a short fade at the bottom", async ({ page }) => {
+  await page.goto("/");
+  await arrived(page);
+  const mask = await photo(page).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return s.maskImage || s.webkitMaskImage;
+  });
+  const gradients = mask.match(/linear-gradient\(/g) ?? [];
+  expect(gradients, mask).toHaveLength(1);
+  // One vertical gradient (to top), never a horizontal one.
+  expect(mask).toMatch(/^linear-gradient\(to top|^linear-gradient\(0deg/);
+  expect(mask).not.toMatch(/to right|to left|90deg|270deg/);
+  // Short and tight: opaque from at most 8% up.
+  const stop = Number(mask.match(/rgb\(0, 0, 0\) ([\d.]+)%/)?.[1]);
+  expect(stop).toBeGreaterThan(0);
+  expect(stop).toBeLessThanOrEqual(8);
+});
+
 test("a resize to a phone and back puts the photo and the name back", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   const errors = trackErrors(page);
@@ -117,7 +138,8 @@ test("a resize to a phone and back puts the photo and the name back", async ({ p
 
 test.describe("the arrival", () => {
   // Records, at the moment the curtain starts to lift, whether the photo has
-  // painted (loaded, opaque, visible) and is covered; and when
+  // painted (loaded, opaque, visible) and is covered (it waits in place under
+  // the page-coloured cover, so it's the LCP element); and when
   // "ddc:hero-drawn" fires.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -141,7 +163,7 @@ test.describe("the arrival", () => {
     });
   });
 
-  test("the photo paints under the curtain; the wipe uncovers it and the name rises after the lift", async ({ page }) => {
+  test("the photo paints under the curtain, covered; the cover goes and the name rises after the lift", async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto("/");
     await arrived(page);
@@ -149,16 +171,67 @@ test.describe("the arrival", () => {
     expect(at.loaded).toBe(true);
     expect(at.opacity).toBe("1");
     expect(at.visibility).toBe("visible");
-    expect(at.cover).toBeGreaterThan(0.99); // covered, until the wipe
+    expect(at.cover).toBeGreaterThan(0.99); // covered, until the rise starts
     expect(at.lineY).toBeGreaterThan(1); // below its line mask
-    // At rest: uncovered, the name up, the block gone, nothing still animating.
+    // At rest: uncovered, in place, the name up, nothing still animating.
     expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+    await expect(page.locator("[data-hero-rise]")).toHaveCSS("transform", "none");
     await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     expect(await hero(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     expect(errors).toEqual([]);
   });
 
-  test("the wipe and the rises are transforms (and opacity) only", async ({ page }) => {
+  // Revisions 2026-12-01 § 3 → Arrival: the photo rises from below the bottom
+  // of the screen into place, in about a second, on a soft ease-out. Each
+  // frame of the rise: its time and the photo's box (the stage's box at rest).
+  test("the photo rises from below the screen's bottom edge and lands on its rest box in about 1 s", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => {
+      window.__rise = { frames: [], uncoveredBefore: false };
+      const step = () => {
+        const h = document.querySelector("#top[data-hero]");
+        const img = h?.querySelector("[data-hero-photo]"), rise = h?.querySelector("[data-hero-rise]");
+        if (h?.dataset.arrival === "playing" && img && rise) {
+          const a = rise.getAnimations()[0];
+          const r = img.getBoundingClientRect();
+          window.__rise.frames.push({ t: a ? Number(a.currentTime) : null, top: r.top, left: r.left, width: r.width, height: r.height, vh: innerHeight });
+        }
+        if (h?.dataset.arrival !== "done") requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    await page.goto("/");
+    await arrived(page);
+    const rest = await box(photo(page));
+    const stage = await box(page.locator("[data-hero-stage]"));
+    const { frames } = await page.evaluate(() => window.__rise);
+    expect(frames.length).toBeGreaterThan(3);
+    // It starts with the photo's top at (or below) the screen's bottom edge.
+    const first = frames[0];
+    expect(first.t ?? 0).toBeLessThan(50);
+    expect(first.top).toBeGreaterThanOrEqual(first.vh - 0.5);
+    // It only ever moves up, and only vertically.
+    for (let i = 1; i < frames.length; i++) {
+      expect(frames[i].top).toBeLessThanOrEqual(frames[i - 1].top + 0.5);
+      expect(Math.abs(frames[i].left - rest.left)).toBeLessThanOrEqual(0.5);
+    }
+    // From 1 s into the rise it's within 2 px of its rest box, which is the
+    // stage's own box.
+    const landed = frames.filter((f) => f.t !== null && f.t >= ARRIVAL.rise[1] * 1000);
+    expect(landed.length).toBeGreaterThan(0);
+    for (const f of landed) for (const k of ["top", "left", "width", "height"]) expect(Math.abs(f[k] - rest[k]), `${k} @ ${f.t} ms`).toBeLessThanOrEqual(2);
+    for (const k of ["top", "left", "width", "height"]) expect(Math.abs(rest[k] - stage[k]), k).toBeLessThanOrEqual(0.5);
+    // Halfway through it's well on its way up (an ease-out), but not there.
+    const mid = frames.find((f) => f.t !== null && f.t >= 450 && f.t <= 600);
+    if (mid) {
+      const share = (first.top - mid.top) / (first.top - rest.top);
+      expect(share).toBeGreaterThan(0.6);
+      expect(share).toBeLessThan(1);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("the rise and the name's rises are transforms (and opacity) only", async ({ page }) => {
     await page.goto("/");
     await expect(hero(page)).toHaveAttribute("data-arrival", "playing", { timeout: 15_000 });
     const props = await hero(page).evaluate((el) =>
@@ -257,6 +330,7 @@ test.describe("reduced motion", () => {
     await page.goto("/");
     await arrived(page);
     expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+    await expect(page.locator("[data-hero-rise]")).toHaveCSS("transform", "none");
     await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     await expect(hud(page)).toContainText("Building websites");
     expect(await hero(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
@@ -273,6 +347,7 @@ test("without JS: the photo, the name and the lede show, uncovered", async ({ br
   await expect(name(page)).toBeVisible();
   await expect(hero(page).getByText(/Creative technologist/)).toBeVisible();
   expect((await box(page.locator("[data-hero-cover]"))).width).toBeLessThan(1);
+  await expect(page.locator("[data-hero-rise]")).toHaveCSS("transform", "none");
   await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
   await ctx.close();
 });
@@ -318,6 +393,39 @@ test.describe("the headset", () => {
     // The still is kept in place but hidden while the scene is live.
     await expect(page.locator('[data-hero-stage] img[src*="headset-still"]')).toBeHidden();
     expect(errors).toEqual([]);
+  });
+
+  // Revisions 2026-12-01 § 3: on the head-and-shoulders crop the headset reads
+  // about 1.4× bigger. Its drawn lines' width (the canvas shown vs hidden),
+  // against V5's first cut, measured the same way at the same viewports:
+  // 337 px at 1440 × 900, 207 px at 390 × 844.
+  test("reads at least 1.35× the first cut's width (stage canvas)", async ({ page }, info) => {
+    const FIRST_CUT = { desktop: 337, mobile: 207 }[info.project.name];
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await drawn(page);
+    const shot = async (on) => {
+      await page.locator("[data-stage]").evaluate((el, on) => (el.style.visibility = on ? "" : "hidden"), on);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return page.locator("[data-hero-stage]").screenshot({ animations: "disabled", scale: "css" });
+    };
+    const a = await sharp(await shot(true)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const b = await raw(await shot(false));
+    const { width: W, height: H } = a.info;
+    let x0 = W, x1 = -1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        if (Math.abs(a.data[i] - b[i]) + Math.abs(a.data[i + 1] - b[i + 1]) + Math.abs(a.data[i + 2] - b[i + 2]) > 24) {
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+        }
+      }
+    }
+    expect(x1 - x0 + 1).toBeGreaterThanOrEqual(FIRST_CUT * 1.35);
+    // Still on the stage, not past its sides.
+    expect(x0).toBeGreaterThan(0);
+    expect(x1).toBeLessThan(W - 1);
   });
 
   test("?tier=lite shows the still instead", async ({ page }) => {
@@ -452,12 +560,12 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
-  // Each frame: is the still showing over a stage the wipe has (partly)
-  // uncovered (ms after the lift), and when does the scene go live and the
-  // headset finish drawing?
+  // Each frame: is the still showing over a stage that's no longer covered
+  // (ms after the lift: the cover goes as the rise starts), and when does the
+  // scene go live and the headset finish drawing?
   const watchStill = (page) =>
     page.addInitScript(() => {
-      window.__still = { shownAfterWipe: [], live: undefined, drawn: undefined };
+      window.__still = { shownUncovered: [], live: undefined, drawn: undefined };
       const step = () => {
         const img = document.querySelector('[data-hero-stage] img[src*="headset-still"]');
         const cover = document.querySelector("[data-hero-cover]");
@@ -466,7 +574,7 @@ test.describe("the headset", () => {
         if (img && cover && sc) {
           const s = getComputedStyle(img);
           const uncovered = new DOMMatrix(getComputedStyle(cover).transform).a < 0.999;
-          if (uncovered && s.visibility === "visible" && Number(s.opacity) > 0.01) window.__still.shownAfterWipe.push(performance.now() - (window.__liftAt ?? 0));
+          if (uncovered && s.visibility === "visible" && Number(s.opacity) > 0.01) window.__still.shownUncovered.push(performance.now() - (window.__liftAt ?? 0));
           if (sc.dataset.scene === "live") window.__still.live ??= performance.now();
           if (document.querySelector("[data-hero-stage]").dataset.headset === "drawn") window.__still.drawn ??= performance.now();
         }
@@ -475,13 +583,13 @@ test.describe("the headset", () => {
       requestAnimationFrame(step);
     });
 
-  test("full tier: the still never shows after the wipe; the headset draws on", async ({ page }) => {
+  test("full tier: the still never shows once the cover goes; the headset draws on", async ({ page }) => {
     const errors = trackErrors(page);
     await watchStill(page);
     await page.goto("/?tier=full");
     await drawn(page);
     const w = await page.evaluate(() => window.__still);
-    expect(w.shownAfterWipe).toEqual([]);
+    expect(w.shownUncovered).toEqual([]);
     // Drawn on: it finishes about a draw's length after the scene goes live.
     expect(w.drawn - w.live).toBeGreaterThan(timing(ARRIVAL.draw).duration * 0.5);
     expect(errors).toEqual([]);
@@ -504,8 +612,8 @@ test.describe("the headset", () => {
     const w = await page.evaluate(() => window.__still);
     // Hidden until the failsafe (counted from the reveal, which comes a
     // little after the lift starts), then shown.
-    expect(w.shownAfterWipe.length).toBeGreaterThan(0);
-    expect(Math.min(...w.shownAfterWipe)).toBeGreaterThan(stillFailsafeMs() - 300);
+    expect(w.shownUncovered.length).toBeGreaterThan(0);
+    expect(Math.min(...w.shownUncovered)).toBeGreaterThan(stillFailsafeMs() - 300);
     // No erase: the headset is whole by the frame the scene goes live.
     expect(w.drawn).toBeLessThanOrEqual(w.live + 50);
     await expect(still).toBeHidden();
@@ -537,8 +645,10 @@ test.describe("the headset", () => {
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
     const bb = await page.locator("[data-hero-stage]").boundingBox();
     const at = (fx, fy) => [bb.x + bb.width * fx, bb.y + bb.height * fy];
-    // A crop round the left cup, and the pixels in it that differ from `before`.
-    const clip = { x: bb.x + bb.width * 0.14, y: bb.y + bb.height * 0.2, width: bb.width * 0.3, height: bb.height * 0.26 };
+    // A crop round the left cup, and the pixels in it that differ from `before`
+    // (stage fractions, on the head-and-shoulders fit: the cup spans about
+    // x 0.13–0.31, y 0.40–0.68).
+    const clip = { x: bb.x + bb.width * 0.1, y: bb.y + bb.height * 0.36, width: bb.width * 0.26, height: bb.height * 0.34 };
     const crop = async () => {
       await frames(page);
       return raw(await page.screenshot({ clip }));
@@ -549,8 +659,8 @@ test.describe("the headset", () => {
     await page.waitForTimeout(900);
     const before = await crop();
     // Mid-sweep: the pointer has just crossed the cup.
-    await page.mouse.move(...at(0.1, 0.33));
-    await page.mouse.move(...at(0.3, 0.33), { steps: 12 });
+    await page.mouse.move(...at(0.08, 0.52));
+    await page.mouse.move(...at(0.26, 0.52), { steps: 12 });
     expect(changedPixels(before, await crop())).toBeGreaterThan(300);
     // Resting on it for a second: held.
     await page.waitForTimeout(1000);
@@ -568,7 +678,7 @@ test.describe("the headset", () => {
     const P = SCAN.periodS * 1000, S = SCAN.sweepS * 1000;
     const phase = () => page.evaluate((P) => (performance.now() - window.__drawnAt) % P, P);
     await page.waitForFunction((P) => { const ph = (performance.now() - window.__drawnAt) % P; return ph > 300 && ph < 450; }, P, { polling: "raf", timeout: 10_000 });
-    await page.mouse.move(...at(0.3, 0.335));
+    await page.mouse.move(...at(0.26, 0.525));
     await page.waitForFunction(([P, from]) => (performance.now() - window.__drawnAt) % P > from, [P, S + 250], { polling: "raf", timeout: 10_000 });
     const n0 = await page.evaluate(() => window.__draws.length);
     await page.waitForFunction(([P, to]) => (performance.now() - window.__drawnAt) % P > to, [P, P - 400], { polling: "raf", timeout: 10_000 });

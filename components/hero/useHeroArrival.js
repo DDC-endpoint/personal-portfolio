@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { onReveal } from "@/lib/motion";
-import { ARRIVAL, EASE_CSS, FADE_S, lineWindow, timing } from "@/lib/heroArrival";
+import { ARRIVAL, EASE_CSS, FADE_S, RISE_EASE_CSS, lineWindow, riseFrom, timing } from "@/lib/heroArrival";
 import { LABEL_MS, TICK_MS, scrambleText } from "@/lib/decode";
 
 // Plays the hero's arrival (lib/heroArrival.js) once the curtain clears
@@ -11,8 +11,11 @@ import { LABEL_MS, TICK_MS, scrambleText } from "@/lib/decode";
 // compositor while the main thread is busy with the lift and the 3D stage's
 // chunk. The start states are CSS (globals.css → "The hero"), set only with
 // JS and motion allowed, so the server HTML and no-JS visitors get the
-// finished hero. The photo itself is never hidden: it paints under the
-// curtain, and an ivory cover over it is what the wipe takes away.
+// finished hero. The photo is never hidden by opacity: it paints in place
+// under the curtain, under a page-coloured cover (so it's the LCP element);
+// as the arrival starts, the cover goes (its CSS hold ends with the hero's
+// data-arrival) and in the same frame the rise puts the photo, the glow and
+// the headset ([data-hero-rise]) with their top on the screen's bottom edge.
 //
 // The hero's data-arrival says where it is: (none) → "playing" → "done".
 // At "done" the CSS start states stop applying and the animations are
@@ -83,12 +86,13 @@ export function useHeroArrival(ref) {
       };
       // 1. The corner brackets draw in from their corners.
       for (const el of q("[data-hud-bracket]")) run(el, [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], ARRIVAL.brackets);
-      // 2. The electric block sweeps the stage: the ivory cover shrinks to
-      //    the right as the block rides its left edge, growing in and out.
-      const [cover] = q("[data-hero-cover]"), [block] = q("[data-hero-block]"), [bar] = q("[data-hero-bar]");
-      run(cover, [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }], ARRIVAL.wipe);
-      run(block, [{ transform: "translateX(0%)" }, { transform: "translateX(100%)" }], ARRIVAL.wipe);
-      run(bar, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)", offset: 0.12 }, { transform: "scaleX(1)", offset: 0.75 }, { transform: "scaleX(0)" }], ARRIVAL.wipe, "linear");
+      // 2. The photo rises from below the screen into place. The stage
+      //    itself never moves, so its box is where the photo comes to rest.
+      const [rise] = q("[data-hero-rise]"), [stage] = q("[data-hero-stage]");
+      if (rise && stage) {
+        const from = riseFrom(stage.getBoundingClientRect().top, window.innerHeight);
+        run(rise, [{ transform: `translateY(${from}px)` }, { transform: "translateY(0)" }], ARRIVAL.rise, RISE_EASE_CSS);
+      }
       // 3. The name's lines rise behind their masks, one after the other.
       const lines = q("[data-hero-line]");
       lines.forEach((el, i) => run(el, [{ transform: "translateY(110%)" }, { transform: "translateY(0)" }], lineWindow(i, lines.length)));

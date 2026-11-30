@@ -3,7 +3,7 @@ import {
   MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { SCAN } from "@/lib/headsetFit";
+import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
 import { TRAIL } from "@/lib/trail";
 
 // The hero headset's two renders of one model (docs/v5/design.md § 6.1),
@@ -234,6 +234,12 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     g.applyMatrix4(o.matrixWorld);
     parts[o.name] = g;
   });
+  // The visor, bigger than the model's (lib/headsetFit.js → VISOR_FIT), for
+  // the occluder, the wireframe and the in-game layer alike.
+  if (parts.visor) {
+    const [x, y, z] = VISOR_FIT.about, s = VISOR_FIT.scale;
+    parts.visor.translate(-x, -y, -z).scale(s, s, s).translate(x, y, z);
+  }
   const names = Object.keys(parts);
   const visible = names.filter((n) => n !== "headProxy");
 

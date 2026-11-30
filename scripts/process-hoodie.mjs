@@ -1,5 +1,6 @@
 // V5 hero cut-out: turns the navy-hoodie portrait into a keyed, metadata-free
-// WebP with alpha at two widths (public/hero/hoodie@1000.webp, @640.webp).
+// WebP with alpha at two widths (public/hero/hoodie@800.webp, @640.webp),
+// framed head and shoulders, cut at the chest (FRAME below).
 // The keying uses scripts/lib/keying.mjs
 // (corner-median background, flood fill from the frame border), then adds a
 // matte for the edge band so hair and ears carry no grey fringe on ivory or
@@ -21,12 +22,22 @@ if (!SRC) {
   process.exit(1);
 }
 
-// Source is 1122×1402, already 4:5 within a pixel. Trim to an exact 4:5 box
-// that keeps the bottom edge, so the shoulders sit on the frame's bottom edge
-// and the ~120 px above the hair stays as headroom for the 3D headset band.
+// Source is 1122×1402, already 4:5 within a pixel. The keying runs on an exact
+// 4:5 box of it (CROP, the "base"): its constants were tuned there.
 const SRC_W = 1122, SRC_H = 1402;
 const CROP = { left: 1, top: 2, width: 1120, height: 1400 };
-const WIDTHS = [1000, 640];
+// The output frame, in base px (revisions 2026-12-01 § 3 → Crop): head and
+// shoulders, 1.4× closer than the whole base (800 × 1000, still 4:5), centred
+// on the head (x ≈ 573) and cut at the chest. Its top runs PAD px above the
+// source's own top edge, filled transparent: the headroom for the 3D
+// headset's band, and it brings the cut low enough that the shoulders meet
+// the frame's sides only in its last few percent (the hero's short bottom
+// fade, globals.css → .hero-photo, takes them). The headset's fit follows
+// this frame (lib/headsetFit.js → HEADSET_FIT).
+const PAD = 120;
+const FRAME = { left: 173, top: -PAD, width: 800, height: 1000 };
+// The frame's native width, and a smaller one for phones.
+const WIDTHS = [800, 640];
 const OUT_DIR = fileURLToPath(new URL("../public/hero/", import.meta.url));
 
 // Keying constants.
@@ -274,12 +285,29 @@ for (let L = 0; L < BLEED && front.length; L++) {
 const alpha = Buffer.alloc(N);
 for (let i = 0; i < N; i++) alpha[i] = rgba[i * 4 + 3];
 
+// 6. Frame: copy FRAME out of the base, transparent (alpha 0, colour 0)
+// where it runs past the base's edges (the headroom above).
+const FW = FRAME.width, FH = FRAME.height;
+const frameRgb = Buffer.alloc(FW * FH * 3);
+const frameAlpha = Buffer.alloc(FW * FH);
+for (let y = 0; y < FH; y++) {
+  const by = y + FRAME.top;
+  if (by < 0 || by >= H) continue;
+  for (let x = 0; x < FW; x++) {
+    const bx = x + FRAME.left;
+    if (bx < 0 || bx >= W) continue;
+    const i = by * W + bx, j = y * FW + x;
+    frameRgb[j * 3] = rgb[i * 3]; frameRgb[j * 3 + 1] = rgb[i * 3 + 1]; frameRgb[j * 3 + 2] = rgb[i * 3 + 2];
+    frameAlpha[j] = alpha[i];
+  }
+}
+
 await mkdir(OUT_DIR, { recursive: true });
 for (const w of WIDTHS) {
   const out = `${OUT_DIR}hoodie@${w}.webp`;
   const h = (w * 5) / 4;
-  const colour = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).resize(w, h).raw().toBuffer();
-  const a = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).resize(w, h).extractChannel(0).raw().toBuffer();
+  const colour = await sharp(frameRgb, { raw: { width: FW, height: FH, channels: 3 } }).resize(w, h).raw().toBuffer();
+  const a = await sharp(frameAlpha, { raw: { width: FW, height: FH, channels: 1 } }).resize(w, h).extractChannel(0).raw().toBuffer();
   if (colour.length !== w * h * 3 || a.length !== w * h) throw new Error("unexpected resize buffer shape");
   const joined = Buffer.alloc(w * h * 4);
   for (let i = 0; i < w * h; i++) {
@@ -291,4 +319,4 @@ for (const w of WIDTHS) {
     .toFile(out);
   console.log(`${out}: ${w}×${h}`);
 }
-console.log(`crop ${JSON.stringify(CROP)}, backdrop ${bg.join(",")}`);
+console.log(`crop ${JSON.stringify(CROP)}, frame ${JSON.stringify(FRAME)}, backdrop ${bg.join(",")}`);

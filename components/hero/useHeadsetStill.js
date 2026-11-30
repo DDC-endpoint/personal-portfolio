@@ -10,8 +10,8 @@ import { stillFailsafeMs } from "@/lib/headsetFit";
 //   (none)   lite tier, reduced motion (tier "none"), no JS, and the server
 //            HTML: the still shows, as it always has;
 //   "wait"   the full tier: the live headset is on its way and draws itself
-//            on, so the still stays hidden (the arrival's wipe must not
-//            uncover a finished headset the scene then erases);
+//            on, so the still stays hidden (the photo must not rise in
+//            with a finished headset the scene then erases);
 //   "shown"  the scene came late (not live by the end of ARRIVAL.draw plus
 //            STILL_GRACE_S after the reveal), or the tier dropped (a slow
 //            device, a lost context, a scene that failed): the still fades

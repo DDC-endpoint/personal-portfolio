@@ -572,6 +572,7 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    name's two lines take 1.76 × its size (2 × 0.84 line height, plus the
    masks' padding). */
 [data-hero] {
+  --photo-fade: 7%;
   --hud-x: 24px;
   --hud-top: 100px;
   --hud-bottom: 16px;
@@ -600,13 +601,13 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   }
 }
 
-/* The cut-out's sleeves run off the photo's sides, so its lower sides are
-   straight: they and the bottom edge fade into the page instead. */
+/* The cut-out's own edge is the photo's edge: no fade on the sides. Only
+   the very bottom, where the frame cuts the body at the chest (and the
+   shoulders meet the frame's sides, in its last few percent), fades out,
+   short and tight (revisions 2026-12-01 § 3 → Crop). */
 .hero-photo {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to top, transparent, #000 11%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to top, transparent, #000 11%);
-  mask-composite: intersect;
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--photo-fade));
+  mask-image: linear-gradient(to top, transparent, #000 var(--photo-fade));
 }
 /* Dark theme: a faint electric glow behind the shoulders. */
 .hero-glow { background: radial-gradient(55% 40% at 50% 68%, rgb(var(--c-electric) / 0.16), transparent 72%); }
@@ -615,8 +616,8 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    build ever sets data-still (lib/headsetFit.js → sceneFlags). */
 [data-hero][data-still] :is([data-hero-photo], .hero-glow, [data-hud]) { visibility: hidden; }
 
-/* The wipe's parts and the XP fill, at rest (and without JS): the cover and
-   the block are gone, the bar is filled. */
+/* The exit wipe's parts and the XP fill, at rest (and without JS): the
+   cover and the block are gone, the bar is filled. */
 [data-hero-cover] { transform: scaleX(0); transform-origin: right; }
 [data-hero-bar] { transform: scaleX(0); }
 [data-hud-fill] { transform: scaleX(var(--xp, 1)); }
@@ -636,12 +637,15 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    does. The arrival's WAAPI animations sit above these and take over. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .js [data-hero]:not([data-arrival="done"]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
-  .js [data-hero]:not([data-arrival="done"]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
+  .js [data-hero]:not([data-arrival]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-bracket] { animation: hero-hold-bracket 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) :is([data-hud-decode], [data-hud-fade], [data-hud-hint]) { animation: hero-hold-fade 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-fill] { animation: hero-hold-fill 15s step-end; }
 }
 @keyframes hero-hold-rise { from, to { transform: translateY(110%); } }
+/* Until the arrival starts, the photo waits in place under the page-coloured
+   cover, so it paints (and counts as the LCP element) under the curtain; the
+   rise then starts it below the screen in the same frame the cover goes. */
 @keyframes hero-hold-cover { from, to { transform: scaleX(1); } }
 @keyframes hero-hold-bracket { from, to { transform: scale(0); opacity: 0; } }
 @keyframes hero-hold-fade { from, to { opacity: 0; } }

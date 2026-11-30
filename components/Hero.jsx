@@ -36,17 +36,19 @@ const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the p
 // draws components/hero/HeadsetScene.jsx there on the "full" tier; every
 // other case (no JS, reduced motion, no WebGL, a weak device) gets the still,
 // public/hero/headset-still.webp (scripts/render-headset-still.mjs). The
-// still sits under the arrival's cover, so the wipe uncovers it with the
-// photo; on the full tier it waits hidden for the live headset instead, and
-// fades in only if the scene is late or gone (components/hero/
-// useHeadsetStill.js → the stage's data-headset-still). In development,
-// ?still=1 hides the photo and the HUD for that script's capture
-// (lib/headsetFit.js → sceneFlags).
+// still rides in [data-hero-rise] with the photo, so it arrives with it; on
+// the full tier it waits hidden for the live headset instead, and fades in
+// only if the scene is late or gone (components/hero/useHeadsetStill.js →
+// the stage's data-headset-still). In development, ?still=1 hides the photo
+// and the HUD for that script's capture (lib/headsetFit.js → sceneFlags).
 //
-// The photo is the LCP element: preloaded at high priority (app/(site)/
-// page.jsx), in the server HTML with its srcset, and never hidden. It paints
-// under the curtain; the arrival's block wipe only takes away the ivory cover
-// laid over it.
+// The photo: head and shoulders, cut at the chest (scripts/process-hoodie.mjs
+// → FRAME). Preloaded at high priority (app/(site)/page.jsx), in the server
+// HTML with its srcset, never hidden by opacity. It paints under the
+// curtain, under the page-coloured cover; the arrival (components/hero/
+// useHeroArrival.js) takes the cover away and raises [data-hero-rise] (the
+// glow, the photo and the headset) from below the screen's bottom edge into
+// place. The stage itself never moves, so its box is the photo's rest box.
 export default function Hero() {
   const ref = useRef(null);
   const stageRef = useRef(null);
@@ -93,49 +95,55 @@ export default function Hero() {
         data-headset-still={headsetStill ?? undefined}
         className="group/stage relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
       >
-        {/* Dark theme only: a faint electric glow behind the shoulders, so
-            the navy hoodie doesn't sink into the navy page. */}
-        <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
-        <img
-          data-hero-photo=""
-          src={HERO_PHOTO.src}
-          srcSet={HERO_PHOTO.srcSet}
-          sizes={HERO_PHOTO.sizes}
-          width={HERO_PHOTO.width}
-          height={HERO_PHOTO.height}
-          fetchPriority="high"
-          alt="Damian De Cruz in a navy hoodie"
-          draggable={false}
-          className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
-        />
-        {/* The headset: live 3D, or the still (lines only, so the dark
-            theme lifts it to its own ink-faint). */}
-        <div className="absolute inset-0">
-          <SceneView
-            className="h-full w-full"
-            label={HEADSET_LABEL}
-            fallback={
-              <img
-                src={asset("/hero/headset-still.webp")}
-                width={1000}
-                height={1250}
-                alt={HEADSET_LABEL}
-                // Low, so the photo (same box, preloaded high) paints first
-                // and stays the LCP element.
-                fetchPriority="low"
-                decoding="async"
-                draggable={false}
-                style={{ transition: `opacity ${FADE_S}s linear` }}
-                className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
-              />
-            }
-          >
-            <HeadsetScene stageRef={stageRef} exit={exit} />
-          </SceneView>
+        {/* What the arrival raises from below the screen, as one: the
+            glow, the photo and the headset. */}
+        <div data-hero-rise="" className="absolute inset-0">
+          {/* Dark theme only: a faint electric glow behind the shoulders, so
+              the navy hoodie doesn't sink into the navy page. */}
+          <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
+          <img
+            data-hero-photo=""
+            src={HERO_PHOTO.src}
+            srcSet={HERO_PHOTO.srcSet}
+            sizes={HERO_PHOTO.sizes}
+            width={HERO_PHOTO.width}
+            height={HERO_PHOTO.height}
+            fetchPriority="high"
+            alt="Damian De Cruz in a navy hoodie"
+            draggable={false}
+            className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
+          />
+          {/* The headset: live 3D, or the still (lines only, so the dark
+              theme lifts it to its own ink-faint). */}
+          <div className="absolute inset-0">
+            <SceneView
+              className="h-full w-full"
+              label={HEADSET_LABEL}
+              fallback={
+                <img
+                  src={asset("/hero/headset-still.webp")}
+                  width={1000}
+                  height={1250}
+                  alt={HEADSET_LABEL}
+                  // Low, so the photo (same box, preloaded high) paints first
+                  // and stays the LCP element.
+                  fetchPriority="low"
+                  decoding="async"
+                  draggable={false}
+                  style={{ transition: `opacity ${FADE_S}s linear` }}
+                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
+                />
+              }
+            >
+              <HeadsetScene stageRef={stageRef} exit={exit} />
+            </SceneView>
+          </div>
         </div>
-        {/* The arrival's wipe: an ivory cover over the photo, taken away to
-            the right as an electric block rides its edge. Both transforms;
-            both off in the server HTML (globals.css). */}
+        {/* The cover: page-coloured, over the photo until the arrival
+            starts (globals.css → hero-hold-cover); and the scroll exit's
+            wipe (components/hero/useHeroExit.js), grown over the photo as
+            an electric block rides its edge. Both transforms; both off at
+            rest and in the server HTML (globals.css). */}
         <div aria-hidden="true" data-hero-clip="" className="pointer-events-none absolute inset-0 overflow-hidden">
           <div data-hero-cover="" className="absolute inset-0 bg-ivory" />
           <div data-hero-block="" className="absolute inset-0">

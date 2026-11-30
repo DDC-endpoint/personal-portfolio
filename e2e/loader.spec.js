@@ -342,9 +342,10 @@ test("/services' and /portfolio's headings wait for the lift", async ({ page }) 
 test.describe("every load (timing-dependent)", () => {
   test.describe.configure({ retries: 2 });
 
-  // The photo is covered (the wipe's ivory cover) until the arrival, on a
-  // reload and on a change to Home: never shown bare and then covered.
-  test("the photo stays covered until its wipe, on a reload or a change to Home", async ({ page }) => {
+  // The photo is covered (the page-coloured cover) until the arrival starts
+  // its rise, on a reload and on a change to Home: never shown bare in place
+  // and then raised from below.
+  test("the photo stays covered until its rise, on a reload or a change to Home", async ({ page }) => {
     const sample = () => {
       window.__bareBefore = false;
       const tick = () => {
