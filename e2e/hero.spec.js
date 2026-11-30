@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { trackErrors } from "./helpers";
 import { SCAN, stillFailsafeMs } from "../lib/headsetFit.js";
 import { ARRIVAL, timing } from "../lib/heroArrival.js";
+import { TRAIL } from "../lib/trail.js";
 
 // The V5 hero (docs/v5/design.md § 6.1, plan Task 12): the hoodie photo, the
 // giant name, the light HUD and the arrival after the curtain clears.
@@ -406,18 +407,26 @@ test.describe("the headset", () => {
     await page.goto("/?tier=full");
     await drawn(page);
     // The in-game layer is readied on idle after the draw (its light bake
-    // draws too): measure the first whole scan period after that, its sweep
-    // then its rest, with a margin each side. Periods run from the draw's end.
+    // draws too), and the ghost loop starts then (no pointer is on the stage):
+    // its swoop, and its trail's decay, draw. So measure a whole scan period
+    // whose rest falls inside the ghost's rest, its sweep then its rest, with a
+    // margin each side. Periods run from the draw's end.
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 15_000 });
     const P = SCAN.periodS * 1000, S = SCAN.sweepS * 1000;
     const { drawnAt, warmAt } = await page.evaluate(() => ({ drawnAt: window.__drawnAt, warmAt: window.__warmAt }));
-    const k = Math.ceil((warmAt - drawnAt + 100) / P);
+    const w = warmAt - drawnAt;
+    const ghostRest = [w + (TRAIL.swoopS + TRAIL.lifeS) * 1000 + 300, w + (TRAIL.swoopS + TRAIL.restS) * 1000 - 100];
+    // The first scan period whose rest sits wholly in the ghost's rest.
+    const k = Math.ceil((ghostRest[0] - S - 200) / P);
+    expect((k + 1) * P - 200).toBeLessThanOrEqual(ghostRest[1]);
     const sweep = [k * P + 100, k * P + S - 200];
     const rest = [k * P + S + 200, (k + 1) * P - 200];
     await page.waitForFunction((end) => performance.now() > window.__drawnAt + end, rest[1] + 100, { timeout: 20_000 });
     const count = ([a, b]) => page.evaluate(([a, b]) => window.__draws.filter((t) => t >= window.__drawnAt + a && t < window.__drawnAt + b).length, [a, b]);
     expect(await count(sweep)).toBeGreaterThan(0);
     expect(await count(rest)).toBe(0);
+    // The ghost itself draws: its swoop starts at the warm-up.
+    expect(await count([w + 100, w + 1500])).toBeGreaterThan(0);
     // Off screen: scrolled just past the hero's bottom edge, so the hero
     // alone has left the viewport. Nothing, not even the scan.
     const below = await page.locator("#top[data-hero]").evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY + 1);
@@ -489,6 +498,57 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
+  // The trail (plan Task 14): the pointer paints the in-game headset in, a
+  // resting pointer holds it open, and taps burst it open on phones.
+  test("desktop: the pointer reveals the in-game headset, and a resting pointer holds it", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop");
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
+    const bb = await page.locator("[data-hero-stage]").boundingBox();
+    const at = (fx, fy) => [bb.x + bb.width * fx, bb.y + bb.height * fy];
+    // A crop round the left cup, and the pixels in it that differ from `before`.
+    const clip = { x: bb.x + bb.width * 0.14, y: bb.y + bb.height * 0.2, width: bb.width * 0.3, height: bb.height * 0.26 };
+    const crop = async () => {
+      await frames(page);
+      return raw(await page.screenshot({ clip }));
+    };
+    // The empty state: the pointer parked in the stage's far corner (no
+    // ghost: it's on the stage and has just moved).
+    await page.mouse.move(...at(0.05, 0.95), { steps: 3 });
+    await page.waitForTimeout(900);
+    const before = await crop();
+    // Sweep across the cup, then rest on it for a second.
+    await page.mouse.move(...at(0.1, 0.33));
+    await page.mouse.move(...at(0.3, 0.33), { steps: 12 });
+    await page.waitForTimeout(1000);
+    const held = await crop();
+    const revealed = changedPixels(before, held);
+    expect(revealed).toBeGreaterThan(400);
+    // Still held a moment later: nothing faded (the idle scan's band may
+    // still pass over the lines, a small change by comparison).
+    await page.waitForTimeout(500);
+    expect(changedPixels(held, await crop())).toBeLessThan(revealed / 4);
+    // Leaving the stage lets it shrink away (and the ghost takes over).
+    await page.mouse.move(1430, 20);
+    expect(errors).toEqual([]);
+  });
+
+  test("phones: a tap bursts the in-game headset open and takes the hint away", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile");
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
+    const hint = page.locator("[data-hud-hint]");
+    await expect(hint).toBeVisible();
+    const bb = await page.locator("[data-hero-stage]").boundingBox();
+    await page.touchscreen.tap(bb.x + bb.width * 0.5, bb.y + bb.height * 0.36);
+    await expect(hint).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test.describe("reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
     test("shows the still, with no canvas", async ({ page }) => {
@@ -499,6 +559,8 @@ test.describe("the headset", () => {
       await expect(still).toBeVisible();
       await expect(still).toHaveCSS("opacity", "1");
       await expect(page.locator("[data-stage]")).toHaveCount(0);
+      // No canvas, so no trail to play with, and no hint saying so.
+      await expect(page.locator("[data-hud-hint]")).toBeHidden();
       expect(errors).toEqual([]);
     });
   });

@@ -1,15 +1,18 @@
 import {
   Box3, CanvasTexture, DataTexture, DoubleSide, EdgesGeometry, Group, LineSegments, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
+  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { SCAN } from "@/lib/headsetFit";
+import { TRAIL } from "@/lib/trail";
 
 // The hero headset's two renders of one model (docs/v5/design.md § 6.1),
 // built from public/models/headset.glb for components/hero/HeadsetScene.jsx.
 // Pure three.js, no React.
 //
 // Draw order (renderOrder), all depth-tested against pass 0:
+//  -1. the mist: the trail's faint electric smear over the whole stage, under
+//      everything below;
 //   0. the occluder: every mesh, headProxy included, depth only
 //      (colorWrite off, polygonOffset pushing it back a hair), so the edge
 //      lines and the in-game surfaces behind any part, or behind the head,
@@ -140,6 +143,24 @@ void main() {
 }
 `;
 
+// The mist: the trail's faint electric smear on the ivory, drawn over the
+// whole stage (the clip-space quad ignores every matrix) at the mask's
+// strength times TRAIL.mistAlpha, under everything else.
+const MIST_FRAG = /* glsl */ `
+uniform vec3 uElectric;
+${TRAIL_GLSL}
+void main() {
+  float m = trailMask();
+  if (m <= 0.002) discard;
+  gl_FragColor = vec4(uElectric, m * MIST_ALPHA);
+}
+`;
+const MIST_VERT = /* glsl */ `
+void main() {
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
 // A theme colour token ("37 99 235") as sRGB 0..1.
 export const tokenRgb = (value) => {
   const [r, g, b] = value.trim().split(/[\s,]+/).map(Number);
@@ -147,7 +168,8 @@ export const tokenRgb = (value) => {
 };
 
 // A 1×1 mask, all 0 (or all 1: the dev-only ?trail=1 shows the in-game
-// layer everywhere). Task 14 swaps in its trail texture.
+// layer everywhere). HeadsetScene swaps in the real trail texture
+// (components/hero/useTrailMask.js) unless ?trail=1 holds this one.
 export function solidMask(on) {
   const v = on ? 255 : 0;
   const tex = new DataTexture(new Uint8Array([v, v, v, 255]), 1, 1);
@@ -269,6 +291,23 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     seg.renderOrder = 1;
     root.add(seg);
   }
+
+  // -1. The mist.
+  const mist = new Mesh(
+    keep(new PlaneGeometry(2, 2)),
+    keep(new ShaderMaterial({
+      uniforms: pick("uElectric", "uTrail", "uStage"),
+      vertexShader: MIST_VERT,
+      fragmentShader: MIST_FRAG,
+      defines: { MIST_ALPHA: TRAIL.mistAlpha.toFixed(3) },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    })),
+  );
+  mist.renderOrder = -1;
+  mist.frustumCulled = false;
+  root.add(mist);
 
   // 2–4. The in-game headset, drawn only inside the trail.
   const game = new Group();

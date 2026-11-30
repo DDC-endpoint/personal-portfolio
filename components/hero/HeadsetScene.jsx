@@ -6,17 +6,19 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
 import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
 import { buildHeadset, tokenRgb } from "./headsetMaterials";
+import useTrailMask from "./useTrailMask";
 
 // The hero's 3D headset (docs/v5/design.md § 6.1), drawn by the one Stage
 // canvas through the hero stage's SceneView (components/Hero.jsx). The model
 // is public/models/headset.glb; headsetMaterials.js builds its wireframe and
 // its in-game layer. The headset never moves: its life is the draw-on, the
-// idle scan and (plan Task 14) the trail.
+// idle scan and the trail (components/hero/useTrailMask.js: the pointer, the
+// ghost loop and taps paint the mask that reveals the in-game headset).
 //
 // The camera sees the stage as 1 unit tall at z = 0 (lib/headsetFit.js), so
 // HEADSET_FIT holds at any stage size. Renders on demand: it asks the stage
-// for frames only while the draw runs or a scan passes (and the stage is on
-// screen); otherwise the canvas rests.
+// for frames only while the draw runs, a scan passes or the trail is alive
+// (and the stage is on screen); otherwise the canvas rests.
 //
 // When the draw starts: on "ddc:hero-drawn" (components/hero/
 // useHeroArrival.js), or at once if the hero already carries
@@ -42,14 +44,19 @@ export default function HeadsetScene({ stageRef }) {
   // in render: a render React throws away would leak it. A layout effect, so
   // the headset is in the scene before the View's first frame.
   const [headset, setHeadset] = useState(null);
+  // The trail's mask, ours to free (the headset frees only its own). Off in
+  // the still's capture mode, and held full by the dev-only ?trail=1.
+  const trail = useTrailMask({ stageRef, enabled: !flags.trail && !flags.still });
   useLayoutEffect(() => {
     const built = buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
+    if (trail.texture) built.uniforms.uTrail.value = trail.texture;
+    clock.current.game = false;
     setHeadset(built);
     return () => built.dispose();
-  }, [gltf, gl, invalidate, flags]);
+  }, [gltf, gl, invalidate, flags, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0, idle: null });
+  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -100,8 +107,10 @@ export default function HeadsetScene({ stageRef }) {
     const io = new IntersectionObserver(([e]) => {
       c.onScreen = e.isIntersecting;
       clearTimeout(c.wake);
-      if (c.onScreen && c.scanFrom !== null) {
-        c.scanFrom = performance.now();
+      // Off screen the ghost's timer stops too; coming back wakes the trail.
+      if (!c.onScreen) trail.sleep();
+      else {
+        if (c.scanFrom !== null) c.scanFrom = performance.now();
         invalidate();
       }
     });
@@ -136,6 +145,7 @@ export default function HeadsetScene({ stageRef }) {
     const run = () => {
       headset.prewarm(state.camera, state.scene);
       if (stageRef.current) stageRef.current.dataset.headsetWarm = "";
+      invalidate(); // the ghost may start now
     };
     if (window.requestIdleCallback) {
       const id = window.requestIdleCallback(run, { timeout: 2000 });
@@ -167,6 +177,15 @@ export default function HeadsetScene({ stageRef }) {
         stage.dataset.headset = "drawn";
         prewarmOnIdle(state);
         if (!flags.still) c.scanFrom = now;
+      }
+    }
+
+    // The trail: the pointer, the ghost (once the light is baked) and taps.
+    if (trail.texture) {
+      const lit = trail.step(now, { onScreen: c.onScreen, ghostOk: stage.hasAttribute("data-headset-warm") });
+      if (lit !== c.game) {
+        c.game = lit;
+        headset.showGame(lit);
       }
     }
 
