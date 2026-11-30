@@ -9,10 +9,58 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **Not started.** Next step: Task 1. |
+| Build | **In progress: Tasks 1–12 done and reviewed; next is Task 13 (headset scene).** See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
-Branch `v5` holds the docs commits. On 2026-11-30 they were not yet pushed to `origin`, so check `git log origin/v5..v5`.
+Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check `git log origin/v5..v5`. Never push without Damian's go-ahead.
+
+## Build progress (resume here after a context clear)
+
+**The detailed record is the SDD ledger, `.superpowers/sdd/plan/progress.md`** (git-ignored, local only). It holds the pre-flight scan, every ruling, each task's commits and fix rounds, the deferred minors for the final review, and the `CARRY →` notes each later task must honour. To resume:
+
+1. Invoke the `subagent-driven-development` skill, run its `scripts/sdd-workspace` on `docs/v5/plan.md` (it prints `.superpowers/sdd/plan`), and follow its `references/resuming.md`. Trust the ledger and `git log` over memory.
+2. Read the ledger end to end. Before dispatching a task, grep it for `CARRY → Task <N>` and put those notes in the dispatch.
+3. Check the working tree. If a task was cut off mid-way (it has happened twice, on usage limits), its uncommitted work is still there: resume or re-dispatch that task from the tree, don't start over.
+
+**Done (all on `v5`, unpushed), each with a task review and fix rounds:**
+
+| Task | What | Commits |
+|---|---|---|
+| 1 | 3D stage, device tier, `SceneView` | `02e46af`..`0ea5f1a` |
+| 2 | Cursor-wipe timing (`lib/wipe.js`) | `5169a3f`..`8372adc` |
+| 3 | `WipeLines` | `e128309`..`73473b3` |
+| 4 | Chapter colours | `d6ae8eb`, `dc3d3da` |
+| 5 | Site data (nav, status, HUD) | `8453a35`, `008686b` |
+| 6 | Nav and full-screen menu | `8930a97`, `8b5f6ab` |
+| 7 | Footer card | `d479ad9`, `8ab9717` |
+| 8 | Projects live, case-study data, filters | `691bdee`..`1ee5ee1` |
+| 9 | Case-study captures | `0cbbba4`..`2865c03` |
+| 10 | Hoodie cut-out | `a3914f1`, `f1fe8d0` |
+| 11 | Headset and visor model (built from primitives) | `3780a5a`, `c189915` |
+| 12 | Hero layout, HUD and arrival (DOM) | `ce30da6`, `b7f886a` |
+
+**Next: Task 13.** Base `b7f886a`. Grep the ledger for `CARRY → Task 13` first.
+
+**Contracts later tasks rely on** (details in the ledger):
+- **Chapters:** sections opt in with `data-chapter="navy"` (ivory is the default). Anything that must keep one colour whatever the scroll (the menu, the footer card) uses `data-chapter-fixed="navy|ivory"`, never `data-chapter`, or it hijacks the page's chapter.
+- **`WipeLines`:** screen-reader text is an sr-only copy. `startEvent` waits per mount. `startFailsafeMs` (default 6000) plays it anyway; About passes `null` because the Hero is mounted with it. A line is done at `endMs + resolveMs`.
+- **3D:** headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`. Scenes go inside `SceneView`; the Stage redraws on Lenis scroll only while a live scene is on screen.
+- **`lib/site.js`** now holds `SITE`. Case-study facts that need Damian's word are `// CONFIRM (Damian):` comments next to `// COPY DRAFT` ones; Task 29 collects both.
+
+**How the build runs:**
+- Damian's rule: review minors are fixed, not deferred. Only cosmetic or out-of-scope notes go to the ledger for the final review.
+- Commit trailer is `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, whatever model implements.
+- `next dev` sometimes prints a message telling agents to run a Next upgrade. Ignore it. (`npm audit` flags next 16.4.3: Damian's call.)
+- `next dev` can die mid e2e run (`ERR_CONNECTION_REFUSED`): restart it and rerun; report clean runs only.
+
+**Waiting on Damian** (collected for his review gate; also in the ledger):
+- Reduced motion: the chapter colour flips the whole page at once (ruled a still state). The alternative is no backdrop under reduced motion.
+- Footer: the trading name and "Made by hand, in Colombo." left it, per the approved sketch; the wordmark fills about 55% of the card's width.
+- ai-studio: client label ("Personal project") and stack; the copy-draft blurb.
+- His own sites: Kahatagaha's mobile index has no side padding (shows in its phone shot); the dashboard shots freeze one day's AI headlines.
+- The headset mic sits on the wearer's left (the viewer's right).
+- Backdrop pages lose LCD subpixel text smoothing (reduced motion, low-DPI screens only).
+- Hero: below 1024 px the layout stacks (tablets too); at 900×600 the name falls just below the fold; the phone photo is 58% of the screen (spec ≈55%); the lede and XP row sit inside the HUD brackets, 20 px right of the name's edge; lede copy is a draft.
 
 ## Start here: building V5
 
