@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 
@@ -9,6 +9,9 @@ import { View } from "@react-three/drei";
 // (the canvas itself is aria-hidden). Until the first frame it's inert:
 // the fallback underneath is what shows, so its links take the clicks and
 // its alt text is what's read.
+// A scene that suspends (its own lazy chunk, a model loading) holds its first
+// frame back with it: FirstFrame sits in the same Suspense boundary, so the
+// fallback stays until the scene can actually draw.
 export default function SceneViewport({ label, live, onFirstFrame, children }) {
   return (
     <View
@@ -17,8 +20,10 @@ export default function SceneViewport({ label, live, onFirstFrame, children }) {
       aria-label={label}
       aria-hidden={live ? undefined : "true"}
     >
-      {children}
-      <FirstFrame onFrame={onFirstFrame} />
+      <Suspense fallback={null}>
+        {children}
+        <FirstFrame onFrame={onFirstFrame} />
+      </Suspense>
     </View>
   );
 }

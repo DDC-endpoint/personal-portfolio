@@ -10,8 +10,8 @@ const idle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("d
 // probe takes 60 frames: long enough to trust what the stage does next.
 const SETTLE = 2500;
 
-// The page the scene tests run on: Home, once the hero headset (plan
-// Task 12) gives it a SceneView.
+// The page the scene tests run on: Home, where the hero headset (plan
+// Task 13) is a SceneView.
 const SCENE_PAGE = "/";
 
 // Headless Chromium draws WebGL with SwiftShader, a software renderer: Home
@@ -121,13 +121,12 @@ async function blockSceneViewport(page) {
 
 // A scene's own 3D chunk failing to load stays in the scene: its fallback
 // stays, the tier drops to "lite" (so the canvas goes too) and the page
-// carries on. Until Home has a scene this skips (it was proved on a
-// throwaway page with one).
+// carries on. Home's hero headset is the scene: it must be there.
 test("a scene whose 3D chunk fails keeps its fallback, not an error page", async ({ page }) => {
   await blockSceneViewport(page);
   await page.goto(SCENE_PAGE + "?tier=full");
   await idle(page);
-  test.skip((await page.locator("[data-scene]").count()) === 0, "no SceneView on this page yet");
+  await expect(page.locator("[data-scene]")).not.toHaveCount(0);
   await page.waitForTimeout(SETTLE);
   await expect(stage(page)).toHaveCount(0);
   for (const scene of await page.locator("[data-scene]").all()) {

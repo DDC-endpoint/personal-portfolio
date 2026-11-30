@@ -14,7 +14,8 @@
     "capture-projects": "node scripts/capture-projects.mjs",
     "mini-portrait": "node scripts/mini-portrait.mjs",
     "contributions": "node scripts/fetch-contributions.mjs",
-    "build-headset": "node scripts/build-headset.mjs"
+    "build-headset": "node scripts/build-headset.mjs",
+    "headset-still": "node scripts/render-headset-still.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

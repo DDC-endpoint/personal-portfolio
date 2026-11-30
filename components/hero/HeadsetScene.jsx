@@ -1,0 +1,149 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useLoader, useThree } from "@react-three/fiber";
+import { PerspectiveCamera } from "@react-three/drei";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
+import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
+import { buildHeadset, tokenRgb } from "./headsetMaterials";
+
+// The hero's 3D headset (docs/v5/design.md § 6.1), drawn by the one Stage
+// canvas through the hero stage's SceneView (components/Hero.jsx). The model
+// is public/models/headset.glb; headsetMaterials.js builds its wireframe and
+// its in-game layer. The headset never moves: its life is the draw-on, the
+// idle scan and (plan Task 14) the trail.
+//
+// The camera sees the stage as 1 unit tall at z = 0 (lib/headsetFit.js), so
+// HEADSET_FIT holds at any stage size. Renders on demand: it asks the stage
+// for frames only while the draw runs or a scan passes (and the stage is on
+// screen); otherwise the canvas rests.
+//
+// When the draw starts: on "ddc:hero-drawn" (components/hero/
+// useHeroArrival.js), or at once if the hero already carries
+// data-hero-drawn (the scene loaded after the event). It plays over
+// ARRIVAL.draw's length, or not at all when the event says instant. The
+// first scan follows it, and a scan restarts whenever the stage comes back
+// on screen. When the draw has finished, the stage gets data-headset="drawn".
+const MODEL = "/models/headset.glb";
+const FOV = 20;
+const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
+const DRAW_MS = timing(ARRIVAL.draw).duration;
+
+export default function HeadsetScene({ stageRef }) {
+  const gltf = useLoader(GLTFLoader, MODEL);
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const [flags] = useState(() => sceneFlags(window.location.search, process.env.NODE_ENV !== "production"));
+  const headset = useMemo(() => buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail }), [gltf, gl, invalidate, flags]);
+  const [fit, setFit] = useState(() => fitFor(window.innerWidth));
+  // The draw and scan clocks (performance.now() ms), read each frame.
+  const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0 });
+
+  useEffect(() => () => headset.dispose(), [headset]);
+
+  // Re-fit when the window crosses the phone line.
+  useEffect(() => {
+    const onResize = () => setFit(fitFor(window.innerWidth));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  useEffect(() => invalidate(), [fit, invalidate]);
+
+  // The theme's ink-faint and electric, read where the hero is (a chapter
+  // may remap the tokens), again whenever <html> changes theme.
+  useEffect(() => {
+    const read = () => {
+      if (!stageRef.current) return;
+      const s = getComputedStyle(stageRef.current);
+      headset.uniforms.uInk.value.copy(tokenRgb(s.getPropertyValue("--c-ink-faint")));
+      headset.uniforms.uElectric.value.copy(tokenRgb(s.getPropertyValue("--c-electric")));
+      invalidate();
+    };
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
+    return () => mo.disconnect();
+  }, [headset, stageRef, invalidate]);
+
+  // The draw's start.
+  useEffect(() => {
+    const c = clock.current;
+    const hero = stageRef.current?.closest("[data-hero]");
+    const begin = (instant) => {
+      if (c.drawFrom !== null) return;
+      c.drawFrom = instant ? -Infinity : performance.now();
+      invalidate();
+    };
+    const onDrawn = (e) => begin(Boolean(e.detail?.instant));
+    if (flags.still) begin(true);
+    else {
+      window.addEventListener("ddc:hero-drawn", onDrawn);
+      if (hero?.hasAttribute("data-hero-drawn")) begin(false);
+    }
+    return () => window.removeEventListener("ddc:hero-drawn", onDrawn);
+  }, [stageRef, invalidate, flags]);
+
+  // The scan runs only while the stage is on screen; coming back restarts it.
+  useEffect(() => {
+    const c = clock.current;
+    const io = new IntersectionObserver(([e]) => {
+      c.onScreen = e.isIntersecting;
+      clearTimeout(c.wake);
+      if (c.onScreen && c.scanFrom !== null) {
+        c.scanFrom = performance.now();
+        invalidate();
+      }
+    });
+    if (stageRef.current) io.observe(stageRef.current);
+    return () => {
+      io.disconnect();
+      clearTimeout(c.wake);
+    };
+  }, [stageRef, invalidate]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    return () => delete stage?.dataset.headset;
+  }, [stageRef]);
+
+  // Before the View draws (priority 1): the uniforms for this frame.
+  useFrame((state) => {
+    const c = clock.current;
+    const u = headset.uniforms;
+    const now = performance.now();
+    const stage = stageRef.current;
+    // A page change unmounts the hero a moment before the canvas drops the scene.
+    if (!stage) return;
+    u.uStage.value.fromArray(stageRect(stage.getBoundingClientRect(), state.gl.domElement.clientHeight, state.gl.getPixelRatio()));
+
+    if (c.drawFrom !== null && u.uDraw.value < 1) {
+      const p = Math.min(1, (now - c.drawFrom) / DRAW_MS);
+      u.uDraw.value = ease(p);
+      if (p < 1) invalidate();
+      else {
+        stage.dataset.headset = "drawn";
+        if (!flags.still) c.scanFrom = now;
+      }
+    }
+
+    if (c.scanFrom === null || !c.onScreen) return;
+    const t = (now - c.scanFrom) / 1000;
+    u.uScan.value = t;
+    if (scanAt(t) !== null) invalidate();
+    else {
+      // Resting: wake for the next pass.
+      clearTimeout(c.wake);
+      c.wake = setTimeout(invalidate, (SCAN.periodS - (t % SCAN.periodS)) * 1000);
+    }
+  });
+
+  return (
+    <>
+      <PerspectiveCamera makeDefault fov={FOV} position={[0, 0, DIST]} near={DIST - 0.5} far={DIST + 0.5} />
+      <directionalLight position={[-1.5, 2, 2.5]} intensity={1.2} />
+      <group position={fit.position} rotation={fit.rotation} scale={fit.scale}>
+        <primitive object={headset.root} />
+      </group>
+    </>
+  );
+}

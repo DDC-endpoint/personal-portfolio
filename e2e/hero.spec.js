@@ -267,3 +267,74 @@ test("the progress line tracks the scroll, on the page's scroll timeline", async
     expect(off).toBeLessThan(0.01);
   }
 });
+
+// The 3D headset (plan Task 13): a SceneView over the photo stage. Headless
+// Chromium renders WebGL in software, so these force the "full" tier.
+test.describe("the headset", () => {
+  const scene = (page) => page.locator("[data-hero-stage] [data-scene]");
+  const drawn = (page) => expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
+  // The stage's pixels, as PNG, with the Stage canvas shown or hidden.
+  const stageShot = async (page, canvas) => {
+    await page.locator("[data-stage]").evaluate((el, on) => (el.style.visibility = on ? "" : "hidden"), canvas);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    return page.locator("[data-hero-stage]").screenshot({ animations: "disabled" });
+  };
+
+  test("draws on the stage once the arrival's draw starts", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await expect(scene(page)).toHaveCount(1);
+    await expect(scene(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    await drawn(page);
+    // The canvas painted lines over the stage: hiding it changes the pixels.
+    const sharp = (await import("sharp")).default;
+    const raw = async (png) => (await sharp(png).raw().toBuffer({ resolveWithObject: true })).data;
+    const [withCanvas, without] = [await raw(await stageShot(page, true)), await raw(await stageShot(page, false))];
+    expect(withCanvas.length).toBe(without.length);
+    let changed = 0;
+    for (let i = 0; i < withCanvas.length; i += 4) {
+      if (Math.abs(withCanvas[i] - without[i]) + Math.abs(withCanvas[i + 1] - without[i + 1]) + Math.abs(withCanvas[i + 2] - without[i + 2]) > 12) changed++;
+    }
+    expect(changed).toBeGreaterThan(500);
+    // The still is kept in place but hidden while the scene is live.
+    await expect(page.locator('[data-hero-stage] img[src*="headset-still"]')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("?tier=lite shows the still instead", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/?tier=lite");
+    await arrived(page);
+    const still = page.locator('[data-hero-stage] img[src*="headset-still"]');
+    await expect(still).toBeVisible();
+    expect(await still.evaluate((img) => img.complete && img.naturalWidth)).toBe(1000);
+    await expect(scene(page)).toHaveAttribute("data-scene", "fallback");
+    await expect(page.locator("[data-stage]")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("a resize to a phone and back keeps the scene, with no errors", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop");
+    const errors = trackErrors(page);
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await drawn(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+    await expect(scene(page)).toHaveAttribute("data-scene", "live");
+    expect(errors).toEqual([]);
+  });
+
+  test.describe("reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+    test("shows the still, with no canvas", async ({ page }) => {
+      await page.goto("/?tier=full");
+      await arrived(page);
+      await expect(page.locator('[data-hero-stage] img[src*="headset-still"]')).toBeVisible();
+      await expect(page.locator("[data-stage]")).toHaveCount(0);
+    });
+  });
+});

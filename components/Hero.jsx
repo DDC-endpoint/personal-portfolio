@@ -1,8 +1,17 @@
 "use client";
-import { useRef } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import Hud from "./hero/Hud";
 import { useHeroArrival } from "./hero/useHeroArrival";
+import SceneView from "./three/SceneView";
+import { asset } from "@/lib/assets";
+import { sceneFlags } from "@/lib/headsetFit";
 import { HERO_PHOTO } from "@/lib/heroPhoto";
+
+// The headset's scene is 3D code: its chunk loads only once the stage is
+// ready (SceneView renders it then). React.lazy, not next/dynamic, so it
+// suspends into SceneView's own boundary and the still stays until it draws.
+const HeadsetScene = lazy(() => import("./hero/HeadsetScene"));
+const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the photo";
 
 // The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
 // a light game HUD, and nothing else (the anti-goal is clutter).
@@ -20,19 +29,31 @@ import { HERO_PHOTO } from "@/lib/heroPhoto";
 // [data-hud] with [data-hud-xp], and the window event "ddc:hero-drawn"
 // (components/hero/useHeroArrival.js).
 //
+// The headset (plan Task 13) is a SceneView over the stage: the Stage canvas
+// draws components/hero/HeadsetScene.jsx there on the "full" tier; every
+// other case (no JS, reduced motion, no WebGL, a weak device) gets the still,
+// public/hero/headset-still.webp (scripts/render-headset-still.mjs). The
+// still sits under the arrival's cover, so the wipe uncovers it with the
+// photo. In development, ?still=1 hides the photo and the HUD for that
+// script's capture (lib/headsetFit.js → sceneFlags).
+//
 // The photo is the LCP element: preloaded at high priority (app/(site)/
 // page.jsx), in the server HTML with its srcset, and never hidden. It paints
 // under the curtain; the arrival's block wipe only takes away the ivory cover
 // laid over it.
 export default function Hero() {
   const ref = useRef(null);
+  const stageRef = useRef(null);
+  const [still, setStill] = useState(false);
   useHeroArrival(ref);
+  useEffect(() => setStill(sceneFlags(window.location.search, process.env.NODE_ENV !== "production").still), []);
 
   return (
     <section
       id="top"
       ref={ref}
       data-hero=""
+      data-still={still ? "" : undefined}
       className="relative flex flex-col overflow-hidden pt-(--stage-top) pb-(--hero-pb) lg:block lg:h-svh lg:min-h-[560px] lg:p-0"
     >
       {/* The giant name. Each line rises as one unit from behind its own
@@ -56,6 +77,7 @@ export default function Hero() {
 
       {/* The 4:5 stage, in front of the name. */}
       <div
+        ref={stageRef}
         data-hero-stage=""
         className="relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
       >
@@ -74,6 +96,30 @@ export default function Hero() {
           draggable={false}
           className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
         />
+        {/* The headset: live 3D, or the still (lines only, so the dark
+            theme lifts it to its own ink-faint). */}
+        <div className="absolute inset-0">
+          <SceneView
+            className="h-full w-full"
+            label={HEADSET_LABEL}
+            fallback={
+              <img
+                src={asset("/hero/headset-still.webp")}
+                width={1000}
+                height={1250}
+                alt={HEADSET_LABEL}
+                // Low, so the photo (same box, preloaded high) paints first
+                // and stays the LCP element.
+                fetchPriority="low"
+                decoding="async"
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150"
+              />
+            }
+          >
+            <HeadsetScene stageRef={stageRef} />
+          </SceneView>
+        </div>
         {/* The arrival's wipe: an ivory cover over the photo, taken away to
             the right as an electric block rides its edge. Both transforms;
             both off in the server HTML (globals.css). */}
