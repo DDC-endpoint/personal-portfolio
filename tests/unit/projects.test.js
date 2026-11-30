@@ -103,14 +103,13 @@ test("Aloys Travels points at its own domain", () => {
   expect(aloys.domain).toBe("aloys-travels.com");
 });
 
-test("ai-studio is live on studio.damiandc.com, with no skeleton", () => {
+test("ai-studio is live on studio.damiandc.com", () => {
   expect(byTitle("ai-studio")).toMatchObject({
     status: "live",
     slug: "ai-studio",
     href: "https://studio.damiandc.com/",
     domain: "studio.damiandc.com",
     shot: "/projects/ai-studio.webp",
-    skeleton: null,
     self: false,
     tags: [],
   });
@@ -125,14 +124,13 @@ test("Interact District 3220 is live on its own domain", () => {
     status: "live",
     href: "https://www.interactdistrict3220.org/",
     domain: "interactdistrict3220.org",
-    skeleton: "interact",
     tags: ["Client Work", "Next.js", "Nonprofit"],
   });
 });
 
 test("live cards link out over https, except This Portfolio, which goes Home", () => {
   const self = byTitle("This Portfolio");
-  expect(self).toMatchObject({ self: true, href: "/", domain: "damiandc.com", skeleton: "portfolio" });
+  expect(self).toMatchObject({ self: true, href: "/", domain: "damiandc.com" });
   for (const p of PROJECTS.filter((p) => p.status === "live" && !p.self)) {
     expect(p.href).toMatch(/^https:\/\//);
     expect(p.self).toBe(false);
