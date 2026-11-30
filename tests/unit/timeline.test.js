@@ -1,11 +1,15 @@
 import { ENTRIES, litCount, circuitPoints, traceAt, counterYear, padLabel, reachableEnd } from "@/lib/timeline";
 
-test("ten entries, oldest first, Head Prefect after A-Levels", () => {
+test("fourteen entries, oldest first, the leadership roles placed by their years", () => {
   expect(ENTRIES.map((e) => `${e.year} · ${e.title}`)).toEqual([
     "2018 · Where it began",
     "2020 · Video games as a hobby",
     "2022–2024 · Edexcel A-Levels",
+    "2022–2023 · Senior Prefect",
+    "2022–2023 · Club President",
+    "2023–2024 · Assistant District Interact Secretary",
     "2024–2025 · Head Prefect",
+    "2024–2025 · District Interact Representative",
     "2024 · First lines of code",
     "Sep 2025 · Began BSc (Hons) Computer Science",
     "2025–2026 · Completed first year",
@@ -13,12 +17,35 @@ test("ten entries, oldest first, Head Prefect after A-Levels", () => {
     "2026 · Personal Dashboard",
     "2026 · This portfolio",
   ]);
-  expect(ENTRIES[3]).toEqual({
+  expect(ENTRIES[6]).toEqual({
     year: "2024–2025",
     title: "Head Prefect",
     place: "St. Joseph's College, Colombo 10",
     detail: "Led the student body as Head Prefect in the year after my A-Levels.",
+    badge: "Leadership",
   });
+});
+
+test("exactly five milestones carry the Leadership badge", () => {
+  const badged = ENTRIES.filter((e) => e.badge === "Leadership").map((e) => e.title);
+  expect(badged).toEqual([
+    "Senior Prefect",
+    "Club President",
+    "Assistant District Interact Secretary",
+    "Head Prefect",
+    "District Interact Representative",
+  ]);
+  for (const e of ENTRIES) if (e.badge !== undefined) expect(e.badge).toBe("Leadership");
+});
+
+test("titles are unique", () => {
+  const titles = ENTRIES.map((e) => e.title);
+  expect(new Set(titles).size).toBe(titles.length);
+});
+
+test("years are non-decreasing by counterYear", () => {
+  const years = ENTRIES.map(counterYear).map(Number);
+  for (let i = 1; i < years.length; i++) expect(years[i]).toBeGreaterThanOrEqual(years[i - 1]);
 });
 
 test("copy is verbatim from copy.md", () => {
@@ -31,7 +58,7 @@ test("copy is verbatim from copy.md", () => {
   expect(ENTRIES[2].detail).toBe(
     "Pearson Edexcel IAL in Mathematics, Physics and Chemistry, alongside serving as Senior Prefect and Interact Club President."
   );
-  expect(ENTRIES[9].detail).toBe(
+  expect(ENTRIES[13].detail).toBe(
     "Designed and built this site as a living journal of my work. I'll keep refining it through the rest of university."
   );
   for (const e of ENTRIES) {
@@ -84,7 +111,9 @@ test("pads too close for a jog are joined straight", () => {
 });
 
 test("the counter shows each entry's first year", () => {
-  expect(ENTRIES.map(counterYear)).toEqual(["2018", "2020", "2022", "2024", "2024", "2025", "2025", "2026", "2026", "2026"]);
+  expect(ENTRIES.map(counterYear)).toEqual([
+    "2018", "2020", "2022", "2022", "2022", "2023", "2024", "2024", "2024", "2025", "2025", "2026", "2026", "2026",
+  ]);
 });
 
 test("pads are labelled P01 to P10", () => {

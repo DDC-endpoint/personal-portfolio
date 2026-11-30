@@ -2,7 +2,7 @@
 import { motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useEffect, useRef } from "react";
-import SplitLines from "./SplitLines";
+import WipeLines from "./WipeLines";
 import YearCounter from "./timeline/YearCounter";
 import { useCircuit } from "./circuit/useCircuit";
 import CircuitTrace from "./circuit/CircuitTrace";
@@ -86,9 +86,9 @@ export default function Timeline() {
         </div>
 
         <div className="col-span-12 md:col-span-9 md:col-start-4">
-          <SplitLines as="h2" className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
+          <WipeLines as="h2" className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
             How I got <span className="italic text-electric">here</span>.
-          </SplitLines>
+          </WipeLines>
 
           <YearCounter variant="strip" index={lit - 1} reduce={reduce} />
 
@@ -119,7 +119,17 @@ export default function Timeline() {
                         </span>
                         <span className="sr-only">{e.year}</span> &mdash; {e.place}
                       </div>
-                      <h3 className="font-display text-3xl md:text-5xl leading-tight text-ink">{e.title}</h3>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <h3 className="font-display text-3xl md:text-5xl leading-tight text-ink">{e.title}</h3>
+                        {e.badge && (
+                          <span
+                            data-badge
+                            className="rounded-full border border-electric px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.18em] text-electric"
+                          >
+                            {e.badge}
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-3 max-w-xl text-base md:text-lg text-ink-soft">{e.detail}</p>
                     </div>
                   </li>

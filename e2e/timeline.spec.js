@@ -47,6 +47,29 @@ test("entries run oldest first", async ({ page }) => {
   await expect(page.locator("#timeline h3")).toHaveText(ENTRIES.map((e) => e.title));
 });
 
+// The five leadership roles carry a "Leadership" badge beside their titles, and
+// only those: Head Prefect is badged in place, not duplicated.
+test("the five leadership milestones carry a badge", async ({ page }) => {
+  await page.goto("/");
+  const badged = page.locator("#timeline [data-milestone]:has([data-badge])");
+  await expect(badged).toHaveCount(5);
+  await expect(page.locator("#timeline [data-badge]")).toHaveText(Array(5).fill("Leadership"));
+  await expect(badged.locator("h3")).toHaveText([
+    "Senior Prefect",
+    "Club President",
+    "Assistant District Interact Secretary",
+    "Head Prefect",
+    "District Interact Representative",
+  ]);
+});
+
+test("the section heading wipes in as a WipeLines heading", async ({ page }) => {
+  await page.goto("/");
+  const heading = page.locator("#timeline h2");
+  await expect(heading).toHaveAttribute("data-wipe", /idle|running|done/);
+  await expect(heading).toContainText("How I got here.");
+});
+
 test("the circuit lights pads as you scroll", async ({ page }, info) => {
   desktopOnly(info);
   await page.goto("/");
@@ -54,15 +77,15 @@ test("the circuit lights pads as you scroll", async ({ page }, info) => {
   await page.waitForTimeout(800);
   expect(await lit(page).count()).toBeLessThanOrEqual(1);
   await scrollToProgress(page, 1);
-  await expect(lit(page)).toHaveCount(10, { timeout: 4000 });
-  await expect.poll(() => padColour(page, 9)).toBe(ELECTRIC);
+  await expect(lit(page)).toHaveCount(ENTRIES.length, { timeout: 4000 });
+  await expect.poll(() => padColour(page, ENTRIES.length - 1)).toBe(ELECTRIC);
 });
 
 test("scrolling back runs the current back", async ({ page }, info) => {
   desktopOnly(info);
   await page.goto("/");
   await scrollToProgress(page, 1);
-  await expect(lit(page)).toHaveCount(10, { timeout: 4000 });
+  await expect(lit(page)).toHaveCount(ENTRIES.length, { timeout: 4000 });
   await scrollToProgress(page, 0);
   await expect.poll(() => lit(page).count(), { timeout: 4000 }).toBeLessThanOrEqual(1);
   const headTop = (await page.locator("[data-head]").boundingBox()).y;
@@ -152,10 +175,10 @@ test("the year counter follows the lit milestone", async ({ page }, info) => {
   await page.goto("/");
   await scrollToProgress(page, 0);
   await page.waitForTimeout(800);
-  await scrollToProgress(page, (await dotAt(page, 5)) + 0.01);
+  await scrollToProgress(page, (await dotAt(page, 9)) + 0.01);
   await expect(counter(page, info)).toHaveAttribute("data-value", "2025", { timeout: 4000 });
   await expect(caption(page, info)).toHaveText("Began BSc (Hons) Computer Science", { timeout: 2000 });
-  await expect(count(page, info)).toHaveText("06 / 10");
+  await expect(count(page, info)).toHaveText(`10 / ${ENTRIES.length}`);
   await scrollToProgress(page, 1);
   await expect(counter(page, info)).toHaveAttribute("data-value", "2026", { timeout: 4000 });
   await expect(caption(page, info)).toHaveText("This portfolio", { timeout: 2000 });
@@ -167,7 +190,7 @@ test("the counter keeps its height on every entry", async ({ page }, info) => {
   const heights = new Set();
   for (const i of [0, 2, 5, 9]) {
     await scrollToProgress(page, (await dotAt(page, i)) + 0.01);
-    await expect(count(page, info)).toHaveText(`${String(i + 1).padStart(2, "0")} / 10`, { timeout: 4000 });
+    await expect(count(page, info)).toHaveText(`${String(i + 1).padStart(2, "0")} / ${ENTRIES.length}`, { timeout: 4000 });
     await page.waitForTimeout(600);
     heights.add(await counter(page, info).evaluate((el) => el.offsetHeight));
   }
@@ -190,7 +213,7 @@ test.describe("reduced motion", () => {
   test("reduced motion is the finished circuit, with no moving current", async ({ page }) => {
     await page.goto("/");
     await page.locator("#timeline").scrollIntoViewIfNeeded();
-    await expect(lit(page)).toHaveCount(10);
+    await expect(lit(page)).toHaveCount(ENTRIES.length);
     await expect(page.locator("[data-head]")).toBeHidden();
     await expect(page.locator("[data-flow]")).toBeHidden();
     expect(await page.locator("[data-trace-lit]").evaluate((el) => getComputedStyle(el).clipPath)).toBe("none");
@@ -205,7 +228,7 @@ test.describe("no JS", () => {
     const looks = await page.locator("#timeline [data-milestone]").evaluateAll((els) =>
       els.map((el) => [getComputedStyle(el).opacity, getComputedStyle(el.querySelector("h3")).color])
     );
-    expect(looks).toEqual(Array(10).fill(["1", "rgb(246, 246, 241)"]));
+    expect(looks).toEqual(Array(ENTRIES.length).fill(["1", "rgb(246, 246, 241)"]));
     await expect(page.locator("[data-trace-fallback]")).toBeVisible();
     await expect(page.locator("[data-head]")).toHaveCount(0);
     await expect(page.locator("[data-counter=side]")).toBeHidden();
