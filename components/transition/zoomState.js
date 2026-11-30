@@ -43,6 +43,9 @@ let landing = null;
 export function setLanding(next) {
   landing = next;
 }
+export const clearLanding = () => {
+  landing = null;
+};
 export function takeLanding(path) {
   if (!landing || landing.path !== path) return null;
   const out = landing;
@@ -70,9 +73,34 @@ export const canZoom = () =>
   typeof document.startViewTransition === "function" &&
   !window.matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches;
 
+// The browser's own scroll restoration. On a Back or Forward across a zoom the
+// browser mustn't restore the page's scroll itself: it does so before the
+// popstate event, moving the page on screen before the zoom's first snapshot
+// (ZoomLanding puts the page where it was left instead). So a zoom holds it
+// "manual" for the entries it touches (a pushed entry inherits the mode) and
+// hands it back ("auto") as the document goes away (pagehide), which is when
+// the entry's mode matters to the browser's own restore: a reload, or a
+// return from another site, keeps its scroll.
+let held = false;
+export function scrollRestoration(mode) {
+  try {
+    window.history.scrollRestoration = mode;
+  } catch {
+    // read-only somewhere: the zoom still runs
+  }
+}
+export function holdScroll() {
+  held = true;
+  scrollRestoration("manual");
+}
+export const isHeld = () => held;
+
 // Runs `fn` once React's view transition (if one is running) has finished,
-// at most `max` ms on. React keeps the running one on the document while it
-// lasts. Returns a function that calls it off.
+// and at the latest `max` ms on. A navigation's view transition is the
+// document's active one; React runs the passive effects of a transition's
+// commit (where this is called from) after it has finished, so there is
+// usually none left and `fn` runs at once. Returns a function that calls it
+// off.
 export function afterViewTransition(fn, max = 2000) {
   let done = false;
   const once = () => {
@@ -82,7 +110,7 @@ export function afterViewTransition(fn, max = 2000) {
     fn();
   };
   const timer = setTimeout(once, max);
-  const vt = document.__reactViewTransition;
+  const vt = document.activeViewTransition;
   if (vt?.finished) vt.finished.then(once, once);
   else queueMicrotask(once);
   return () => {

@@ -1,9 +1,9 @@
 "use client";
-import { ViewTransition, useLayoutEffect } from "react";
+import { ViewTransition, useEffect, useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ZOOM_TYPE, zoomName } from "@/lib/zoom";
-import { canZoom, getNav, takeLanding, useArmed } from "./zoomState";
+import { afterViewTransition, canZoom, getNav, takeLanding, useArmed } from "./zoomState";
 
 // The card → case-study zoom (docs/v5/design.md § 5.4, plan Task 25): a
 // shared-element view transition, built on React's <ViewTransition> (Next 16
@@ -36,6 +36,27 @@ export function ZoomShot({ slug, hero = false, children }) {
     <ViewTransition name={zoomName(slug)} share={share} default="none">
       {children}
     </ViewTransition>
+  );
+}
+
+// The card's gradient and text, the part of a card that isn't its shot. On a
+// zoom Back the shot shrinks into the card and covers them until it lands, so
+// they start clear and fade in once the transition has finished (globals.css,
+// [data-zoom-copy]) instead of popping in as the shot goes. Anywhere else
+// they're simply there (the server HTML has them).
+export function ZoomCopy({ slug, children, ...rest }) {
+  const armed = useArmed();
+  const [shown, setShown] = useState(() => armed !== slug);
+  useEffect(() => {
+    if (shown) return;
+    return afterViewTransition(() => setShown(true));
+    // Once, on the mount that came back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div data-zoom-copy="" data-shown={shown ? "" : undefined} {...rest}>
+      {children}
+    </div>
   );
 }
 

@@ -53,6 +53,7 @@ export default function Nav() {
   return (
     <>
       <header
+        data-site-nav=""
         data-chapter-fixed={open ? "navy" : undefined}
         className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? `z-[57] ${SWAP.open}` : `z-50 ${SWAP.closed}`} [transition:z-index_0s_linear_var(--lift)] motion-reduce:[--swap:0s] motion-reduce:[--lift:0s]`}
       >

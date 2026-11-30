@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { delayFor } from "@/lib/portfolio";
 import { shotsFor } from "@/lib/caseStudies";
 import { onReveal } from "@/lib/motion";
-import ZoomLink, { ZoomShot } from "@/components/transition/ZoomLink";
+import ZoomLink, { ZoomCopy, ZoomShot } from "@/components/transition/ZoomLink";
 import { useArmed } from "@/components/transition/zoomState";
 
 // One /portfolio card (docs/v5/design.md § 8). Grid: a tall full-bleed shot
@@ -73,7 +73,17 @@ export default function WorkCard({ project: p, index, column }) {
               className="absolute inset-0 h-full w-full object-cover object-top"
             />
           </ZoomShot>
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#06142A]/90 via-[#06142A]/15 to-transparent" />
+          <ZoomCopy slug={p.slug} className="absolute inset-0">
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#06142A]/90 via-[#06142A]/15 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 grid gap-2 p-5 md:p-6">
+              <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-[#F6F6F1]">{p.title}</h3>
+              <p data-tags className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F6F6F1]/80">
+                {p.tags.slice(0, 2).join(" · ")}
+                {p.tags.length ? " · " : ""}
+                {p.year}
+              </p>
+            </div>
+          </ZoomCopy>
           <span
             data-plus=""
             aria-hidden="true"
@@ -81,14 +91,6 @@ export default function WorkCard({ project: p, index, column }) {
           >
             +
           </span>
-          <div className="absolute inset-x-0 bottom-0 grid gap-2 p-5 md:p-6">
-            <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-[#F6F6F1]">{p.title}</h3>
-            <p data-tags className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F6F6F1]/80">
-              {p.tags.slice(0, 2).join(" · ")}
-              {p.tags.length ? " · " : ""}
-              {p.year}
-            </p>
-          </div>
         </div>
       </ZoomLink>
     </div>

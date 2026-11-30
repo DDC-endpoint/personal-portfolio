@@ -10,6 +10,8 @@ const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function MoreProjects({ slug }) {
   const next = moreProjects(slug);
+  // Back from one of these zooms lands every card at once (no late wipe).
+  const slugs = next.map((q) => q.slug);
   return (
     <section data-more-projects="" aria-labelledby="more-projects" className="px-5 py-24 md:px-10 md:py-36">
       <div className="mx-auto max-w-[1500px]">
@@ -19,7 +21,7 @@ export default function MoreProjects({ slug }) {
         <ul className="mt-12 grid gap-10 md:mt-16 md:grid-cols-2 md:gap-8">
           {next.map((q, i) => (
             <li key={q.slug}>
-              <Enter kind="mask" delay={i * 120}>
+              <Enter kind="mask" delay={i * 120} zoom={slugs}>
                 <ZoomLink
                   slug={q.slug}
                   href={`/work/${q.slug}`}

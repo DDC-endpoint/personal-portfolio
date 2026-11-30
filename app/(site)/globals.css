@@ -246,12 +246,29 @@ html.ink-switch::view-transition-new(root) {
 }
 ::view-transition-old(.zoom-hero),
 ::view-transition-new(.zoom-card) { opacity: 0; }
+/* The card's gradient and text (ZoomCopy) are under the shot until it lands;
+   on a zoom Back they start clear and fade in as the transition ends. */
+[data-zoom-copy] { transition: opacity 0.3s ease; }
+[data-zoom-copy]:not([data-shown]) { opacity: 0; }
+/* The page behind a zoom changes at once (a cut): the old and new pages
+   crossfading passed through a grey mix where the two grounds differ (an ivory
+   case study into the navy arc). The shot itself still flies. */
+html:active-view-transition-type(zoom)::view-transition-old(root) { display: none; }
+html:active-view-transition-type(zoom)::view-transition-new(root) { animation: none; }
+/* The nav bar stays put through a zoom: it takes no part in the page's
+   crossfade (where the two snapshots' bars faded out for a moment) and is
+   drawn live. */
+html:active-view-transition-type(zoom) [data-site-nav] { view-transition-name: site-nav; }
+::view-transition-group(site-nav) { animation: none; }
+::view-transition-old(site-nav) { display: none; }
+::view-transition-new(site-nav) { animation: none; }
 /* The hero's frame stays clear while its shot flies in (its mist would show
    as an empty box, still in the navy chapter's colour coming from Home). */
 html:active-view-transition-type(zoom) [data-zoom-frame] { background-color: transparent; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(.zoom-hero),
   ::view-transition-group(.zoom-card) { animation: none !important; }
+  [data-zoom-copy] { transition: none; }
 }
 
 ::selection { background: rgb(var(--c-ink)); color: rgb(var(--c-ivory)); }
@@ -493,6 +510,10 @@ main[tabindex="-1"]:focus-visible { outline: none; }
    visually hidden but still focusable. SceneView hides its fallback layer
    then, so the list opts back in to visibility, and the strip's slide (a
    transform the script writes) is dropped. */
+/* Back across a zoom: until the scene has drawn the card the bridge covers,
+   the strip of DOM cards (the scene's fallback layer, ivory frames) stays
+   clear: it showed as a grey slab beside the bridge for two frames. */
+[data-arc-list][data-returning] { opacity: 0; }
 [data-arc] [data-scene="live"] [data-arc-list] {
   position: absolute;
   width: 1px;

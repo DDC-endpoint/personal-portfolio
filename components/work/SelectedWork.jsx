@@ -563,6 +563,7 @@ export default function SelectedWork() {
                   <ol
                     ref={listRef}
                     data-arc-list=""
+                    data-returning={back && bridge ? "" : undefined}
                     aria-label="Selected work"
                     onFocus={onFocus}
                     onBlur={onBlur}

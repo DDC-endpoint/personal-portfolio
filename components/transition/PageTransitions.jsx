@@ -10,7 +10,7 @@ import { NAV_LINKS } from "@/lib/site";
 import { coverStarts, markRevealed, shouldPlayIntro } from "@/lib/motion";
 import { getLenis } from "@/lib/lenis";
 import { ZOOM_TYPE, findZoomEdge } from "@/lib/zoom";
-import { arm, canZoom, disarm, registerNav, setLanding } from "./zoomState";
+import { arm, canZoom, clearLanding, disarm, holdScroll, isHeld, registerNav, scrollRestoration, setLanding } from "./zoomState";
 
 // The page transition (docs/v3/plan-phase-5.md, its look from Phase 6: the
 // curtain). Mounted once in the site layout, which persists across
@@ -297,6 +297,26 @@ export default function PageTransitions() {
     const here = () => window.location.pathname + window.location.hash;
     let current = here(); // the URL whose page (and scroll) is on screen
 
+    // The history entries (Navigation API: each has its own key, kept across a
+    // replace), so a Back or Forward step is matched to the zoom that made it
+    // by entry, not by the two URLs it joins. prevKey and curKey are the
+    // entries the latest step went between (the browser updates the entry
+    // before it fires popstate). `joining` is the zoom whose new entry hasn't
+    // appeared yet.
+    const entries = window.navigation;
+    let curKey = entries?.currentEntry?.key ?? null;
+    let prevKey = null;
+    let joining = null;
+    const onEntry = () => {
+      prevKey = curKey;
+      curKey = entries.currentEntry?.key ?? null;
+      if (joining && here() === joining.to) {
+        joining.toKey = curKey;
+        joining = null;
+      }
+    };
+    entries?.addEventListener?.("currententrychange", onEntry);
+
     // `covered`: the curtain already covers the page (a click during the intro).
     async function go(path, hash, { covered = false } = {}) {
       const run = ++token.current;
@@ -304,6 +324,8 @@ export default function PageTransitions() {
       const url = path + hash;
       busy.current = true;
       disarm(); // no shared element pairs up under (or over) the curtain
+      clearLanding(); // a zoom Back that was superseded must not land this page
+      joining = null;
       positions.current.set(current, window.scrollY);
       try {
         if (still()) {
@@ -344,6 +366,7 @@ export default function PageTransitions() {
     // nothing to sweep over. Cover at once, wait for the page, and reveal it
     // where the visitor left it. During a transition, this calls it off.
     async function onPop() {
+      if (own) return;
       const inFlight = busy.current;
       // Back during the first-load intro: the intro is over, so the loader
       // can't lift the curtain again later.
@@ -358,6 +381,7 @@ export default function PageTransitions() {
       current = here();
       const path = pageOf(window.location.pathname);
       disarm();
+      clearLanding();
       if (!inFlight && (!path || path === pathRef.current)) return;
       if (inFlight) callOff();
       // Back to somewhere that isn't one of the pages, mid-transition: load it.
@@ -435,18 +459,35 @@ export default function PageTransitions() {
     // step before the router hears of it (a capturing listener on window runs
     // first) and, just after the event, has the router replace the entry's
     // page with the "zoom" type instead, as a link's navigation would.
+    let own = false; // onPopZoom's own re-dispatch is passing through
     function onPopZoom(e) {
+      if (own) return; // the signal below, for the listeners after the router's
       const to = here();
-      const zoom = findZoomEdge(zooms.current, current, to);
+      const zoom = findZoomEdge(zooms.current, current, to, prevKey && curKey ? { a: prevKey, b: curKey } : null);
       const path = pageOf(window.location.pathname);
       if (!zoom || !path || busy.current || !introRef.current.done || !canZoom()) return;
+      // The router's own handler mustn't hear this step (it would commit
+      // synchronously, with no view transition)...
       e.stopImmediatePropagation();
       positions.current.set(current, window.scrollY);
       current = to;
+      holdScroll();
       setLanding({ path, top: positions.current.get(to) ?? 0 });
       arm(zoom.slug);
+      // ...but everything else on the page that watches history (the site's
+      // analytics, for one) still hears one popstate for it, as it does for a
+      // curtain Back. The router ignores a popstate with no state.
+      own = true;
+      try {
+        window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      } finally {
+        own = false;
+      }
       const href = window.location.href;
-      setTimeout(() => router.replace(href, { scroll: false, transitionTypes: [ZOOM_TYPE] }), 0);
+      setTimeout(() => {
+        if (window.location.href !== href) return; // a newer step took over
+        router.replace(href, { scroll: false, transitionTypes: [ZOOM_TYPE] });
+      }, 0);
     }
 
     // A zoom link (./ZoomLink.jsx) about to navigate: keep track, and arm its
@@ -463,15 +504,12 @@ export default function PageTransitions() {
       const to = path + url.hash;
       positions.current.set(current, window.scrollY);
       // The browser mustn't restore this entry's scroll itself on Back: it
-      // would move the page on screen before the zoom's first snapshot.
-      // ZoomLanding lands it (and the curtain lands any other step).
-      // Entries pushed from here on inherit it.
-      try {
-        window.history.scrollRestoration = "manual";
-      } catch {
-        // read-only somewhere: the zoom still runs
-      }
-      zooms.current = [...zooms.current.slice(-30), { from: current, to, slug }];
+      // would move the page on screen before the zoom's first snapshot (see
+      // holdScroll). The entry pushed next inherits it.
+      holdScroll();
+      const edge = { from: current, to, slug, fromKey: curKey, toKey: null };
+      joining = entries ? edge : null; // its new entry's key arrives with the push
+      zooms.current = [...zooms.current.slice(-30), edge];
       current = to;
       setLanding({ path, top: 0 });
       arm(slug);
@@ -495,6 +533,13 @@ export default function PageTransitions() {
     goRef.current = go;
     const unregister = registerNav({ zoom, curtain });
     document.addEventListener("click", onClick);
+    // The document is going (a reload, another site): the browser's own
+    // scroll restoration is back for its entry, and again if it returns from
+    // the back/forward cache.
+    const onHide = () => scrollRestoration("auto");
+    const onShow = (e) => e.persisted && isHeld() && scrollRestoration("manual");
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
     window.addEventListener("popstate", onPopZoom, { capture: true });
     window.addEventListener("popstate", onPop);
     const cancelIdle = whenIdle(async () => {
@@ -507,6 +552,9 @@ export default function PageTransitions() {
       unregister();
       cancelIdle();
       clearTimeout(fallback);
+      entries?.removeEventListener?.("currententrychange", onEntry);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
       document.removeEventListener("click", onClick);
       window.removeEventListener("popstate", onPopZoom, { capture: true });
       window.removeEventListener("popstate", onPop);
