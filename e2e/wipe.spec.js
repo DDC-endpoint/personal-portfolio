@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { blockCurtain, trackErrors } from "./helpers";
 
-// WipeLines (components/WipeLines.jsx), probed on /privacy's h1 until
-// Task 27 converts the rest of the page.
+// WipeLines (components/WipeLines.jsx), probed on /privacy's h1.
 const TEXT = "Privacy";
 const heading = (page) => page.locator("main h1");
 const blocks = (page) => page.locator("main h1 [data-wipe-block]");
