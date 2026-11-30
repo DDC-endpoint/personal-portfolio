@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARRIVAL, ARRIVAL_END, arrivalAt, cubicBezier, lineWindow, timing } from "../../lib/heroArrival.js";
+import { ARRIVAL, FADE_S, arrivalAt, cubicBezier, lineWindow, timing } from "../../lib/heroArrival.js";
 import { EASE } from "../../lib/motion.js";
 
 const KEYS = ["brackets", "wipe", "name", "draw", "hud"];
@@ -8,7 +8,8 @@ describe("ARRIVAL", () => {
   it("holds the five windows, in seconds", () => {
     expect(ARRIVAL).toEqual({ brackets: [0, 0.3], wipe: [0.15, 0.75], name: [0.4, 1.4], draw: [0.9, 1.5], hud: [1.2, 1.8] });
   });
-  it("ends at 1.8 s", () => expect(ARRIVAL_END).toBe(1.8));
+  it("ends at 1.8 s", () => expect(Math.max(...Object.values(ARRIVAL).map(([, b]) => b))).toBe(1.8));
+  it("fades the HUD's text in inside its window", () => expect(ARRIVAL.hud[0] + FADE_S).toBeLessThan(ARRIVAL.hud[1]));
 });
 
 describe("arrivalAt", () => {

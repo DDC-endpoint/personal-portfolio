@@ -36,21 +36,22 @@ export default function Hero() {
       className="relative flex flex-col overflow-hidden pt-(--stage-top) pb-(--hero-pb) lg:block lg:h-svh lg:min-h-[560px] lg:p-0"
     >
       {/* The giant name. Each line rises as one unit from behind its own
-          line mask; the masks overhang a little so the italic is never cut. */}
+          line mask; the masks overhang a little so the italic is never cut.
+          The masks are block spans: an h1 holds phrasing content only. */}
       <h1
         data-hero-name=""
         className="relative order-2 mt-3 px-6 font-display text-(length:--name-stack) leading-[0.84] tracking-tightest uppercase text-ink lg:absolute lg:inset-x-0 lg:top-(--name-top) lg:m-0 lg:flex lg:items-end lg:justify-between lg:px-10 lg:text-(length:--name-size)"
       >
-        <div className="-mx-[0.08em] overflow-hidden px-[0.08em] pb-[0.04em]">
+        <span className="-mx-[0.08em] block overflow-hidden px-[0.08em] pb-[0.04em]">
           <span data-hero-line="" className="inline-block">
             Damian
           </span>
-        </div>{" "}
-        <div className="-mx-[0.08em] overflow-hidden px-[0.08em] pb-[0.04em]">
+        </span>{" "}
+        <span className="-mx-[0.08em] block overflow-hidden px-[0.08em] pb-[0.04em]">
           <span data-hero-line="" className="inline-block whitespace-nowrap">
             <span className="font-display italic text-electric">De</span> Cruz.
           </span>
-        </div>
+        </span>
       </h1>
 
       {/* The 4:5 stage, in front of the name. */}

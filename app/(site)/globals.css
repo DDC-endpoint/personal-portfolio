@@ -499,7 +499,9 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 /* Layout tokens, shared by the stage, the name and the HUD so they never
    drift apart. Phones: the stage is a little over half the screen's height
    and never wider than the screen; the space left over goes above it, so
-   the name, the lede and the XP bar end the first screen. The stacked
+   the name, the lede and the XP bar end the first screen. On a short phone
+   screen (with its browser bars, 390 × 664) the stage shrinks instead, so
+   it starts under the HUD's top row and the XP bar still fits. The stacked
    name's two lines take 1.76 × its size (2 × 0.84 line height, plus the
    masks' padding). */
 [data-hero] {
@@ -508,12 +510,14 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   --hud-bottom: 16px;
   --hero-pb: 84px;
   --name-stack: 17vw;
-  --stage-h: min(58svh, 125vw);
+  --hud-floor: 140px; /* the stage starts under the HUD's top row */
+  --stage-h: min(58svh, 125vw, calc(100svh - var(--hud-floor) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
   --stage-w: calc(var(--stage-h) * 0.8);
-  --stage-top: max(140px, calc(100svh - var(--stage-h) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
+  --stage-top: max(var(--hud-floor), calc(100svh - var(--stage-h) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
 }
+/* Tablets keep the plain stage height (the short-screen shrink is phones'). */
 @media (min-width: 48rem) {
-  [data-hero] { --hud-x: 40px; --name-stack: 12vw; }
+  [data-hero] { --hud-x: 40px; --name-stack: 12vw; --stage-h: min(58svh, 125vw); }
 }
 /* Desktop (lg, where the side zones fit the name and the lede): the stage is
    as tall as the screen allows under the nav, never wider than 46vw,
@@ -545,8 +549,8 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 [data-hero-cover] { transform: scaleX(0); transform-origin: right; }
 [data-hero-bar] { transform: scaleX(0); }
 [data-hud-fill] { transform: scaleX(var(--xp, 1)); }
-/* TAP TO PLAY, at the stage's bottom right. */
-[data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 30px); right: calc(50% - var(--stage-w) / 2 + 12px); }
+/* TAP TO PLAY, at the stage's bottom right, never outside the HUD's gutter. */
+[data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 36px); right: max(var(--hud-x), calc(50% - var(--stage-w) / 2 + 12px)); }
 @media (min-width: 64rem) { [data-hud-hint] { top: auto; bottom: 16px; } }
 
 /* The arrival's start states (components/hero/useHeroArrival.js), only with
@@ -618,10 +622,7 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   mix-blend-mode: difference;
 }
 .cursor-dot  { width: 6px; height: 6px; background: #F6F6F1; transition: opacity .2s; }
-.cursor-dot.is-hidden { opacity: 0; }
 .cursor-ring { width: 36px; height: 36px; border: 1px solid #F6F6F1; transition: width .25s, height .25s, opacity .25s; }
-/* Over the hero portrait the ring becomes the lens's thin electric rim */
-.cursor-ring.is-lens { border-color: rgb(var(--c-electric) / .5); mix-blend-mode: normal; }
 
 @media (max-width: 768px) {
   .cursor-dot, .cursor-ring { display: none; }

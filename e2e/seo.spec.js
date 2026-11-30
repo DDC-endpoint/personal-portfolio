@@ -249,7 +249,7 @@ test("no JS: the Home name isn't left below its line mask", async ({ browser }) 
   const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto("/");
-  const clipped = await page.locator("h1 > div > span").evaluateAll((els) =>
+  const clipped = await page.locator("h1 [data-hero-line]").evaluateAll((els) =>
     els.filter((el) => el.getBoundingClientRect().top >= el.parentElement.getBoundingClientRect().bottom - 1).map((el) => el.textContent)
   );
   expect(clipped).toEqual([]);

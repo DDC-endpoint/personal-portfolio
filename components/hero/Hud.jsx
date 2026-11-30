@@ -74,14 +74,22 @@ export default function Hud({ lede }) {
             className="relative block h-[5px] w-[72px] [mask-image:repeating-linear-gradient(to_right,#000_0_calc(10%-2px),transparent_calc(10%-2px)_10%)]"
           >
             <span className="absolute inset-0 bg-ink-faint/25" />
-            <span data-hud-fill="" data-xp={xp} className="absolute inset-0 origin-left bg-ink-faint" style={{ "--xp": xp }} />
+            {/* --xp is the fill's one value: the CSS rests on it and the
+                arrival (useHeroArrival) reads it to fill to. */}
+            <span data-hud-fill="" className="absolute inset-0 origin-left bg-ink-faint" style={{ "--xp": xp }} />
           </span>
           <span data-hud-fade="">LVL {HUD.level}</span>
         </div>
         {lede}
       </div>
 
-      <p data-hud-hint="" aria-hidden="true" className="absolute hidden [@media(hover:none)]:block">
+      {/* An opaque chip (paper, a hairline rim): it sits over the photo's
+          faded edge, so its contrast can't depend on what's under it. */}
+      <p
+        data-hud-hint=""
+        aria-hidden="true"
+        className="absolute hidden rounded-full border border-ink-faint/40 bg-paper px-2.5 py-1 [@media(hover:none)]:block"
+      >
         Tap to play
       </p>
     </div>

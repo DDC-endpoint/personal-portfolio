@@ -61,7 +61,7 @@ const PREP = {
     await page.addStyleTag({
       content: ".cursor-ring, .cursor-dot, nextjs-portal, .intro-stamp, .morph-loader { display: none !important; }",
     });
-    await page.waitForSelector('[data-portrait][data-state="static"], [data-portrait][data-state="skipped"]', {
+    await page.waitForSelector('#top[data-arrival="done"]', {
       timeout: 20000,
     });
     await page.waitForTimeout(500);

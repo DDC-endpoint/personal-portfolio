@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { onReveal } from "@/lib/motion";
-import { ARRIVAL, EASE_CSS, lineWindow } from "@/lib/heroArrival";
+import { ARRIVAL, EASE_CSS, FADE_S, lineWindow, timing } from "@/lib/heroArrival";
 import { LABEL_MS, TICK_MS, scrambleText } from "@/lib/decode";
 
 // Plays the hero's arrival (lib/heroArrival.js) once the curtain clears
@@ -25,8 +25,6 @@ import { LABEL_MS, TICK_MS, scrambleText } from "@/lib/decode";
 // true when the hero arrived with no animation (reduced motion, forced
 // colours, a hidden tab, a load below the hero): draw the headset whole.
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches;
-
-const FADE_S = 0.25; // the HUD's text fades in over the first part of its window
 
 export function useHeroArrival(ref) {
   useEffect(() => {
@@ -80,8 +78,8 @@ export function useHeroArrival(ref) {
 
     const play = () => {
       hero.dataset.arrival = "playing";
-      const run = (el, keyframes, [a, b], easing = EASE_CSS) => {
-        if (el) anims.push(el.animate(keyframes, { delay: a * 1000, duration: (b - a) * 1000, easing, fill: "both" }));
+      const run = (el, keyframes, span, easing = EASE_CSS) => {
+        if (el) anims.push(el.animate(keyframes, { ...timing(span), easing, fill: "both" }));
       };
       // 1. The corner brackets draw in from their corners.
       for (const el of q("[data-hud-bracket]")) run(el, [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], ARRIVAL.brackets);
@@ -94,13 +92,17 @@ export function useHeroArrival(ref) {
       // 3. The name's lines rise behind their masks, one after the other.
       const lines = q("[data-hero-line]");
       lines.forEach((el, i) => run(el, [{ transform: "translateY(110%)" }, { transform: "translateY(0)" }], lineWindow(i, lines.length)));
-      // 5. The HUD's text fades in as it decodes, and the XP bar fills.
+      // 4. The headset's draw (plan Task 13) starts on this event.
+      timers.push(setTimeout(() => drawn(false), timing(ARRIVAL.draw).delay));
+      // 5. The HUD's text fades in as it decodes, and the XP bar fills to
+      //    its --xp (components/hero/Hud.jsx, the one place it's set).
       const [h0] = ARRIVAL.hud;
       for (const el of q("[data-hud-decode], [data-hud-fade], [data-hud-hint]")) run(el, [{ opacity: 0 }, { opacity: 1 }], [h0, h0 + FADE_S], "linear");
-      for (const el of q("[data-hud-fill]")) run(el, [{ transform: "scaleX(0)" }, { transform: `scaleX(${el.dataset.xp})` }], ARRIVAL.hud);
-      // 4. The headset's draw (plan Task 13) starts on this event.
-      timers.push(setTimeout(() => drawn(false), ARRIVAL.draw[0] * 1000));
-      timers.push(setTimeout(decode, h0 * 1000));
+      for (const el of q("[data-hud-fill]")) {
+        const xp = getComputedStyle(el).getPropertyValue("--xp").trim() || "1";
+        run(el, [{ transform: "scaleX(0)" }, { transform: `scaleX(${xp})` }], ARRIVAL.hud);
+      }
+      timers.push(setTimeout(decode, timing(ARRIVAL.hud).delay));
       Promise.all(anims.map((a) => a.finished)).then(() => done(false), () => {});
     };
 
