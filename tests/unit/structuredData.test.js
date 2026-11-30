@@ -1,4 +1,5 @@
-import { siteGraph, homeGraph, servicesGraph, ID, SITE } from "@/lib/structuredData";
+import { siteGraph, homeGraph, servicesGraph, ID } from "@/lib/structuredData";
+import { SITE } from "@/lib/site";
 import { SERVICES } from "@/lib/services";
 import { SOCIALS, EMAIL } from "@/lib/site";
 

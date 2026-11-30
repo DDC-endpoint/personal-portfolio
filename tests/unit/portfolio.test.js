@@ -1,5 +1,6 @@
 import { delayFor, filterProjects } from "@/lib/portfolio";
-import { portfolioGraph, ID, SITE } from "@/lib/structuredData";
+import { portfolioGraph, ID } from "@/lib/structuredData";
+import { SITE } from "@/lib/site";
 import { PAGES } from "@/lib/pageTransition";
 
 test("the entrance stagger: 110 ms a column, capped at 3", () => {
