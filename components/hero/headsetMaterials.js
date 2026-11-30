@@ -156,8 +156,10 @@ export function solidMask(on) {
 }
 
 // The cups' "DDC" logo: white JetBrains Mono on the shell's black, as a
-// colour map and an emissive map (so it reads white in any light).
-function logoTextures(onChange) {
+// colour map and an emissive map (so it reads white in any light). If the
+// font isn't loaded yet it paints again once it is, unless `alive()` says
+// the headset has been disposed meanwhile.
+function logoTextures(onChange, alive) {
   const make = (bg) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
@@ -183,14 +185,22 @@ function logoTextures(onChange) {
     }
   };
   paint();
-  if (!document.fonts.check(font)) document.fonts.load(font).then(() => (paint(), onChange()), () => {});
+  if (!document.fonts.check(font)) {
+    document.fonts.load(font).then(() => {
+      if (!alive()) return;
+      paint();
+      onChange();
+    }, () => {});
+  }
   return { map: maps[0].tex, emissiveMap: maps[1].tex };
 }
 
-// Builds the headset from the loaded glTF scene. `invalidate` asks the stage
+// Builds the headset from the loaded glTF scene; it allocates GPU resources,
+// so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// game, dispose }: `game` is the in-game group, hidden while the trail is
-// known to be empty so it costs nothing.
+// showGame, dispose }: showGame(on) shows or hides the in-game layer (hidden
+// while the trail is known to be empty, so it costs nothing; the first show
+// bakes its studio light).
 export function buildHeadset(source, gl, { invalidate, trail = false }) {
   source.updateMatrixWorld(true);
   // Each part's geometry in the headset's own frame (the build bakes every
@@ -259,12 +269,8 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
 
   // 2–4. The in-game headset, drawn only inside the trail.
   const game = new Group();
-  game.visible = trail;
+  game.visible = false;
   root.add(game);
-
-  const pmrem = new PMREMGenerator(gl);
-  const env = keep(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
-  pmrem.dispose();
 
   // Standard materials see the trail through an injected mask.
   const inTrail = (material) => {
@@ -280,16 +286,17 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   };
 
   const shell = inTrail(new MeshStandardMaterial({
-    color: SHELL, roughness: 0.55, metalness: 0.15, envMap: env, envMapIntensity: 0.9, transparent: true, depthWrite: false,
+    color: SHELL, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.9, transparent: true, depthWrite: false,
   }));
-  const logoMaps = logoTextures(invalidate);
+  let disposed = false;
+  const logoMaps = logoTextures(invalidate, () => !disposed);
   keep(logoMaps.map);
   keep(logoMaps.emissiveMap);
   // The logo discs stand 0.5 mm proud of the cups: pulled forward so they
   // never z-fight with the shell.
   const logo = inTrail(new MeshStandardMaterial({
     color: 0xffffff, map: logoMaps.map, emissive: 0xffffff, emissiveMap: logoMaps.emissiveMap, roughness: 0.5, metalness: 0.1,
-    envMap: env, envMapIntensity: 0.9, transparent: true, depthWrite: false,
+    envMapIntensity: 0.9, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   }));
   const ring = keep(new ShaderMaterial({
@@ -311,11 +318,37 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   for (const n of ["logoL", "logoR"]) add(n, logo, 3);
   add("visor", visor, 4);
 
+  // The studio light, baked the first time the in-game layer shows: the
+  // bake is the costliest step of the build, and the wireframe the hero
+  // arrives with doesn't need it. The render target itself is what holds
+  // the GPU memory (disposing only its .texture frees nothing), and the
+  // room's geometries and materials are uploaded to bake it, so both go.
+  let envRT = null;
+  const bakeEnv = () => {
+    if (envRT || disposed) return;
+    const pmrem = new PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    envRT = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    pmrem.dispose();
+    for (const m of [shell, logo]) {
+      m.envMap = envRT.texture;
+      m.needsUpdate = true;
+    }
+  };
+  const showGame = (on) => {
+    if (on) bakeEnv();
+    game.visible = on;
+  };
+  showGame(trail);
+
   const dispose = () => {
+    disposed = true;
     for (const g of Object.values(parts)) g.dispose();
     for (const d of disposables) d.dispose();
+    envRT?.dispose();
     uniforms.uTrail.value.dispose();
   };
 
-  return { root, uniforms, game, dispose };
+  return { root, uniforms, showGame, dispose };
 }

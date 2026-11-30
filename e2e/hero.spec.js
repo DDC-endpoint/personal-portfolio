@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
+import sharp from "sharp";
 import { trackErrors } from "./helpers";
+import { SCAN, stillFailsafeMs } from "../lib/headsetFit.js";
+import { ARRIVAL, timing } from "../lib/heroArrival.js";
 
 // The V5 hero (docs/v5/design.md § 6.1, plan Task 12): the hoodie photo, the
 // giant name, the light HUD and the arrival after the curtain clears.
@@ -9,6 +12,14 @@ const name = (page) => page.locator("[data-hero-name]");
 const hud = (page) => page.locator("[data-hud]");
 const arrived = (page) => expect(hero(page)).toHaveAttribute("data-arrival", "done", { timeout: 15_000 });
 const box = (loc) => loc.evaluate((el) => el.getBoundingClientRect().toJSON());
+// A PNG's raw RGBA, and how many pixels of two such differ visibly.
+const raw = async (png) => (await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data;
+const changedPixels = (a, b) => {
+  expect(a.length).toBe(b.length);
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 12) n++;
+  return n;
+};
 const text = (html) => html.replace(/<[^>]+>/g, "").replace(/&nbsp;|\s+/g, " ").trim();
 
 test("the server HTML has the name, the photo with its srcset, the lede and no coordinates", async ({ request }) => {
@@ -288,15 +299,7 @@ test.describe("the headset", () => {
     await expect(scene(page)).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
     await drawn(page);
     // The canvas painted lines over the stage: hiding it changes the pixels.
-    const sharp = (await import("sharp")).default;
-    const raw = async (png) => (await sharp(png).raw().toBuffer({ resolveWithObject: true })).data;
-    const [withCanvas, without] = [await raw(await stageShot(page, true)), await raw(await stageShot(page, false))];
-    expect(withCanvas.length).toBe(without.length);
-    let changed = 0;
-    for (let i = 0; i < withCanvas.length; i += 4) {
-      if (Math.abs(withCanvas[i] - without[i]) + Math.abs(withCanvas[i + 1] - without[i + 1]) + Math.abs(withCanvas[i + 2] - without[i + 2]) > 12) changed++;
-    }
-    expect(changed).toBeGreaterThan(500);
+    expect(changedPixels(await raw(await stageShot(page, true)), await raw(await stageShot(page, false)))).toBeGreaterThan(500);
     // The still is kept in place but hidden while the scene is live.
     await expect(page.locator('[data-hero-stage] img[src*="headset-still"]')).toBeHidden();
     expect(errors).toEqual([]);
@@ -314,27 +317,180 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a resize to a phone and back keeps the scene, with no errors", async ({ page }, info) => {
+  // Stage pixels with only the canvas painting: the page made transparent
+  // and everything else hidden (as scripts/render-headset-still.mjs does).
+  const canvasOnly = (page) =>
+    page.addStyleTag({
+      content: `html, body { background: transparent !important; transition: none !important; }
+        body * { visibility: hidden !important; }
+        [data-stage], [data-stage] * { visibility: visible !important; }`,
+    });
+  const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  test("a resize to a phone and back draws the same headset, with no errors", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop");
     const errors = trackErrors(page);
-    await page.goto("/?tier=full");
+    // ?still=1: no photo, no HUD and no scan, so frames compare exactly.
+    await page.goto("/?tier=full&still=1");
     await arrived(page);
     await drawn(page);
+    await frames(page);
+    const before = await raw(await page.screenshot());
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(700);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(700);
+    await frames(page);
+    const after = await raw(await page.screenshot());
     await expect(scene(page)).toHaveAttribute("data-scene", "live");
+    expect(changedPixels(before, after)).toBeLessThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test("follows the theme: the lines take the dark theme's ink", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => localStorage.setItem("theme", "light"));
+    await page.goto("/?tier=full&still=1");
+    await arrived(page);
+    await drawn(page);
+    await canvasOnly(page);
+    // The lines' own colour: the alpha-weighted mean of the canvas's pixels.
+    const ink = async () => {
+      await frames(page);
+      // (The stage itself is hidden now: clip the page to its box.)
+      const clip = await page.locator("[data-hero-stage]").boundingBox();
+      const png = await page.screenshot({ omitBackground: true, clip });
+      const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+      expect(info.channels).toBe(4);
+      const sum = [0, 0, 0];
+      let w = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3];
+        for (let c = 0; c < 3; c++) sum[c] += data[i + c] * a;
+        w += a;
+      }
+      expect(w).toBeGreaterThan(0);
+      return sum.map((v) => v / w);
+    };
+    const light = await ink(); // ink-faint #5A6B82
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    const dark = await ink(); // dark ink-faint #8EA1C0
+    for (const [c, l, d] of [[0, 90, 142], [1, 107, 161], [2, 130, 192]]) {
+      expect(Math.abs(light[c] - l), `light channel ${c}`).toBeLessThan(12);
+      expect(Math.abs(dark[c] - d), `dark channel ${c}`).toBeLessThan(12);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  // Render on demand: draw calls only during the draw and each scan's
+  // sweep; none in the scan's rest, and none at all off screen.
+  test("renders on demand: idle in the scan's rest and off screen", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => {
+      window.__draws = [];
+      const gl = WebGL2RenderingContext.prototype;
+      for (const k of ["drawArrays", "drawElements"]) {
+        const f = gl[k];
+        gl[k] = function (...a) {
+          window.__draws.push(performance.now());
+          return f.apply(this, a);
+        };
+      }
+      new MutationObserver(() => {
+        if (window.__drawnAt === undefined && document.querySelector("[data-hero-stage]")?.dataset.headset === "drawn") window.__drawnAt = performance.now();
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-headset"] });
+    });
+    await page.goto("/?tier=full");
+    await drawn(page);
+    // The second period (from the end of the draw): its sweep, then its rest,
+    // with a margin each side.
+    const P = SCAN.periodS * 1000, S = SCAN.sweepS * 1000;
+    const sweep = [P + 100, P + S - 200];
+    const rest = [P + S + 200, 2 * P - 200];
+    await page.waitForFunction((end) => window.__drawnAt !== undefined && performance.now() > window.__drawnAt + end, rest[1] + 100, { timeout: 15_000 });
+    const count = ([a, b]) => page.evaluate(([a, b]) => window.__draws.filter((t) => t >= window.__drawnAt + a && t < window.__drawnAt + b).length, [a, b]);
+    expect(await count(sweep)).toBeGreaterThan(0);
+    expect(await count(rest)).toBe(0);
+    // Off screen: nothing, not even the scan.
+    await page.evaluate(() => scrollTo({ top: 3000, behavior: "instant" }));
+    await page.waitForTimeout(800);
+    const n = await page.evaluate(() => window.__draws.length);
+    await page.waitForTimeout(P);
+    expect(await page.evaluate(() => window.__draws.length)).toBe(n);
+    expect(errors).toEqual([]);
+  });
+
+  // Each frame: is the still showing over a stage the wipe has (partly)
+  // uncovered (ms after the lift), and when does the scene go live and the
+  // headset finish drawing?
+  const watchStill = (page) =>
+    page.addInitScript(() => {
+      window.__still = { shownAfterWipe: [], live: undefined, drawn: undefined };
+      const step = () => {
+        const img = document.querySelector('[data-hero-stage] img[src*="headset-still"]');
+        const cover = document.querySelector("[data-hero-cover]");
+        const sc = document.querySelector("[data-hero-stage] [data-scene]");
+        if (document.querySelector("[data-curtain]")?.dataset.curtain === "lifting") window.__liftAt ??= performance.now();
+        if (img && cover && sc) {
+          const s = getComputedStyle(img);
+          const uncovered = new DOMMatrix(getComputedStyle(cover).transform).a < 0.999;
+          if (uncovered && s.visibility === "visible" && Number(s.opacity) > 0.01) window.__still.shownAfterWipe.push(performance.now() - (window.__liftAt ?? 0));
+          if (sc.dataset.scene === "live") window.__still.live ??= performance.now();
+          if (document.querySelector("[data-hero-stage]").dataset.headset === "drawn") window.__still.drawn ??= performance.now();
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+
+  test("full tier: the still never shows after the wipe; the headset draws on", async ({ page }) => {
+    const errors = trackErrors(page);
+    await watchStill(page);
+    await page.goto("/?tier=full");
+    await drawn(page);
+    const w = await page.evaluate(() => window.__still);
+    expect(w.shownAfterWipe).toEqual([]);
+    // Drawn on: it finishes about a draw's length after the scene goes live.
+    expect(w.drawn - w.live).toBeGreaterThan(timing(ARRIVAL.draw).duration * 0.5);
+    expect(errors).toEqual([]);
+  });
+
+  test("full tier, a late scene: the still fades in after the failsafe, then the headset takes over whole", async ({ page }) => {
+    const errors = trackErrors(page);
+    await watchStill(page);
+    // The model arrives well after the failsafe.
+    await page.route("**/models/headset.glb", async (route) => {
+      await new Promise((r) => setTimeout(r, stillFailsafeMs() + 2000));
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/?tier=full");
+    await arrived(page);
+    const still = page.locator('[data-hero-stage] img[src*="headset-still"]');
+    await expect(still).toHaveCSS("opacity", "1", { timeout: 10_000 });
+    await expect(scene(page)).toHaveAttribute("data-scene", "fallback");
+    await drawn(page);
+    const w = await page.evaluate(() => window.__still);
+    // Hidden until the failsafe (counted from the reveal, which comes a
+    // little after the lift starts), then shown.
+    expect(w.shownAfterWipe.length).toBeGreaterThan(0);
+    expect(Math.min(...w.shownAfterWipe)).toBeGreaterThan(stillFailsafeMs() - 300);
+    // No erase: the headset is whole by the frame the scene goes live.
+    expect(w.drawn).toBeLessThanOrEqual(w.live + 50);
+    await expect(still).toBeHidden();
     expect(errors).toEqual([]);
   });
 
   test.describe("reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
     test("shows the still, with no canvas", async ({ page }) => {
+      const errors = trackErrors(page);
+      const still = page.locator('[data-hero-stage] img[src*="headset-still"]');
       await page.goto("/?tier=full");
       await arrived(page);
-      await expect(page.locator('[data-hero-stage] img[src*="headset-still"]')).toBeVisible();
+      await expect(still).toBeVisible();
+      await expect(still).toHaveCSS("opacity", "1");
       await expect(page.locator("[data-stage]")).toHaveCount(0);
+      expect(errors).toEqual([]);
     });
   });
 });

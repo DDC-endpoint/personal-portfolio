@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -21,9 +21,12 @@ import { buildHeadset, tokenRgb } from "./headsetMaterials";
 // When the draw starts: on "ddc:hero-drawn" (components/hero/
 // useHeroArrival.js), or at once if the hero already carries
 // data-hero-drawn (the scene loaded after the event). It plays over
-// ARRIVAL.draw's length, or not at all when the event says instant. The
-// first scan follows it, and a scan restarts whenever the stage comes back
-// on screen. When the draw has finished, the stage gets data-headset="drawn".
+// ARRIVAL.draw's length, or not at all when the event says instant, or when
+// the still has already been shown (data-headset-still="shown": the scene
+// came late, components/hero/useHeadsetStill.js), so the live headset takes
+// over from the still with no erase. The first scan follows it, and a scan
+// restarts whenever the stage comes back on screen. When the draw has
+// finished, the stage gets data-headset="drawn".
 const MODEL = "/models/headset.glb";
 const FOV = 20;
 const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
@@ -34,12 +37,18 @@ export default function HeadsetScene({ stageRef }) {
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const [flags] = useState(() => sceneFlags(window.location.search, process.env.NODE_ENV !== "production"));
-  const headset = useMemo(() => buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail }), [gltf, gl, invalidate, flags]);
+  // The GPU-side build (buffers, the PMREM bake) happens in a commit, never
+  // in render: a render React throws away would leak it. A layout effect, so
+  // the headset is in the scene before the View's first frame.
+  const [headset, setHeadset] = useState(null);
+  useLayoutEffect(() => {
+    const built = buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
+    setHeadset(built);
+    return () => built.dispose();
+  }, [gltf, gl, invalidate, flags]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
   const clock = useRef({ drawFrom: null, scanFrom: null, onScreen: true, wake: 0 });
-
-  useEffect(() => () => headset.dispose(), [headset]);
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -52,6 +61,7 @@ export default function HeadsetScene({ stageRef }) {
   // The theme's ink-faint and electric, read where the hero is (a chapter
   // may remap the tokens), again whenever <html> changes theme.
   useEffect(() => {
+    if (!headset) return;
     const read = () => {
       if (!stageRef.current) return;
       const s = getComputedStyle(stageRef.current);
@@ -109,14 +119,16 @@ export default function HeadsetScene({ stageRef }) {
   // Before the View draws (priority 1): the uniforms for this frame.
   useFrame((state) => {
     const c = clock.current;
-    const u = headset.uniforms;
-    const now = performance.now();
     const stage = stageRef.current;
     // A page change unmounts the hero a moment before the canvas drops the scene.
-    if (!stage) return;
+    if (!stage || !headset) return;
+    const u = headset.uniforms;
+    const now = performance.now();
     u.uStage.value.fromArray(stageRect(stage.getBoundingClientRect(), state.gl.domElement.clientHeight, state.gl.getPixelRatio()));
 
     if (c.drawFrom !== null && u.uDraw.value < 1) {
+      // The still showed first (the scene was late): take over from it whole.
+      if (stage.dataset.headsetStill === "shown") c.drawFrom = -Infinity;
       const p = Math.min(1, (now - c.drawFrom) / DRAW_MS);
       u.uDraw.value = ease(p);
       if (p < 1) invalidate();
@@ -142,7 +154,7 @@ export default function HeadsetScene({ stageRef }) {
       <PerspectiveCamera makeDefault fov={FOV} position={[0, 0, DIST]} near={DIST - 0.5} far={DIST + 0.5} />
       <directionalLight position={[-1.5, 2, 2.5]} intensity={1.2} />
       <group position={fit.position} rotation={fit.rotation} scale={fit.scale}>
-        <primitive object={headset.root} />
+        {headset && <primitive object={headset.root} />}
       </group>
     </>
   );

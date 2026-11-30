@@ -543,8 +543,9 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 }
 /* Dark theme: a faint electric glow behind the shoulders. */
 .hero-glow { background: radial-gradient(55% 40% at 50% 68%, rgb(var(--c-electric) / 0.16), transparent 72%); }
-/* Development only: ?still=1 (scripts/render-headset-still.mjs) leaves the
-   headset alone on the stage. */
+/* ?still=1 (scripts/render-headset-still.mjs) leaves the headset alone on the
+   stage. This rule ships, but it's inert in production: only a development
+   build ever sets data-still (lib/headsetFit.js → sceneFlags). */
 [data-hero][data-still] :is([data-hero-photo], .hero-glow, [data-hud]) { visibility: hidden; }
 
 /* The wipe's parts and the XP fill, at rest (and without JS): the cover and

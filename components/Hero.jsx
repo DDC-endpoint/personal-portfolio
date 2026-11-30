@@ -1,10 +1,12 @@
 "use client";
 import { lazy, useEffect, useRef, useState } from "react";
 import Hud from "./hero/Hud";
+import { useHeadsetStill } from "./hero/useHeadsetStill";
 import { useHeroArrival } from "./hero/useHeroArrival";
 import SceneView from "./three/SceneView";
 import { asset } from "@/lib/assets";
 import { sceneFlags } from "@/lib/headsetFit";
+import { FADE_S } from "@/lib/heroArrival";
 import { HERO_PHOTO } from "@/lib/heroPhoto";
 
 // The headset's scene is 3D code: its chunk loads only once the stage is
@@ -34,8 +36,11 @@ const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the p
 // other case (no JS, reduced motion, no WebGL, a weak device) gets the still,
 // public/hero/headset-still.webp (scripts/render-headset-still.mjs). The
 // still sits under the arrival's cover, so the wipe uncovers it with the
-// photo. In development, ?still=1 hides the photo and the HUD for that
-// script's capture (lib/headsetFit.js → sceneFlags).
+// photo; on the full tier it waits hidden for the live headset instead, and
+// fades in only if the scene is late or gone (components/hero/
+// useHeadsetStill.js → the stage's data-headset-still). In development,
+// ?still=1 hides the photo and the HUD for that script's capture
+// (lib/headsetFit.js → sceneFlags).
 //
 // The photo is the LCP element: preloaded at high priority (app/(site)/
 // page.jsx), in the server HTML with its srcset, and never hidden. It paints
@@ -45,6 +50,7 @@ export default function Hero() {
   const ref = useRef(null);
   const stageRef = useRef(null);
   const [still, setStill] = useState(false);
+  const headsetStill = useHeadsetStill(stageRef);
   useHeroArrival(ref);
   useEffect(() => setStill(sceneFlags(window.location.search, process.env.NODE_ENV !== "production").still), []);
 
@@ -79,7 +85,8 @@ export default function Hero() {
       <div
         ref={stageRef}
         data-hero-stage=""
-        className="relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
+        data-headset-still={headsetStill ?? undefined}
+        className="group/stage relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
       >
         {/* Dark theme only: a faint electric glow behind the shoulders, so
             the navy hoodie doesn't sink into the navy page. */}
@@ -113,7 +120,8 @@ export default function Hero() {
                 fetchPriority="low"
                 decoding="async"
                 draggable={false}
-                className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150"
+                style={{ transition: `opacity ${FADE_S}s linear` }}
+                className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
               />
             }
           >

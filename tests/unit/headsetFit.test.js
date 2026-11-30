@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { HEADSET_FIT, PHONE_BELOW_PX, SCAN, fitFor, sceneFlags, scanAt, stageRect } from "../../lib/headsetFit.js";
+import { HEADSET_FIT, PHONE_BELOW_PX, SCAN, STILL_GRACE_S, fitFor, sceneFlags, scanAt, stageRect, stillFailsafeMs } from "../../lib/headsetFit.js";
+import { ARRIVAL } from "../../lib/heroArrival.js";
 
 describe("HEADSET_FIT", () => {
   it.each(["desktop", "phone"])("%s has a position, a scale and a rotation", (key) => {
@@ -56,4 +57,12 @@ describe("sceneFlags", () => {
   });
   it("keeps the trail empty in the still", () => expect(sceneFlags("?still=1&trail=1", true).trail).toBe(false));
   it("ignores both in production", () => expect(sceneFlags("?still=1&trail=1", false)).toEqual({ still: false, trail: false }));
+});
+
+describe("stillFailsafeMs", () => {
+  it("is the end of the arrival's draw plus a 1 s grace", () => {
+    expect(STILL_GRACE_S).toBe(1);
+    expect(stillFailsafeMs()).toBe(Math.round((ARRIVAL.draw[1] + STILL_GRACE_S) * 1000));
+    expect(stillFailsafeMs()).toBe(2500);
+  });
 });
