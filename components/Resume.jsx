@@ -1,7 +1,7 @@
 "use client";
 import Reveal from "./Reveal";
 import SplitLines from "./SplitLines";
-import { EMAIL } from "@/lib/site";
+import { cvRequestHref } from "@/lib/contact";
 import { DecodeLabel, ScrambleText } from "./Scramble";
 
 export default function Resume() {
@@ -26,7 +26,7 @@ export default function Resume() {
         <div className="col-span-12 md:col-span-3 md:text-right">
           <Reveal delay={0.2}>
             <a
-              href={`mailto:${EMAIL}?subject=${encodeURIComponent("CV request — damiandc.com")}`}
+              href={cvRequestHref()}
               data-hover
               aria-label="Request CV by email"
               className="group inline-flex items-center gap-3 px-6 py-4 border border-ink rounded-full hover:bg-ink hover:text-ivory transition-colors duration-500"

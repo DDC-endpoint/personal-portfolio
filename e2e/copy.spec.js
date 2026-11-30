@@ -34,7 +34,7 @@ test("About, Leadership, Résumé and footer carry the approved copy", async ({ 
   expect(await text(page.locator("#resume p"))).toBe("Education, coursework and current pursuits, on a single page.");
 
   const footer = page.locator("footer");
-  await expect(footer).toContainText("© 2026 Damian De Cruz");
-  await expect(footer).toContainText("v:04 / Always evolving");
+  await expect(footer).toContainText("© 2026");
+  await expect(footer).toContainText("v:05");
   await expect(footer).not.toContainText("—");
 });

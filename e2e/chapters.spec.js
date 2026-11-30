@@ -47,11 +47,14 @@ test("scrolling a navy section to mid-viewport turns the page navy", async ({ pa
   await toNavy(page);
   await expect(backdrop(page)).toHaveCSS("background-color", NAVY);
   // Its text turns with it, and so does all the page's content, tagged or
-  // not: the untagged section above, the privacy copy, the nav and the footer.
+  // not: the untagged section above, the privacy copy and the nav.
   await expect(navy(page).locator("h2")).toHaveCSS("color", IVORY);
   await expect(page.getByTestId("chapter-ivory").locator("h2")).toHaveCSS("color", IVORY);
   await expect(page.locator("main h2").first()).toHaveCSS("color", IVORY);
-  await expect.poll(() => red(page.locator("footer .text-ink").first())).toBeGreaterThan(200);
+  // (The footer card is the exception: navy on an ivory surround, whatever
+  // the chapter. Task 7.)
+  await expect(page.locator("footer")).toHaveCSS("background-color", IVORY);
+  await expect(page.locator("footer [data-chapter-fixed=navy]")).toHaveCSS("background-color", NAVY);
   await expect.poll(() => red(page.locator("header a").first())).toBeGreaterThan(200);
   // The colours eased only while the chapter changed: at rest, a hover's
   // colour keeps its own timing.
@@ -176,7 +179,7 @@ test.describe("no JS", () => {
     await expect(navy(page)).toHaveCSS("background-color", NAVY);
     await expect(navy(page).locator("h2")).toHaveCSS("color", IVORY);
     await expect(page.getByTestId("chapter-ivory").locator("h2")).toHaveCSS("color", NAVY);
-    await expect(page.locator("footer .text-ink").first()).toHaveCSS("color", NAVY);
+    await expect(page.locator("footer [data-chapter-fixed=navy] .text-ink").first()).toHaveCSS("color", IVORY);
     await expect(page.locator("body")).toHaveCSS("background-color", IVORY);
   });
 });

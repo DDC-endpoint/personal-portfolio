@@ -304,7 +304,7 @@ test.describe("the curtain", () => {
 // ---- Task 4: clicks, swap, arrival ----------------------------------------
 
 // A plain page link, fixed in view on every screen size, for tests that need
-// a real (visible) click: the footer has no page links (Phase 6 gate). Clear
+// a real (visible) click: the footer links sit low on the page, not always in view. Clear
 // of the corners: next dev's tools button sits in the bottom-right corner
 // (bottom-left before Next 16) and would take the click.
 const PATHS = { Home: "/", Work: "/portfolio", Services: "/services", Privacy: "/privacy" };

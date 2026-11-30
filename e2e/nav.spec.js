@@ -321,10 +321,9 @@ test("the nav reads on a navy chapter", async ({ page }) => {
 });
 
 for (const path of ["/", "/services", "/privacy"]) {
-  test(`${path}: the footer has no page links (the menu carries them)`, async ({ page }) => {
+  test(`${path}: the footer card carries the four page links too`, async ({ page }) => {
     await page.goto(path);
-    await expect(page.locator("footer")).toContainText("Made by hand, in Colombo.");
-    await expect(page.locator("footer a")).toHaveCount(0);
+    await expect(page.locator("footer nav[aria-label='Pages'] a")).toHaveText(["Home", "Work", "Services", "Privacy"]);
   });
 }
 

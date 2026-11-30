@@ -60,3 +60,11 @@ test("growth always completes by the bottom of the page", () => {
 test("a card that is in view at the very top is already grown", () => {
   expect(growProgress(0, { cardTop: 400, vh: 1000, maxScroll: 0 })).toBe(1);
 });
+
+import { cvRequestHref } from "@/lib/contact";
+
+test("cvRequestHref is a mailto to the site email with the CV subject", () => {
+  const href = cvRequestHref();
+  expect(href.startsWith("mailto:hello@damiandc.com")).toBe(true);
+  expect(href).toBe(`mailto:hello@damiandc.com?subject=${encodeURIComponent("CV request — damiandc.com")}`);
+});
