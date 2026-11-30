@@ -131,7 +131,7 @@ const shootAll = async (p) => {
       const found = await page.evaluate(
         ([id, selector]) => {
           const el = selector ? document.querySelector(selector) : document.getElementById(id);
-          if (!el) return false;
+          if (!el) return null;
           let header = 0;
           for (const e of document.querySelectorAll("body *")) {
             const pos = getComputedStyle(e).position;
@@ -144,12 +144,12 @@ const shootAll = async (p) => {
           }
           const top = el.getBoundingClientRect().top + scrollY - (header ? header + 16 : 0);
           window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
-          return Math.round(header) + 1;
+          return { header: Math.round(header) };
         },
         [hash, c.anchors?.[`#${hash}`] ?? null]
       );
-      console.log(`${url}  header ${found - 1}px`);
       if (!found) throw new Error(`${url}: no element for the anchor #${hash}`);
+      console.log(`${url}  header ${found.header}px`);
       await page.waitForTimeout(1500);
     }
   };
