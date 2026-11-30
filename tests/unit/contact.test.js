@@ -1,4 +1,4 @@
-import { CONTACT, growInset, colomboClock, growProgress } from "@/lib/contact";
+import { CONTACT, growInset, colomboClock, growProgress, cvRequestHref } from "@/lib/contact";
 
 const box = { W: 1000, H: 500, tile: 96 };
 
@@ -60,8 +60,6 @@ test("growth always completes by the bottom of the page", () => {
 test("a card that is in view at the very top is already grown", () => {
   expect(growProgress(0, { cardTop: 400, vh: 1000, maxScroll: 0 })).toBe(1);
 });
-
-import { cvRequestHref } from "@/lib/contact";
 
 test("cvRequestHref is a mailto to the site email with the CV subject", () => {
   const href = cvRequestHref();

@@ -44,3 +44,29 @@ test("no JS: the wordmark and links are in the server HTML and visible", async (
   await expect(page.locator("footer a[href='/privacy']")).toBeVisible();
   await ctx.close();
 });
+
+// The wordmark rises from behind its mask once the footer is in view (and the
+// curtain has cleared): its box ends up inside the mask box.
+const wordmark = (page) => page.locator("footer [data-shown]");
+async function insideMask(page) {
+  return wordmark(page).evaluate((el) => {
+    const w = el.getBoundingClientRect();
+    const m = el.parentElement.getBoundingClientRect();
+    return w.top >= m.top - 1 && w.bottom <= m.bottom + 1 && w.height > 0;
+  });
+}
+
+test("with JS the wordmark rises into its mask when the footer scrolls into view", async ({ page }) => {
+  await page.goto("/services");
+  await page.locator("footer").evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await expect(wordmark(page)).toHaveAttribute("data-shown", "true", { timeout: 10_000 });
+  await expect.poll(() => insideMask(page)).toBe(true);
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("the wordmark is in place without scrolling", async ({ page }) => {
+    await page.goto("/services");
+    await expect.poll(() => insideMask(page)).toBe(true);
+  });
+});

@@ -323,7 +323,7 @@ test("the nav reads on a navy chapter", async ({ page }) => {
 for (const path of ["/", "/services", "/privacy"]) {
   test(`${path}: the footer card carries the four page links too`, async ({ page }) => {
     await page.goto(path);
-    await expect(page.locator("footer nav[aria-label='Pages'] a")).toHaveText(["Home", "Work", "Services", "Privacy"]);
+    await expect(page.locator("footer nav[aria-label='Footer'] a")).toHaveText(["Home", "Work", "Services", "Privacy"]);
   });
 }
 

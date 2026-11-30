@@ -133,7 +133,7 @@ test.describe("footer and privacy", () => {
       const footer = page.locator("footer");
       await expect(footer).toContainText("© 2026");
       await expect(footer).toContainText("v:05");
-      await expect(footer.locator("nav[aria-label='Pages'] a")).toHaveCount(4);
+      await expect(footer.locator("nav[aria-label='Footer'] a")).toHaveCount(4);
     });
   }
 

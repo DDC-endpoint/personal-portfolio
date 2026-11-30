@@ -22,7 +22,7 @@ export default function Footer({ credit = "" }) {
 
         <div className="mt-10 md:mt-14 grid grid-cols-12 gap-x-6 gap-y-10">
           <div className="col-span-12 md:col-span-6 flex flex-col gap-8">
-            <nav aria-label="Pages">
+            <nav aria-label="Footer">
               <ul className={`${mono} flex flex-wrap gap-x-6 gap-y-3 text-ink`}>
                 {NAV_LINKS.map((l) => (
                   <li key={l.href}>
@@ -55,7 +55,7 @@ export default function Footer({ credit = "" }) {
         <div className={`${mono} mt-12 md:mt-16 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-ink-faint`}>
           <span>© {YEAR}</span>
           {credit ? <span className="normal-case tracking-normal text-[12px]">{credit}</span> : null}
-          <span>{VERSION}</span>
+          <span className="normal-case">{VERSION}</span>
         </div>
       </div>
     </footer>
