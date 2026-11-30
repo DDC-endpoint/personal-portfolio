@@ -9,7 +9,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Research | **Done.** [`research.md`](research.md) covers 4 Instagram reels, itsoffbrand.com, landonorris.com (including the hero frame by frame), immersive-g.com and the Off+Brand steven-com case study. |
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
-| Build | **In progress: Tasks 1–12 done and reviewed; next is Task 13 (headset scene).** See "Build progress" below. |
+| Build | **In progress: Tasks 1–16 done and reviewed; next is Task 17.** See "Build progress" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check `git log origin/v5..v5`. Never push without Damian's go-ahead.
@@ -38,8 +38,12 @@ Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check 
 | 10 | Hoodie cut-out | `a3914f1`, `f1fe8d0` |
 | 11 | Headset and visor model (built from primitives) | `3780a5a`, `c189915` |
 | 12 | Hero layout, HUD and arrival (DOM) | `ce30da6`, `b7f886a` |
+| 13 | 3D wireframe headset and visor | `9eac0ea`..`2ad9fd9` |
+| 14 | Trail reveal, ghost loop, taps | `948cb8d`, `4d66e39` |
+| 15 | Hero → About handoff on scroll | `6274330`, `c4caa82` |
+| 16 | Home order, About manifesto, chapters wired | `e2be12d`, `c1ea082` |
 
-**Next: Task 13.** Base `b7f886a`. Grep the ledger for `CARRY → Task 13` first.
+**Next: Task 17.** Base `c1ea082`. Grep the ledger for `CARRY → Task 17` first. Model tiers: small or mid tasks, fix rounds and re-reviews run on Sonnet or Haiku; Opus only for heavy judgment work (Damian, 2026-11-30).
 
 **Contracts later tasks rely on** (details in the ledger):
 - **Chapters:** sections opt in with `data-chapter="navy"` (ivory is the default). Anything that must keep one colour whatever the scroll (the menu, the footer card) uses `data-chapter-fixed="navy|ivory"`, never `data-chapter`, or it hijacks the page's chapter.
@@ -60,6 +64,7 @@ Nothing on `v5` is pushed yet (the docs commits plus every build commit). Check 
 - His own sites: Kahatagaha's mobile index has no side padding (shows in its phone shot); the dashboard shots freeze one day's AI headlines.
 - The headset mic sits on the wearer's left (the viewer's right).
 - Backdrop pages lose LCD subpixel text smoothing (reduced motion, low-DPI screens only).
+- Headset: the DDC logos on the cups are edge-on in the front view; one still serves both themes; phone lines are thin; no-JS shows the headset still. The ghost loop swoops once on arrival. Check trail pacing and cup colour mid-reveal on a real phone.
 - Hero: below 1024 px the layout stacks (tablets too); at 900×600 the name falls just below the fold; the phone photo is 58% of the screen (spec ≈55%); the lede and XP row sit inside the HUD brackets, 20 px right of the name's edge; lede copy is a draft.
 
 ## Start here: building V5
