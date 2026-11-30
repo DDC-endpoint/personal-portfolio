@@ -67,3 +67,39 @@ test("reduced motion never scrambles", async ({ page }) => {
   await button.hover();
   expect(new Set(await samples(visible(button)))).toEqual(new Set(["WHATSAPP"]));
 });
+
+// One effect per font: serif text wipes, mono text decodes. Mono labels show
+// no wipe block, and nothing that wipes is mono or that decodes is serif.
+test("a mono label decodes with no wipe block on it", async ({ page }) => {
+  await page.goto("/");
+  const label = page.locator("#about h2.section-label");
+  await page.locator("#about").scrollIntoViewIfNeeded();
+  await expect.poll(() => label.getAttribute("aria-busy"), { timeout: 3000 }).toBe("true");
+  expect(await label.evaluate((el) => /mono/i.test(getComputedStyle(el).fontFamily) || /jetbrains/i.test(getComputedStyle(el).fontFamily))).toBe(true);
+  await expect(label.locator("[data-wipe-block], [data-wipe]")).toHaveCount(0);
+  await expect(label.locator("[data-letters]")).toHaveText("§ 01 — About", { timeout: 1500 });
+});
+
+test("site-wide: nothing that wipes is mono, nothing that decodes is serif", async ({ page }) => {
+  for (const path of ["/", "/services", "/portfolio", "/privacy"]) {
+    await page.goto(path);
+    // Let the page's sections mount: scroll through once.
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += innerHeight) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      window.scrollTo(0, 0);
+    });
+    const bad = await page.evaluate(() => {
+      const family = (el) => getComputedStyle(el).fontFamily;
+      const mono = (f) => /jetbrains|mono/i.test(f);
+      const serif = (f) => /instrument/i.test(f);
+      const out = [];
+      for (const el of document.querySelectorAll("[data-wipe]")) if (mono(family(el))) out.push(`wipe+mono: ${el.textContent.slice(0, 30)}`);
+      for (const el of document.querySelectorAll("[data-letters]")) if (serif(family(el))) out.push(`decode+serif: ${el.textContent.slice(0, 30)}`);
+      return out;
+    });
+    expect(bad, path).toEqual([]);
+  }
+});

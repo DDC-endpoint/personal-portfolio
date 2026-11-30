@@ -620,9 +620,9 @@ export default function SelectedWork() {
               <WipeLines key={`t${centre}`} as="p" className="font-display text-3xl leading-none tracking-tight text-ink md:text-5xl">
                 {c.title}
               </WipeLines>
-              <WipeLines key={`m${centre}`} as="p" delay={0.08} className="mt-3 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
+              <DecodeLabel key={`m${centre}`} as="p" className="mt-3 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
                 {meta}
-              </WipeLines>
+              </DecodeLabel>
             </div>
             <p data-arc-counter="" data-nosnippet="" aria-hidden="true" className="shrink-0 font-mono text-[11px] tracking-[0.2em] text-ink-faint">
               {`${pad(centre + 1)} / ${pad(COUNT)}`}

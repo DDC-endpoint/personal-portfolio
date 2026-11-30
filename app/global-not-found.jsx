@@ -14,7 +14,7 @@
 // three links are the way out.
 import RootLayout from "./(site)/layout";
 import { DecodeLabel } from "@/components/Scramble";
-import NotFoundNumber from "@/components/NotFoundNumber";
+import WipeLines from "@/components/WipeLines";
 
 export const metadata = {
   title: "Page not found | Damian De Cruz",
@@ -33,7 +33,9 @@ export default function GlobalNotFound() {
         <div className="text-center">
           {/* COPY DRAFT — Damian approves */}
           <DecodeLabel className="section-label">Page not found</DecodeLabel>
-          <NotFoundNumber className="mt-6 block font-display text-[clamp(7rem,28vw,18rem)] leading-[0.9] tracking-tightest text-ink" />
+          <WipeLines as="h1" className="mt-6 block font-display text-[clamp(7rem,28vw,18rem)] leading-[0.9] tracking-tightest text-ink">
+            404
+          </WipeLines>
           {/* COPY DRAFT — Damian approves */}
           <p className="mx-auto mt-6 max-w-md text-lg leading-relaxed text-ink-soft">
             That page doesn’t exist, or it has moved. These will get you somewhere.

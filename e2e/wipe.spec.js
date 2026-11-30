@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { blockCurtain, trackErrors } from "./helpers";
 
-// WipeLines (components/WipeLines.jsx), probed on /privacy's h1.
+// WipeLines (components/WipeLines.jsx), probed on /privacy's h1. Serif text
+// wipes: the letters appear as the block passes, with no glyph noise.
 const TEXT = "Privacy";
 const heading = (page) => page.locator("main h1");
 const blocks = (page) => page.locator("main h1 [data-wipe-block]");
@@ -73,16 +74,16 @@ test("plays after the curtain clears and ends on the real text", async ({ page }
   expect(running.length).toBeGreaterThan(0);
   // Never under the first-load curtain.
   for (const f of running) expect(f.curtain).not.toMatch(/^(intro|covered)$/);
-  // Mid-wipe: the block rides the line and the letters behind it are noise.
+  // Mid-wipe: the block rides the line, and every frame's text is a prefix of
+  // the real heading: no glyph noise, ever, in serif text.
   expect(running.some((f) => f.block)).toBe(true);
-  expect(running.some((f) => f.text.length > 0 && f.text !== TEXT.slice(0, f.text.length))).toBe(true);
-  // Done only once the last character has resolved (lib/wipe.js: endMs +
-  // resolveMs), not when the block leaves: one line of 7 characters runs
-  // 7 × 22 + 300 = 454 ms. The last running frame still holds noise. The
-  // tolerance is one frame's quantisation, downward only.
+  expect(running.some((f) => f.text.length > 0 && f.text.length < TEXT.length)).toBe(true);
+  for (const f of running) expect(TEXT.startsWith(f.text), `noise in the wipe: "${f.text}"`).toBe(true);
+  // Done when the block leaves the line (lib/wipe.js: endMs, no resolve tail):
+  // one line of 7 characters crosses in 7 × 22 = 154 ms. The tolerance is
+  // one frame's quantisation, downward only.
   const done = frames.find((f) => f.state === "done");
-  expect(done.at - running[0].at).toBeGreaterThanOrEqual(7 * 22 + 300 - 17);
-  expect(running.at(-1).text).not.toBe(TEXT);
+  expect(done.at - running[0].at).toBeGreaterThanOrEqual(7 * 22 - 17);
   expect(errors).toEqual([]);
 });
 

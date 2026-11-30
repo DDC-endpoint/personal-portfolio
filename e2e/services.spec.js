@@ -151,7 +151,7 @@ test("reduced motion is the finished circuit", async ({ page }) => {
   await expect(litSteps(page)).toHaveCount(4);
   await expect(page.locator("#process [data-head]")).toBeHidden();
   await expect(page.locator("#process [data-flow]")).toBeHidden();
-  if (test.info().project.name === "desktop") await expect(stepCounter(page).locator("[data-step-title]")).toHaveText("Launch");
+  if (test.info().project.name === "desktop") await expect(stepCounter(page).locator('[data-step-title] > [aria-hidden="true"]')).toHaveText("Launch");
 });
 
 // Only the Timeline and How it works pin (Damian). Here the § label and the
@@ -169,10 +169,10 @@ test("the pinned step title follows the lit step", async ({ page, isMobile }) =>
     await page.waitForTimeout(900);
     const n = await litSteps(page).count();
     expect(n).toBeGreaterThan(0);
-    await expect(c.locator("[data-step-title]")).toHaveText(TITLES[n - 1], { timeout: 2000 });
+    await expect(c.locator('[data-step-title] > [aria-hidden="true"]')).toHaveText(TITLES[n - 1], { timeout: 2000 });
     await expect(c.locator("[data-step-count]")).toHaveText(`0${n} / 04`);
   }
-  await expect(c.locator("[data-step-title]")).toHaveText("Launch");
+  await expect(c.locator('[data-step-title] > [aria-hidden="true"]')).toHaveText("Launch");
 });
 
 test("How it works pins its label and step title beside the steps, then leaves", async ({ page, isMobile }) => {

@@ -3,14 +3,14 @@ import { useInView } from "framer-motion";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { VIEWPORT, isRevealed, onReveal } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-import { TICK_MS } from "@/lib/decode";
-import { WIPE, lineTiming, wipeState, wipeText } from "@/lib/wipe";
+import { lineTiming, wipeState, wipeText } from "@/lib/wipe";
 import { groupLines, tokenize, wordsText } from "./splitMeasure";
 import { WordSpan } from "./SplitLines";
 
 // Cursor wipe, the V5 heading reveal (docs/v5/design.md § 5.1). An electric
-// block travels left to right along each line; the characters behind it show
-// as noise, then resolve to the real letters (timing: lib/wipe.js).
+// block travels left to right along each line and the real letters appear as
+// it passes (timing: lib/wipe.js). No noise: serif text wipes, mono text
+// decodes (components/Scramble.jsx), one effect per font.
 //
 // - The server HTML holds the real text in its natural flow. Under the js:
 //   variant it starts invisible (visibility, so the layout never moves); no-JS
@@ -29,16 +29,15 @@ import { WordSpan } from "./SplitLines";
 // - At the start the text is measured into its real wrapped lines (as
 //   SplitLines does, after the display font). Each line keeps an invisible
 //   copy of its real text for the layout; an overlay on top holds the text
-//   swapped each frame (straight to the DOM, never React state), clipped at
-//   the block (and, once it has left, at the line's real right edge) so wider
-//   noise glyphs never run ahead of it or overflow the line. The block's x is
-//   read from the real characters' positions, so it rides the final glyphs.
+//   written as the block passes each character (straight to the DOM, never
+//   React state), clipped at the block. The block's x is read from the real
+//   characters' positions, so it rides the final glyphs.
 // - When done it renders the natural flow again, the same markup as the
 //   server's, so a later resize wraps like any heading.
 // - The root's data-wipe is idle, running or done. Other props (a data-
 //   attribute, an id) go to the root as they are.
 // - Screen readers always get the real text: an sr-only copy comes first and
-//   the whole visual layer (hidden, noise or done) is aria-hidden. The same
+//   the whole visual layer (hidden, wiping or done) is aria-hidden. The same
 //   pattern as SplitLines; aria-label would name nothing on a p, div or span.
 // - Children other than text and <span>s render as they are, without the
 //   wipe (a console warning in development says so).
@@ -166,8 +165,8 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
       };
     });
     const timing = lineTiming(data.map((d) => d.text.length));
-    // Done when the last character of the slowest line has resolved.
-    const total = Math.max(...timing.map((t) => t.endMs)) + WIPE.resolveMs;
+    // Done when the block has left the slowest line.
+    const total = Math.max(...timing.map((t) => t.endMs));
     const t0 = performance.now() + delay * 1000;
     let raf;
 
@@ -184,14 +183,12 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
         const x = d.xs[c] + (st.block - c) * (d.xs[c + 1] - d.xs[c]);
         d.block.style.visibility = crossing ? "visible" : "hidden";
         d.block.style.transform = `translate(${x}px, -100%)`;
-        // Clipped from the line's start on: at the block while it crosses,
-        // then at the real right edge (x = xs[len]) while the noise resolves.
+        // Clipped from the line's start on, at the block.
         d.overlay.style.clipPath = elapsed >= 0 ? `inset(-1em calc(100% - ${x}px) -1em -1em)` : "";
-        // New noise when a character is passed or resolves, else every tick.
-        const last = d.last;
-        if (!last || last.revealed !== st.revealed || last.resolved !== st.resolved || now - last.at >= TICK_MS) {
+        // Written when the block passes a character.
+        if (d.last !== st.revealed) {
           writeSegments(d.segs, wipeText(d.text, st));
-          d.last = { revealed: st.revealed, resolved: st.resolved, at: now };
+          d.last = st.revealed;
         }
       });
       raf = requestAnimationFrame(frame);

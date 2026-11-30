@@ -253,21 +253,18 @@ html:active-view-transition-type(zoom) [data-zoom-frame] { background-color: tra
   .curtain[data-curtain="intro"] { display: none; }
 }
 /* A short load (later loads in the session, lib/loader.js → loadKind): the
-   solid blob settles and the text wipes in, with no progress line. The
-   pre-paint script sets .ddc-seen from the same session flag, so the progress
-   line never flashes on a reload. */
-html.ddc-seen .morph-loader [data-progress],
-.morph-loader[data-kind="short"] [data-progress] { display: none; }
-/* The loader's text wipes in (components/MorphLoader.jsx). Each part's real
-   text holds the layout; the overlay carries the wipe on top of it and the
-   block rides the characters. The real text is hidden before the wipe starts
-   (js only: the text is in the server HTML, readable without it) and while it
-   runs; if the scripts are late enough that ml-late has shown it, the wipe
-   doesn't run. */
+   solid blob settles and the text decodes, with no count in the blob. The
+   pre-paint script sets .ddc-seen from the same session flag, so the count
+   never flashes on a reload. */
+html.ddc-seen .morph-loader [data-count],
+.morph-loader[data-kind="short"] [data-count] { display: none; }
+/* The loader's text decodes in (components/MorphLoader.jsx). Each part's real
+   text holds the layout; the overlay carries the scrambled text on top of it.
+   The real text is hidden before the decode starts (js only: the text is in
+   the server HTML, readable without it) and while it runs; if the scripts are
+   late enough that ml-late has shown it, the decode doesn't run. */
 .ml-part { position: relative; display: inline-block; }
 .ml-ov { position: absolute; left: 0; top: 0; white-space: pre; display: none; }
-.ml-block { position: absolute; left: 0; top: 0.18em; width: 0.6em; height: 0.7em; background: rgb(var(--c-electric)); visibility: hidden; }
-@supports (height: 1cap) { .ml-block { height: 1cap; } }
 .morph-loader[data-run="running"] .ml-ov { display: block; }
 .morph-loader[data-run="running"] .ml-real { visibility: hidden; }
 html.js .morph-loader:not([data-run]) .ml-real { visibility: hidden; animation: ml-late 0s var(--ml-late, 3s) forwards; }
@@ -283,6 +280,12 @@ html.js .morph-loader:not([data-run]) .ml-real { visibility: hidden; animation: 
   width: min(clamp(150px, 19vw, 240px), 76cqi);
   container-type: inline-size;
 }
+/* The count in the blob: sized from the orb (its container), so three digits
+   always sit inside the blob's solid fill. */
+.morph-loader [data-count] {
+  font-size: clamp(26px, 3.4vw, 44px);
+  font-size: 18cqi;
+}
 .morph-loader [data-name] {
   font-size: clamp(15px, 1.5vw, 20px);
   font-size: min(clamp(15px, 1.5vw, 20px), 6.8cqi);
@@ -291,7 +294,6 @@ html.js .morph-loader:not([data-run]) .ml-real { visibility: hidden; animation: 
    below that it stacks by its parts (the name, the seam's dash, then the
    activity's two words), at 9 px or more, never shrunk to fit. */
 .morph-loader [data-status] { font-size: min(11px, 3.6cqi); }
-.morph-loader [data-progress] { font-size: max(9px, min(10px, 8cqi)); }
 @container (max-width: 249.98px) {
   .morph-loader [data-status] { font-size: max(9px, min(11px, 8.5cqi)); line-height: 1.7; }
   .morph-loader [data-status] { display: flex; flex-direction: column; align-items: center; }

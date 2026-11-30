@@ -31,14 +31,45 @@ test("the loader is in the server HTML on every page, hidden from screen readers
   }
 });
 
-test("full load: solid blob, no number in it, LOADING NNN% to 100, the status and the name", async ({ page }) => {
+// The count inside the blob: three digit cells, read as one string.
+const countText = (page) => page.evaluate(() => [...document.querySelectorAll(".morph-loader [data-digit]")].map((d) => d.textContent).join(""));
+
+test("full load: a solid blob with a white 3-digit count from 001 to 100, then the name and the status; no progress line", async ({ page }) => {
+  // The count's box and each digit cell's width, every frame, to the end.
+  await page.addInitScript(() => {
+    const out = (window.__count = { texts: [], widths: new Set(), cells: new Set() });
+    const tick = () => {
+      const c = document.querySelector(".morph-loader [data-count]");
+      if (c) {
+        const cells = [...c.querySelectorAll("[data-digit]")];
+        out.texts.push(cells.map((d) => d.textContent).join(""));
+        out.widths.add(c.getBoundingClientRect().width.toFixed(1));
+        for (const d of cells) out.cells.add(d.getBoundingClientRect().width.toFixed(1));
+      }
+      if (document.querySelector(".morph-loader")?.dataset.phase !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await page.goto("/services");
-  const progress = loader(page).locator("[data-progress]");
-  await expect(progress).toHaveText(/^LOADING \d{3}%$/);
-  await expect.poll(async () => Number((await progress.textContent()).slice(8, 11)), { timeout: 4000 }).toBeGreaterThan(0);
+  const count = loader(page).locator("[data-count]");
+  await expect(count).toBeVisible();
+  await expect(loader(page).locator("[data-digit]")).toHaveCount(3);
+  await expect(loader(page).locator("[data-progress]")).toHaveCount(0);
+  expect(await loader(page).evaluate((el) => el.textContent.includes("LOADING"))).toBe(false);
   await expect(loader(page).locator("[data-blob]")).toHaveCSS("fill-opacity", "1");
-  expect(await loader(page).locator("[data-orb]").evaluate((el) => /\d/.test(el.textContent))).toBe(false);
-  await expect(progress).toHaveText("LOADING 100%", { timeout: 6000 });
+  await expect(count).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(count).toHaveCSS("font-variant-numeric", "tabular-nums");
+  await expect.poll(async () => Number(await countText(page)), { timeout: 4000 }).toBeGreaterThan(1);
+  await expect.poll(() => countText(page), { timeout: 6000 }).toBe("100");
+  await page.waitForFunction(() => document.querySelector(".morph-loader")?.dataset.phase === "done", null, { timeout: 8000 });
+  const seen = await page.evaluate(() => ({ texts: window.__count.texts, widths: [...window.__count.widths].map(Number), cells: [...window.__count.cells].map(Number) }));
+  expect(seen.texts.length).toBeGreaterThan(10);
+  for (const t of seen.texts) expect(t).toMatch(/^(?!000)[0-9]{3}$/);
+  expect(Math.min(...seen.texts.map(Number))).toBeGreaterThanOrEqual(1);
+  expect(seen.texts.at(-1)).toBe("100");
+  // Nothing shifts: the box and every cell keep their width (+/-0.5 px).
+  expect(Math.max(...seen.widths) - Math.min(...seen.widths)).toBeLessThanOrEqual(0.5);
+  expect(Math.max(...seen.cells) - Math.min(...seen.cells)).toBeLessThanOrEqual(0.5);
   const name = loader(page).locator("[data-name]");
   await expect(name).toHaveText("DAMIAN DE CRUZ");
   await expect(name).toHaveCSS("font-weight", "400");
@@ -48,44 +79,39 @@ test("full load: solid blob, no number in it, LOADING NNN% to 100, the status an
   await expect(page.locator("#top").first()).toBeVisible();
 });
 
-test("the loader's text is in the server HTML, readable without JS", async ({ request }) => {
+test("the loader's text is in the server HTML, readable without JS, with the count at 001", async ({ request }) => {
   const html = await (await request.get("/services")).text();
   expect(html).toContain("DAMIAN");
   expect(html).toMatch(/>BUILDING<[^]*>WEBSITES</);
-  expect(html).toMatch(/data-progress[^>]*>LOADING 000%</);
+  expect(html).toMatch(/data-count[^]*?data-digit[^>]*>0<[^]*?data-digit[^>]*>0<[^]*?data-digit[^>]*>1</);
+  expect(html).not.toContain("data-progress");
+  expect(html).not.toContain("LOADING");
   expect(html).not.toContain("°");
 });
 
-// Samples every animation frame while the wipe runs (a run's start is
-// data-run="running", its end "done"). A gap is a frame where some line still
-// has unrevealed characters but no block is visible; `adjacency` is a frame
-// where the visible block is more than one character from the reveal edge.
-// `tail` counts frames after the block has left the last line, with the
-// noise still resolving (by design, as in the headings).
-async function sampleWipe(page) {
+// Samples every animation frame while the decode runs (a run's start is
+// data-run="running", its end "done"). The name and the status are mono text,
+// so they decode: noise characters resolving left to right, no wipe block, and
+// the part's box never changes width (monospace).
+async function sampleDecode(page) {
   await page.addInitScript(() => {
-    const out = (window.__wipe = { frames: 0, gaps: [], adjacency: [], tail: 0, ran: false });
+    const out = (window.__decode = { frames: 0, noisy: 0, blocks: 0, bad: [], widths: new Set(), ran: false });
+    const NOISE = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#$%&@*+=<>/\\";
     const tick = () => {
       const root = document.querySelector(".morph-loader");
       const run = root?.dataset.run;
       if (run === "running") {
         out.ran = true;
         out.frames++;
-        const lines = [...root.querySelectorAll("[data-wipe-text]")].map((l) => [...l.querySelectorAll(".ml-part")].filter((p) => p.querySelector(".ml-real").offsetWidth > 0));
-        const sums = lines.map((parts) => ({
-          rev: parts.reduce((n, p) => n + p.querySelector(".ml-ov").textContent.length, 0),
-          len: parts.reduce((n, p) => n + p.querySelector(".ml-real").textContent.length, 0),
-        }));
-        const visible = lines.flat().filter((p) => p.querySelector(".ml-block").style.visibility === "visible");
-        const unrevealed = sums.some((x) => x.rev < x.len);
-        if (unrevealed && !visible.length) out.gaps.push({ frame: out.frames, sums });
-        if (!unrevealed && sums.some(() => root.querySelector(".ml-ov")) && [...root.querySelectorAll(".ml-ov")].some((o) => o.textContent) && !visible.length) out.tail++;
-        for (const p of visible) {
-          const w = p.querySelector(".ml-real").offsetWidth, n = p.querySelector(".ml-real").textContent.length;
-          const edge = (p.querySelector(".ml-ov").textContent.length * w) / n;
-          const x = new DOMMatrixReadOnly(getComputedStyle(p.querySelector(".ml-block")).transform).m41;
-          if (Math.abs(x - edge) > w / n) out.adjacency.push({ frame: out.frames, x, edge });
+        out.blocks += root.querySelectorAll(".ml-block, [data-wipe-block]").length;
+        for (const line of root.querySelectorAll("[data-decode-text]")) {
+          const real = [...line.querySelectorAll(".ml-real")].map((r) => r.textContent).join("").replace(/ /g, "");
+          const shown = [...line.querySelectorAll(".ml-ov")].map((o) => o.textContent).join("").replace(/ /g, "");
+          if (shown.length > real.length) out.bad.push({ real, shown });
+          for (let i = 0; i < shown.length; i++) if (shown[i] !== real[i] && !NOISE.includes(shown[i])) out.bad.push({ real, shown });
+          if (shown && shown !== real) out.noisy++;
         }
+        for (const p of root.querySelectorAll("[data-name] .ml-part")) out.widths.add(p.getBoundingClientRect().width.toFixed(1));
       }
       if (run !== "done") requestAnimationFrame(tick);
     };
@@ -93,20 +119,24 @@ async function sampleWipe(page) {
   });
 }
 
-test("the wipe's block is visible, at the reveal edge, in every frame it is revealing (full load and reload)", async ({ page }) => {
-  await sampleWipe(page);
+test("the name and the status decode (noise resolving to the letters, no wipe block), on a full load and a reload", async ({ page }) => {
+  await sampleDecode(page);
   for (const load of [() => page.goto("/services"), () => page.reload()]) {
     await load();
+    // The reload shows the blob, and the decode.
+    await expect(loader(page).locator("[data-orb]")).toBeVisible();
     await page.waitForFunction(() => document.querySelector(".morph-loader")?.dataset.run === "done", null, { timeout: 12000 });
-    const w = await page.evaluate(() => window.__wipe);
+    const w = await page.evaluate(() => ({ ...window.__decode, widths: [...window.__decode.widths] }));
     expect(w.ran).toBe(true);
-    expect(w.frames).toBeGreaterThan(10);
-    expect(w.gaps).toEqual([]);
-    expect(w.adjacency).toEqual([]);
-    // The noise resolves a little after the block leaves the last line (by
-    // design), and only a little: ~8–18 frames of a 33–74 frame run here.
-    expect(w.tail).toBeGreaterThan(0);
-    expect(w.tail).toBeLessThan(w.frames / 2);
+    expect(w.frames).toBeGreaterThan(5);
+    expect(w.noisy).toBeGreaterThan(0);
+    expect(w.blocks).toBe(0);
+    expect(w.bad).toEqual([]);
+    // Monospace: noise never changes a part's width (two parts: DAMIAN, DE CRUZ).
+    expect(w.widths.length).toBeLessThanOrEqual(2);
+    await expect(loader(page).locator("[data-name]")).toHaveText("DAMIAN DE CRUZ");
+    await expect(loader(page).locator("[data-status]")).toHaveText("P1 · ONLINE — BUILDING WEBSITES");
+    await page.evaluate(() => (window.__decode.ran = false));
   }
 });
 
@@ -156,7 +186,8 @@ test("a reload in the same session is short; a new session is full", async ({ pa
   await page.reload();
   await expect(loader(page)).toHaveCount(1);
   await expect(loader(page).locator("[data-orb]")).toBeVisible();
-  await expect(loader(page).locator("[data-progress]")).toBeHidden();
+  // The reload is the blob and the decode, with no count in it.
+  await expect(loader(page).locator("[data-count]")).toBeHidden();
   await expect(loader(page).locator("[data-name]")).toBeVisible();
   // Short: the curtain is lifting well before a full load's 1.2 s minimum,
   // plus at most the 1.5 s the lift waits for the main thread to keep up
@@ -180,8 +211,8 @@ test("a slow hero photo holds the count at 96", async ({ page }) => {
   });
   // The photo is an <img>, so "load" waits for it: sample before then.
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => document.querySelector(".morph-loader [data-progress]") && performance.now() > 1900, null, { timeout: 8000 });
-  const n = Number((await loader(page).locator("[data-progress]").textContent()).slice(8, 11));
+  await page.waitForFunction(() => document.querySelector(".morph-loader [data-digit]") && performance.now() > 1900, null, { timeout: 8000 });
+  const n = Number(await countText(page));
   expect(n).toBeGreaterThan(0);
   expect(n).toBeLessThanOrEqual(96);
   await gone(page);
@@ -242,18 +273,18 @@ test("the count rises before the scripts arrive, and the curtain holds until 100
     document.addEventListener("DOMContentLoaded", () => {
       const c = document.querySelector("[data-curtain]");
       new MutationObserver(() => {
-        if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) window.__countAtLift = document.querySelector("[data-progress]")?.textContent;
+        if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) window.__countAtLift = [...document.querySelectorAll(".morph-loader [data-digit]")].map((d) => d.textContent).join("");
       }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
     });
   });
   await page.goto("/services", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(2500);
-  const before = await page.evaluate(() => ({ count: Number(document.querySelector("[data-progress]").textContent.slice(8, 11)), hydrated: document.documentElement.dataset.transitions === "ready" }));
+  const before = await page.evaluate(() => ({ count: Number([...document.querySelectorAll(".morph-loader [data-digit]")].map((d) => d.textContent).join("")), hydrated: document.documentElement.dataset.transitions === "ready" }));
   expect(before.hydrated).toBe(false);
   expect(before.count).toBeGreaterThan(20);
   expect(before.count).toBeLessThanOrEqual(96);
   await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 15000 });
-  expect(await page.evaluate(() => window.__countAtLift)).toBe("LOADING 100%");
+  expect(await page.evaluate(() => window.__countAtLift)).toBe("100");
 });
 
 test("the failsafe hides it if scripts never run", async ({ page }) => {

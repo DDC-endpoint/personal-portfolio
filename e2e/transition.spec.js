@@ -825,9 +825,9 @@ test.describe("robustness", () => {
         new MutationObserver((ms) => ms.forEach((m) => {
           window.__left.push(m.oldValue);
           if (c.dataset.curtain === "lifting" && window.__countAtLift === undefined) {
-            // The loader's progress line: "LOADING NNN%" (zero-padded).
-            const line = document.querySelector(".morph-loader [data-progress]")?.textContent ?? "";
-            window.__countAtLift = /LOADING (\d{3})%/.exec(line)?.[1];
+            // The loader's count in the blob: three digits (zero-padded).
+            const digits = [...document.querySelectorAll(".morph-loader [data-digit]")].map((d) => d.textContent).join("");
+            window.__countAtLift = /^\d{3}$/.test(digits) ? digits : undefined;
           }
         })).observe(c, {
           attributes: true,

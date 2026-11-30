@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
 
-// The V5 404: a big "404" that decodes, a short line, three links. No board.
+// The V5 404: a big "404" that wipes in (serif: the wipe, never noise), a
+// short line, three links. No board.
 const big = (page) => page.locator("main h1");
 const links = (page) => page.locator("main a");
 
@@ -29,31 +30,34 @@ test("the server HTML has the number and all three links", async ({ page }) => {
   expect(html).not.toContain("data-iso-board");
 });
 
-test("the number decodes through noise and ends on 404", async ({ page }) => {
+test("the number wipes in with no noise and ends on 404", async ({ page }) => {
   await page.addInitScript(() => {
     window.__seen = [];
     const tick = () => {
-      const o = document.querySelector("main h1 [data-overlay]");
+      const h = document.querySelector("main h1");
+      const o = h?.querySelector("[data-overlay]");
       if (o && o.textContent) window.__seen.push(o.textContent);
-      if (document.querySelector("main h1")?.dataset.decode !== "done") requestAnimationFrame(tick);
+      if (h?.dataset.wipe !== "done") requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
   await page.goto("/no-such-page");
-  await expect(big(page)).toHaveAttribute("data-decode", "done", { timeout: 15000 });
+  await expect(big(page)).toHaveAttribute("data-wipe", "done", { timeout: 15000 });
   const seen = await page.evaluate(() => window.__seen);
-  expect(seen.some((t) => t !== "404" && t.length === 3)).toBe(true);
-  await expect(page.locator("main h1 [data-overlay]")).toHaveText("");
-  await expect(page.locator("main h1 [data-real]")).toBeVisible();
+  // Serif text wipes: every frame holds a real prefix of "404", never glyph noise.
+  expect(seen.length).toBeGreaterThan(0);
+  for (const t of seen) expect("404".startsWith(t), t).toBe(true);
+  await expect(page.locator("main h1 [data-wipe-block]")).toHaveCount(0);
   await expect(big(page)).toHaveAccessibleName("404");
+  await expect(page.getByRole("heading", { level: 1, name: "404", exact: true })).toBeVisible();
 });
 
-test("reduced motion: 404 shows still, no decode", async ({ page }) => {
+test("reduced motion: 404 shows still, no wipe", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/no-such-page");
-  await expect(big(page)).toHaveAttribute("data-decode", "done", { timeout: 1000 });
-  await expect(page.locator("main h1 [data-real]")).toBeVisible();
-  await expect(page.locator("main h1 [data-overlay]")).toHaveText("");
+  await expect(big(page)).toHaveAttribute("data-wipe", "done", { timeout: 1000 });
+  await expect(big(page)).toBeVisible();
+  await expect(page.locator("main h1 [data-wipe-block]")).toHaveCount(0);
 });
 
 // The 404 used to reach the browser as Next's empty error shell and render

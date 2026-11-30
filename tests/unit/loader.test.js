@@ -1,4 +1,4 @@
-import { N, TARGETS, LOAD, blobPath, stepCount, progressLabel, loadKind, SEEN_KEY } from "@/lib/loader";
+import { N, TARGETS, LOAD, blobPath, stepCount, blobLabel, loadKind, SEEN_KEY } from "@/lib/loader";
 
 const DT = 1 / 60;
 
@@ -81,11 +81,15 @@ test("blobPath: a constant command count, and it closes", () => {
   }
 });
 
-test("progressLabel: LOADING, zero-padded to three digits", () => {
-  expect(progressLabel(74)).toBe("LOADING 074%");
-  expect(progressLabel(100)).toBe("LOADING 100%");
-  expect(progressLabel(0)).toBe("LOADING 000%");
-  expect(progressLabel(7.6)).toBe("LOADING 008%");
+test("blobLabel: three digits, 001 to 100, clamped, never 000", () => {
+  expect(blobLabel(74)).toBe("074");
+  expect(blobLabel(100)).toBe("100");
+  expect(blobLabel(7.6)).toBe("008");
+  expect(blobLabel(0)).toBe("001");
+  expect(blobLabel(0.2)).toBe("001");
+  expect(blobLabel(-5)).toBe("001");
+  expect(blobLabel(250)).toBe("100");
+  for (let n = 0; n <= 100; n += 0.5) expect(blobLabel(n)).toMatch(/^(?!000)[0-9]{3}$/);
 });
 
 test("loadKind: the full loader first in a session, then short", () => {

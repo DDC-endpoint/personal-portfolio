@@ -1,9 +1,8 @@
 "use client";
 import { Fragment, useEffect, useRef } from "react";
-import { N, TARGETS, LOAD, blobPath, stepCount, progressLabel, loadKind } from "@/lib/loader";
+import { N, TARGETS, LOAD, blobPath, stepCount, blobLabel, loadKind } from "@/lib/loader";
 import { shouldPlayIntro } from "@/lib/motion";
-import { TICK_MS } from "@/lib/decode";
-import { WIPE, lineTiming, wipeState, wipeText } from "@/lib/wipe";
+import { TICK_MS, scrambleText } from "@/lib/decode";
 import { HUD, STATUS } from "@/lib/site";
 
 // The morph loader (docs/v3/plan-phase-6.md → "The morph loader"; text and
@@ -14,31 +13,31 @@ import { HUD, STATUS } from "@/lib/site";
 // and no JS, with a 15 s failsafe.
 //
 // A full load: a solid electric blob morphs at the centre (a ghost outline
-// trailing it), "DAMIAN DE CRUZ" and then the hero's status ("P1 · ONLINE —
-// BUILDING WEBSITES", from lib/site.js) wipe in under it with the electric
-// cursor wipe, and a "LOADING NNN%" HUD line sits under them. The count
-// follows real readiness (lib/loader.js): fonts, and on Home the hero's photo
-// loaded. At 100 the blob settles into a circle and one ring pulses out; then
-// `onDone` lifts the curtain. The count already rises from the first paint
-// (lib/loader.js → firstPaintCount, which writes into the same line); the
-// loader takes it over here.
+// trailing it) with the count, 001 to 100, in white inside it (JetBrains
+// Mono, tabular figures, three fixed-width digit cells so nothing shifts).
+// "DAMIAN DE CRUZ" and then the hero's status ("P1 · ONLINE — BUILDING
+// WEBSITES", from lib/site.js) decode under it: the text is mono, and mono
+// text decodes (lib/decode.js), it doesn't wipe. The count follows real
+// readiness (lib/loader.js): fonts, and on Home the hero's photo loaded. At
+// 100 the blob settles into a circle and one ring pulses out; then `onDone`
+// lifts the curtain. The count already rises from the first paint
+// (lib/loader.js → firstPaintCount, which writes into the same digit cells);
+// the loader takes it over here.
 // A short load (later loads in the session): the same blob settles in about
-// 0.8 s while the text wipes in faster; no progress line.
+// 0.8 s while the text decodes faster; no count in the blob.
 //
-// The wipe: components/WipeLines.jsx isn't used, because it waits for the
-// curtain's reveal (which is this loader's own end) and measures wrapped
-// lines of a heading. The loader drives the same timing (lib/wipe.js) and
-// the same block (an electric rectangle riding the characters, noise behind
-// it resolving to the letters) from its own animation loop. The text is
-// monospace, so a character's x is its index times the part's measured
-// advance. Each part keeps its real text in the layout (hidden while the wipe
-// runs, or before it starts, under the js: gate in globals.css) and an overlay
-// carries the wiped text on top.
+// The decode: the loader drives scrambleText (lib/decode.js) from its own
+// animation loop, because Scramble.jsx's DecodeLabel waits for the page to
+// scroll into view and the curtain's reveal is this loader's own end. Each
+// part keeps its real text in the layout (hidden while the decode runs, or
+// before it starts, under the js: gate in globals.css) and an overlay carries
+// the scrambled text on top. The text is monospace, so noise never changes a
+// part's width.
 //
-// Before the wipe starts the real text is hidden (js: only; no-JS visitors
+// Before the decode starts the real text is hidden (js: only; no-JS visitors
 // never see the curtain anyway). If CSS has already revealed it (the scripts
-// came very late, globals.css → ml-late), the wipe is skipped, so the text is
-// never shown and then wiped again.
+// came very late, globals.css → ml-late), the decode is skipped, so the text
+// is never shown and then decoded again.
 //
 // It sits in a box as wide as the middle panel and sizes itself from it
 // (globals.css → .morph-loader), so it never crosses a seam: on a narrow
@@ -52,17 +51,19 @@ const NAME = ["DAMIAN", "DE CRUZ"];
 const STATUS_PARTS = [`${HUD.player} · ${STATUS.label}`.toUpperCase(), "—", ...STATUS.activity.toUpperCase().split(" ")];
 const SETTLE_S = { full: 0.42, short: 0.3 };
 const SHORT = { min: 0.5, max: 0.8 };
-// The reload's wipe runs at about twice the speed.
-const WIPE_OPTS = {
-  full: WIPE,
-  short: { charMs: WIPE.charMs / 2, resolveMs: WIPE.resolveMs * 0.6, lineStaggerMs: 0 },
+// How long each line takes to decode, and how long after the first one's start
+// the second begins (ms). The reload's decode is faster and runs both lines
+// together.
+const DECODE = {
+  full: { ms: 500, staggerMs: 320 },
+  short: { ms: 320, staggerMs: 0 },
 };
-// How long the wipe waits for the fonts before starting anyway (seconds).
+// How long the decode waits for the fonts before starting anyway (seconds).
 const FONT_WAIT = 1.2;
 
 const FIRST_BLOB = blobPath(TARGETS[0], null);
 
-// One part: the real text, the overlay the wipe writes into, and the block.
+// One part: the real text and the overlay the decode writes into.
 const Parts = ({ parts, sep }) =>
   parts.map((s, i) => (
     <Fragment key={i}>
@@ -70,23 +71,22 @@ const Parts = ({ parts, sep }) =>
       <span className={i === sep ? "ml-part ml-sep" : "ml-part"}>
         <span className="ml-real">{s}</span>
         <span className="ml-ov" aria-hidden="true" />
-        <span className="ml-block" aria-hidden="true" />
       </span>
     </Fragment>
   ));
 
-// The wipe's lines: for each text line, its parts with each one's offset in
+// The decode's lines: for each text line, its parts with each one's offset in
 // the joined text.
-function wipeLines(root) {
-  return [...root.querySelectorAll("[data-wipe-text]")].map((el) => {
+function decodeLines(root) {
+  return [...root.querySelectorAll("[data-decode-text]")].map((el) => {
     let off = 0;
     const parts = [...el.querySelectorAll(".ml-part")].map((part) => {
       const real = part.querySelector(".ml-real");
-      const p = { part, real, ov: part.querySelector(".ml-ov"), block: part.querySelector(".ml-block"), len: real.textContent.length, off };
+      const p = { part, real, ov: part.querySelector(".ml-ov"), len: real.textContent.length, off };
       off += p.len + 1;
       return p;
     });
-    return { parts, text: parts.map((p) => p.real.textContent).join(" "), last: null };
+    return { parts, text: parts.map((p) => p.real.textContent).join(" "), at: -Infinity };
   });
 }
 
@@ -117,9 +117,9 @@ export default function MorphLoader({ onDone }) {
     const full = kind === "full";
     const q = (sel) => root.querySelector(sel);
     const body = q("[data-blob]"), ghost = q("[data-ghost]"), ring = q("[data-ring]");
-    const progress = q("[data-progress]");
-    const lines = wipeLines(root);
-    const opts = WIPE_OPTS[kind];
+    const digits = [...root.querySelectorAll("[data-digit]")];
+    const lines = decodeLines(root);
+    const opts = DECODE[kind];
     const fonts = { done: false };
     document.fonts.ready.then(() => (fonts.done = true));
 
@@ -127,8 +127,8 @@ export default function MorphLoader({ onDone }) {
     let last = t0, raf = 0, shown = -1;
     let radii = TARGETS[0].slice(), trail = radii.slice(), target = 1, swapAt = 0.8, t = 0;
     let p = 0, speed = 70, phase = "load", phaseAt = 0;
-    // The wipe: not started (wipeAt null), running, or finished.
-    let wipeAt = null, wipeDone = false, timing = null, wipeTotal = 0;
+    // The decode: not started (wipeAt null), running, or finished.
+    let wipeAt = null, wipeDone = false, wipeTotal = 0;
     // The count the server HTML's script has reached, and whether the
     // scripts came late (lib/loader.js → LOAD.late).
     const early = window.__ddcCount;
@@ -140,49 +140,26 @@ export default function MorphLoader({ onDone }) {
 
     const finishWipe = () => {
       wipeDone = true;
-      for (const l of lines)
-        for (const x of l.parts) {
-          x.ov.textContent = "";
-          x.block.style.visibility = "hidden";
-        }
+      for (const l of lines) for (const x of l.parts) x.ov.textContent = "";
       root.dataset.run = "done";
     };
     const startWipe = (now) => {
-      // Already revealed by the CSS failsafe: don't wipe it a second time.
+      // Already revealed by the CSS failsafe: don't decode it a second time.
       if (getComputedStyle(lines[0].parts[0].real).visibility === "visible") return finishWipe();
       wipeAt = now;
-      // The status starts when the name's block has left it.
-      timing = lineTiming(lines.map((l) => l.text.length), { ...opts, lineStaggerMs: lines[0].text.length * opts.charMs });
-      wipeTotal = Math.max(...timing.map((x) => x.endMs)) + opts.resolveMs;
+      wipeTotal = (lines.length - 1) * opts.staggerMs + opts.ms;
       root.dataset.run = "running";
     };
     const wipeFrame = (now) => {
       const tw = now - wipeAt;
       if (tw >= wipeTotal) return finishWipe();
       lines.forEach((l, i) => {
-        const len = l.text.length;
-        const elapsed = tw - timing[i].startMs;
-        const st = wipeState(len, elapsed, opts);
-        const crossing = elapsed >= 0 && st.block < len;
-        // New noise when a character is passed or resolves, else every tick.
-        let text = null;
-        if (!l.last || l.last.revealed !== st.revealed || l.last.resolved !== st.resolved || now - l.last.at >= TICK_MS) {
-          text = wipeText(l.text, st);
-          l.last = { revealed: st.revealed, resolved: st.resolved, at: now };
-        }
-        // A part owns the block from its own first character up to the next
-        // visible part's (so the spaces, and a part hidden when the text
-        // stacks, belong to the one before); the block parks at its end.
-        const vis = l.parts.filter((x) => x.real.offsetWidth > 0);
-        for (const x of l.parts) if (text !== null) x.ov.textContent = text.slice(x.off, x.off + x.len);
-        for (const x of l.parts) {
-          const k = vis.indexOf(x);
-          const end = k < 0 ? 0 : k < vis.length - 1 ? vis[k + 1].off : len;
-          const local = st.block - x.off;
-          const inPart = crossing && k >= 0 && local >= 0 && st.block < end;
-          if (inPart) x.block.style.transform = `translateX(${(Math.min(local, x.len) * x.real.offsetWidth) / x.len}px)`;
-          x.block.style.visibility = inPart ? "visible" : "hidden";
-        }
+        const elapsed = tw - i * opts.staggerMs;
+        // A later line is blank until its start; then it re-rolls every tick.
+        if (elapsed < 0 || now - l.at < TICK_MS) return;
+        l.at = now;
+        const text = scrambleText(l.text, elapsed / opts.ms);
+        for (const x of l.parts) x.ov.textContent = text.slice(x.off, x.off + x.len);
       });
     };
 
@@ -231,16 +208,17 @@ export default function MorphLoader({ onDone }) {
       const settled = phase !== "load";
       body.setAttribute("d", blobPath(radii, settled ? null : t));
       ghost.setAttribute("d", blobPath(trail, settled ? null : t - 0.25));
-      if (full && progress && Math.round(p) !== shown) {
+      if (full && Math.round(p) !== shown) {
         shown = Math.round(p);
-        progress.textContent = progressLabel(p);
+        const label = blobLabel(p);
+        digits.forEach((d, i) => d.textContent !== label[i] && (d.textContent = label[i]));
       }
       if (settled) {
         const rk = Math.min(1, (el - phaseAt) / SETTLE_S[kind]);
         ring.setAttribute("r", (34 + rk * 16).toFixed(2));
         ring.style.opacity = ((1 - rk) * 0.9).toFixed(2);
       }
-      // The wipe starts once the fonts are in (or after FONT_WAIT), so the
+      // The decode starts once the fonts are in (or after FONT_WAIT), so the
       // monospace never swaps mid-run.
       if (wipeAt === null && !wipeDone && (fonts.done || el >= FONT_WAIT)) startWipe(now);
       if (wipeAt !== null && !wipeDone) wipeFrame(now);
@@ -261,19 +239,25 @@ export default function MorphLoader({ onDone }) {
           <path data-blob d={FIRST_BLOB} className="fill-electric stroke-electric [stroke-width:1.3]" />
           <circle data-ring cx="50" cy="50" r="34" className="fill-none stroke-electric opacity-0 [stroke-width:0.9]" />
         </svg>
+        {/* The count, white on the blob: three fixed-width digit cells, so
+            the number never shifts. Written by script from the first paint
+            (lib/loader.js → firstPaintCount), so React leaves the digits
+            alone. */}
+        <div data-count className="absolute inset-0 flex items-center justify-center font-mono font-medium leading-none tabular-nums text-white">
+          {blobLabel(0).split("").map((d, i) => (
+            <span key={i} data-digit suppressHydrationWarning className="inline-block w-[1ch] text-center">
+              {d}
+            </span>
+          ))}
+        </div>
       </div>
       {/* The left padding matches the tracking, which also trails the last
           letter, so the letters themselves are centred. */}
-      <div data-name data-wipe-text className="ml-line whitespace-nowrap pl-[0.32em] text-center font-mono font-normal tracking-[0.32em] text-ink">
+      <div data-name data-decode-text className="ml-line whitespace-nowrap pl-[0.32em] text-center font-mono font-normal tracking-[0.32em] text-ink">
         <Parts parts={NAME} />
       </div>
-      <div data-status data-wipe-text className="ml-line -mt-3 whitespace-nowrap pl-[0.22em] text-center font-mono text-[11px] tracking-[0.22em] text-ink-faint">
+      <div data-status data-decode-text className="ml-line -mt-3 whitespace-nowrap pl-[0.22em] text-center font-mono text-[11px] tracking-[0.22em] text-ink-faint">
         <Parts parts={STATUS_PARTS} sep={1} />
-      </div>
-      {/* Written by script from the first paint (lib/loader.js →
-          firstPaintCount), so React leaves it alone. */}
-      <div data-progress suppressHydrationWarning className="-mt-3 whitespace-nowrap pl-[0.22em] text-center font-mono text-[10px] tracking-[0.22em] text-ink-faint">
-        {progressLabel(0)}
       </div>
     </div>
   );
