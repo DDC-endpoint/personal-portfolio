@@ -252,6 +252,46 @@ const spyPopstate = (page) =>
     window.__pop = [];
     window.addEventListener("popstate", () => window.__pop.push(location.pathname));
   });
+// The real gtag script is blocked (see the analytics test), so its dataLayer
+// is a stand-in: every push lands in window.__ga.
+const stubGA = async (page) => {
+  await page.route("**/googletagmanager.com/**", (r) => r.abort());
+  await page.addInitScript(() => {
+    window.__ga = [];
+    window.dataLayer = window.dataLayer || [];
+    const push = window.dataLayer.push.bind(window.dataLayer);
+    window.dataLayer.push = (...args) => {
+      window.__ga.push(Array.from(args[0] ?? []));
+      return push(...args);
+    };
+  });
+};
+// Stands in for GA4 enhanced measurement's history tracking, which needs the
+// real script: a page_view whenever a history step changes the URL, from a
+// popstate listener and from wrapped pushState/replaceState.
+const mimicGA4History = (page) =>
+  page.evaluate(() => {
+    let last = location.href;
+    const view = () => {
+      if (location.href === last) return;
+      last = location.href;
+      window.dataLayer.push(["event", "page_view", { page_location: location.href }]);
+    };
+    for (const k of ["pushState", "replaceState"]) {
+      const orig = history[k].bind(history);
+      history[k] = (...a) => {
+        const r = orig(...a);
+        view();
+        return r;
+      };
+    }
+    window.addEventListener("popstate", view);
+  });
+// The paths of the page_view signals GA would have recorded since the last reset.
+const pageViews = (page) =>
+  page.evaluate(() =>
+    window.__ga.filter((e) => e[0] === "event" && e[1] === "page_view").map((e) => new URL(e[2].page_location).pathname),
+  );
 const zoomsSince = (page, n) => page.evaluate((n) => window.__vt.slice(n).some((t) => t.includes("zoom")), n);
 
 test.describe("history steps across zooms", () => {
@@ -314,7 +354,8 @@ test.describe("history steps across zooms", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a zoom Back and a curtain Back each reach the page's popstate listeners once (the site's analytics hears history steps)", async ({ page }) => {
+  test("a zoom Back and a curtain Back each record one page_view to /portfolio (the site's analytics hears history steps)", async ({ page }) => {
+    await stubGA(page);
     await countTransitions(page);
     const card = await firstCard(page);
     await watch(page);
@@ -322,18 +363,26 @@ test.describe("history steps across zooms", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`), { timeout: 15_000 });
     await page.waitForTimeout(900);
     await spyPopstate(page);
+    await mimicGA4History(page);
+    await page.evaluate(() => (window.__ga = []));
     await page.goBack(); // the zoom's step
     await expect(page).toHaveURL(/\/portfolio$/);
     await page.waitForTimeout(1200);
     const zoomed = await page.evaluate(() => window.__pop);
+    expect(await pageViews(page)).toEqual(["/portfolio"]);
     // A curtain step: /portfolio -> /services through a normal link, then Back.
     await page.evaluate(() => document.querySelector('a[href="/services"]').click());
     await expect(page).toHaveURL(/\/services$/, { timeout: 15_000 });
     await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
-    await page.evaluate(() => (window.__pop = []));
+    await page.evaluate(() => {
+      window.__pop = [];
+      window.__ga = [];
+    });
     await page.goBack();
     await expect(page).toHaveURL(/\/portfolio$/);
     await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+    await page.waitForTimeout(1200);
+    expect(await pageViews(page)).toEqual(["/portfolio"]);
     expect(await page.evaluate(() => window.__pop)).toEqual(["/portfolio"]);
     expect(zoomed).toEqual(["/portfolio"]);
   });
@@ -548,7 +597,7 @@ test.describe("the phone's deck", () => {
         expect(await page.evaluate(() => window.__curtain)).toContain("covering");
       }
       await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`/\?tier=${tier}$`));
+      await expect(page).toHaveURL(new RegExp(`/\\?tier=${tier}$`));
       await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
       await expect(page.locator("#work [data-arc-label]")).toContainText(TITLES[0]);
       await expect(page.locator("[data-zoom-bridge]")).toHaveCount(0, { timeout: 5000 });
