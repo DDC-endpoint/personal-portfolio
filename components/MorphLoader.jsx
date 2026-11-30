@@ -49,7 +49,7 @@ import { HUD, STATUS } from "@/lib/site";
 // Each part is its own span, so a narrow panel can stack them; joined with
 // spaces, they read as one line.
 const NAME = ["DAMIAN", "DE CRUZ"];
-const STATUS_PARTS = [`${HUD.player} · ${STATUS.label}`.toUpperCase(), "—", STATUS.activity.toUpperCase()];
+const STATUS_PARTS = [`${HUD.player} · ${STATUS.label}`.toUpperCase(), "—", ...STATUS.activity.toUpperCase().split(" ")];
 const SETTLE_S = { full: 0.42, short: 0.3 };
 const SHORT = { min: 0.5, max: 0.8 };
 // The reload's wipe runs at about twice the speed.

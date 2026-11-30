@@ -51,7 +51,7 @@ test("full load: solid blob, no number in it, LOADING NNN% to 100, the status an
 test("the loader's text is in the server HTML, readable without JS", async ({ request }) => {
   const html = await (await request.get("/services")).text();
   expect(html).toContain("DAMIAN");
-  expect(html).toContain("BUILDING WEBSITES");
+  expect(html).toMatch(/>BUILDING<[^]*>WEBSITES</);
   expect(html).toMatch(/data-progress[^>]*>LOADING 000%</);
   expect(html).not.toContain("°");
 });
@@ -104,6 +104,29 @@ test("the wipe's block is visible, at the reveal edge, in every frame it is reve
     expect(w.gaps).toEqual([]);
     expect(w.adjacency).toEqual([]);
   }
+});
+
+test("on a 320 px phone the status stays at 9 px or more, inside the middle panel with 6 px to each seam", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/services");
+  await page.waitForFunction(() => document.querySelector(".morph-loader")?.dataset.run === "done", null, { timeout: 12000 });
+  const r = await page.evaluate(() => {
+    const root = document.querySelector(".morph-loader");
+    const panel = root.getBoundingClientRect();
+    const st = root.querySelector("[data-status]");
+    const parts = [...st.querySelectorAll(".ml-part")].filter((p) => p.offsetWidth);
+    const boxes = parts.map((p) => p.getBoundingClientRect());
+    return {
+      size: parseFloat(getComputedStyle(st).fontSize),
+      left: Math.min(...boxes.map((b) => b.left)) - panel.left,
+      right: panel.right - Math.max(...boxes.map((b) => b.right)),
+      lines: new Set(boxes.map((b) => Math.round(b.top))).size,
+    };
+  });
+  expect(r.size).toBeGreaterThanOrEqual(9);
+  expect(r.left).toBeGreaterThanOrEqual(6);
+  expect(r.right).toBeGreaterThanOrEqual(6);
+  expect(r.lines).toBe(3);
 });
 
 test("the loader lifts with the middle panel", async ({ page }) => {

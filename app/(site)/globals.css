@@ -303,13 +303,19 @@ html.js .morph-loader:not([data-run]) .ml-real { visibility: hidden; animation: 
   font-size: clamp(15px, 1.5vw, 20px);
   font-size: min(clamp(15px, 1.5vw, 20px), 6.8cqi);
 }
+/* The status never renders below 9 px: its one line needs about 250 px, so
+   below that it stacks by its parts (the name, the seam's dash, then the
+   activity's two words), at 9 px or more, never shrunk to fit. */
 .morph-loader [data-status] { font-size: min(11px, 3.6cqi); }
-.morph-loader [data-progress] { font-size: min(10px, 8cqi); }
+.morph-loader [data-progress] { font-size: max(9px, min(10px, 8cqi)); }
+@container (max-width: 249.98px) {
+  .morph-loader [data-status] { font-size: max(9px, min(11px, 8.5cqi)); line-height: 1.7; }
+  .morph-loader [data-status] { display: flex; flex-direction: column; align-items: center; }
+  .morph-loader .ml-sep { display: none; }
+}
 @container (max-width: 229.98px) {
   .morph-loader [data-name] { font-size: min(15px, 13cqi); line-height: 1.6; }
-  .morph-loader [data-status] { font-size: min(11px, 6.2cqi); line-height: 1.7; }
-  .morph-loader .ml-line { display: flex; flex-direction: column; align-items: center; }
-  .morph-loader .ml-sep { display: none; }
+  .morph-loader [data-name] { display: flex; flex-direction: column; align-items: center; }
 }
 @media (max-width: 767px) {
   .morph-loader { left: calc(100% / 3); width: calc(100% / 3); }
