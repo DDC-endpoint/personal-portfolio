@@ -16,13 +16,14 @@
 // live https://damiandc.com, not local dev.
 //
 // A resolver that hands out a stale Cloudflare IP gets Error 1034, a page
-// that prints this machine's public IP: never commit a shot like that. Pin
+// that prints this machine's public IP: never commit a shot like that (save()
+// throws on "Error 1034", an IPv4 address or a consent button). Pin
 // the host to a good IP for Chromium with CAPTURE_RESOLVE, e.g.
 //   CAPTURE_RESOLVE="MAP www.example.org 203.0.113.10" node scripts/capture-projects.mjs example
 
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { mkdir } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
 import { PROJECTS } from "../lib/projects.js";
 import { CASE_STUDIES, pageUrl } from "../lib/caseStudies.js";
 
@@ -32,7 +33,7 @@ const LOCAL = "http://localhost:3000/";
 // Per-site preparation before the shot.
 const PREP = {
   "aloys-travels": async (page) => {
-    await page.locator('button:has-text("Reject")').first().click({ timeout: 5000 }).catch(() => {}); // already rejected in --all-shots
+    await page.locator('button:has-text("Reject")').first().click({ timeout: 5000 }).catch(() => {}); // "already dismissed" is fine; a banner left showing is caught by save()
     // The hero is a crossfading slideshow: wait for the next slide change,
     // then for its fade and text entrance to finish.
     const active = () => page.evaluate(() => [...document.querySelectorAll(".hero-slide")].findIndex((s) => s.classList.contains("active")));
@@ -60,6 +61,14 @@ const PREP = {
   },
 };
 
+// Anchors that have no id on the live page: the card to scroll to instead.
+const ANCHORS = {
+  "personal-dashboard": {
+    cyber: "section.track-cyber",
+    design: "section.track-design",
+  },
+};
+
 const args = process.argv.slice(2);
 const allShots = args.includes("--all-shots");
 const wanted = args.filter((a) => !a.startsWith("--"));
@@ -84,12 +93,27 @@ const settle = async (page, slug) => {
   await page.waitForTimeout(4000);
   if (slug === "aloys-travels") {
     // The cookie banner: reject it wherever it shows.
+    // "Already dismissed" is fine; a banner that stays is caught by save().
     await page.locator('button:has-text("Reject")').first().click({ timeout: 2000 }).catch(() => {});
     await page.waitForTimeout(800);
   }
 };
 
+// Never write a shot that shows a consent banner, a Cloudflare error page or
+// an IP address (Error 1034 prints this machine's public IP).
+const assertClean = async (page, file) => {
+  const consent = await page
+    .locator("button:visible")
+    .filter({ hasText: /^\s*(reject( all)?|accept( all)?|allow( all)?|decline|i agree|got it)\s*$/i })
+    .count();
+  if (consent) throw new Error(`${file}: a cookie/consent button is still showing`);
+  const text = await page.evaluate(() => document.body.innerText);
+  if (/Error 1034/i.test(text)) throw new Error(`${file}: Cloudflare Error 1034 page`);
+  if (/(?:\d{1,3}\.){3}\d{1,3}/.test(text)) throw new Error(`${file}: an IPv4 address is on the page`);
+};
+
 const save = async (page, file) => {
+  await assertClean(page, file);
   const info = await sharp(await page.screenshot()).webp({ quality: 78 }).toFile(file);
   console.log(`${file}  ${info.width}×${info.height}  ${(info.size / 1024).toFixed(0)} KB`);
 };
@@ -104,7 +128,30 @@ const shootAll = async (p) => {
     await settle(page, p.slug);
     const hash = new URL(url).hash.slice(1);
     if (hash) {
-      await page.evaluate((id) => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" }), hash);
+      // Put the target just below any fixed/sticky header; throw if it's missing.
+      const found = await page.evaluate(
+        ([id, selector]) => {
+          const [css, text] = selector ? selector.split(" >> ") : [];
+          const el = !selector
+            ? document.getElementById(id)
+            : text
+              ? [...document.querySelectorAll(css)].find((e) => e.querySelector("h2")?.textContent.includes(text))
+              : document.querySelector(css);
+          if (!el) return false;
+          let header = 0;
+          for (const e of document.querySelectorAll("body *")) {
+            const pos = getComputedStyle(e).position;
+            if (pos !== "fixed" && pos !== "sticky") continue;
+            const r = e.getBoundingClientRect();
+            if (r.top <= 1 && r.bottom > 0 && r.width >= innerWidth * 0.5) header = Math.max(header, r.bottom);
+          }
+          const top = el.getBoundingClientRect().top + scrollY - (header ? header + 16 : 0);
+          window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+          return true;
+        },
+        [hash, ANCHORS[p.slug]?.[hash] ?? null]
+      );
+      if (!found) throw new Error(`${url}: no element for the anchor #${hash}`);
       await page.waitForTimeout(1500);
     }
   };
@@ -127,6 +174,7 @@ const shootAll = async (p) => {
     });
     page = await ctx.newPage();
     await goto(page, home);
+    await PREP[p.slug]?.(page);
     await save(page, `${dir}/phone.webp`);
     await ctx.close();
   }
@@ -135,7 +183,13 @@ const shootAll = async (p) => {
 try {
   for (const p of targets) {
     if (allShots) {
-      if (p.slug === "ai-studio") continue;
+      if (p.slug === "ai-studio") {
+        // Behind a login: its one shot is the card's.
+        await mkdir(`${OUT}/ai-studio`, { recursive: true });
+        await copyFile(`${OUT}/ai-studio.webp`, `${OUT}/ai-studio/hero.webp`);
+        console.log("ai-studio/hero.webp  copied from ai-studio.webp");
+        continue;
+      }
       await shootAll(p);
       continue;
     }
@@ -144,9 +198,7 @@ try {
     await page.addStyleTag({ content: "html, body { scrollbar-gutter: auto !important; }" });
     await page.waitForTimeout(4000);
     await PREP[p.slug]?.(page);
-    const name = `${p.slug}.webp`;
-    const info = await sharp(await page.screenshot()).webp({ quality: 78 }).toFile(`${OUT}/${name}`);
-    console.log(`${name}  ${info.width}×${info.height}  ${(info.size / 1024).toFixed(0)} KB`);
+    await save(page, `${OUT}/${p.slug}.webp`);
     await page.close();
   }
 } finally {
