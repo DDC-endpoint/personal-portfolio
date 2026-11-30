@@ -285,9 +285,9 @@ test("an instant jump of more than 1.5 screens lands navy at once, with no easin
 test("a small scroll step across a chapter edge still eases", async ({ page }) => {
   await page.goto(URL);
   await settle(page);
-  // Just before #work: its top 60px below the middle of the viewport.
+  // Just before #contact: its top 60px below the middle of the viewport.
   const edge = await page.evaluate(() => {
-    const r = document.querySelector("#work").getBoundingClientRect();
+    const r = document.querySelector("#contact").getBoundingClientRect();
     return Math.round(scrollY + r.top - innerHeight / 2 - 60);
   });
   await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), edge);
