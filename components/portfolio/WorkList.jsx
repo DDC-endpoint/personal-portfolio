@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { shotsFor } from "@/lib/caseStudies";
+import { isLive } from "@/lib/projects";
+import UpcomingBuild from "./UpcomingBuild";
 
 // /portfolio's list mode (docs/v5/design.md § 8): numbered hairline rows (number,
 // title, categories, year), each one link to /work/<slug>. On a hover-capable
@@ -20,8 +22,14 @@ import { shotsFor } from "@/lib/caseStudies";
 // rAF loop that stops as soon as it has settled. Reduced motion: the preview
 // still appears but snaps to the pointer, with no lerp and no fade.
 // The server HTML has every row with its text and link; the preview is client-only.
+//
+// An upcoming project's row (lib/projects.js → upcoming, [data-upcoming]) is
+// the same row with no link; the preview shows UpcomingBuild's build loop
+// for it instead of a shot.
 
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
+const ROW =
+  "grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 md:grid-cols-[56px_minmax(0,1fr)_320px_70px] lg:grid-cols-[56px_minmax(0,1fr)_380px_70px] md:gap-x-6";
 const HOVER = "(hover: hover) and (pointer: fine) and (min-width: 768px)";
 const W = 320;
 const H = 200;
@@ -43,25 +51,32 @@ export default function WorkList({ projects, reduced, ready, filter }) {
   return (
     <>
       <ul key={filter} ref={listRef} data-work data-view="list" data-ready={String(ready)} className="grid grid-cols-1 border-t border-rule">
-        {projects.map((p) => (
-          <li key={p.slug} className="min-w-0">
-            <div data-work-card="" data-row={p.slug} data-in="" className="group relative border-b border-rule">
-              <a
-                href={`/work/${p.slug}`}
-                aria-label={`${p.title}, ${p.year}`}
-                data-hover
-                className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-4 outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric md:grid-cols-[56px_minmax(0,1fr)_320px_70px] lg:grid-cols-[56px_minmax(0,1fr)_380px_70px] md:gap-x-6"
-              >
-                <span data-n="" className={`${MONO} text-electric`}>{p.n}</span>
-                <h3 className="font-display text-[clamp(28px,3vw,44px)] leading-none text-ink transition-colors duration-300 group-hover:text-electric group-focus-within:text-electric">{p.title}</h3>
-                <span data-tags="" title={p.tags.join(" · ")} className={`hidden truncate ${MONO} text-ink-faint md:block`}>
-                  {p.tags.slice(0, 2).join(" · ")}
-                </span>
-                <span data-year="" className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
-              </a>
-            </div>
-          </li>
-        ))}
+        {projects.map((p) => {
+          const live = isLive(p);
+          const cells = (
+            <>
+              <span data-n="" className={`${MONO} text-electric`}>{p.n}</span>
+              <h3 className={`font-display text-[clamp(28px,3vw,44px)] leading-none text-ink ${live ? "transition-colors duration-300 group-hover:text-electric group-focus-within:text-electric" : ""}`}>{p.title}</h3>
+              <span data-tags="" title={p.tags.join(" · ")} className={`hidden truncate ${MONO} text-ink-faint md:block`}>
+                {p.tags.slice(0, 2).join(" · ")}
+              </span>
+              <span data-year="" className={`${MONO} justify-self-end text-ink-faint`}>{p.year}</span>
+            </>
+          );
+          return (
+            <li key={p.slug} className="min-w-0">
+              <div data-work-card="" data-row={p.slug} data-upcoming={live ? undefined : ""} data-in="" className="group relative border-b border-rule">
+                {live ? (
+                  <a href={`/work/${p.slug}`} aria-label={`${p.title}, ${p.year}`} data-hover className={`${ROW} outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric`}>
+                    {cells}
+                  </a>
+                ) : (
+                  <div className={ROW}>{cells}</div>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {canHover && <Preview listRef={listRef} reduced={reduced} filter={filter} />}
     </>
@@ -71,6 +86,7 @@ export default function WorkList({ projects, reduced, ready, filter }) {
 function Preview({ listRef, reduced, filter }) {
   const boxRef = useRef(null);
   const imgRef = useRef(null);
+  const buildRef = useRef(null);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -88,7 +104,7 @@ function Preview({ listRef, reduced, filter }) {
     const warm = [];
     const warmUp = () => {
       if (warm.length) return;
-      for (const r of list.querySelectorAll("[data-row]")) {
+      for (const r of list.querySelectorAll("[data-row]:not([data-upcoming])")) {
         const im = new Image();
         im.src = shotsFor(r.dataset.row).hero; // the URL the preview shows
         warm.push(im);
@@ -134,7 +150,13 @@ function Preview({ listRef, reduced, filter }) {
       const s = row.dataset.row;
       if (s !== slug) {
         slug = s;
-        img.src = shotsFor(s).hero;
+        // An upcoming project has no shot: the build loop instead.
+        const upcoming = row.hasAttribute("data-upcoming");
+        img.hidden = upcoming;
+        const build = buildRef.current;
+        if (build) build.hidden = !upcoming;
+        if (!upcoming) img.src = shotsFor(s).hero;
+        else if (build) build.querySelector("[data-build-note]").textContent = `loading… ${row.querySelector("[data-year]")?.textContent ?? ""} →`;
       }
       if (!shown) {
         shown = true;
@@ -221,6 +243,9 @@ function Preview({ listRef, reduced, filter }) {
       className="pointer-events-none fixed left-0 top-0 z-[60] overflow-hidden border border-rule bg-[#06142A] will-change-transform"
     >
       <img ref={imgRef} alt="" width={1440} height={900} decoding="async" className="h-full w-full object-cover object-top" />
+      <div ref={buildRef} hidden data-chapter-fixed="navy" className="absolute inset-0">
+        <UpcomingBuild />
+      </div>
     </div>
   );
 }

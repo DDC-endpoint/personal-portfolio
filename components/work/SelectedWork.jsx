@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ArcDeck from "./ArcDeck";
 import BrowserFrame from "../projects/BrowserFrame";
 import EndCard from "../projects/EndCard";
+import UpcomingBuild from "../portfolio/UpcomingBuild";
 import Reveal from "../Reveal";
 import SceneView from "../three/SceneView";
 import { useLayoutTier, useTier } from "../three/TierProvider";
@@ -12,7 +13,7 @@ import WipeLines from "../WipeLines";
 import { DecodeLabel } from "../Scramble";
 import { ARC, centreIndex, dwell, progressForRotation, rotationForProgress } from "@/lib/arc";
 import { getLenis, onLenis } from "@/lib/lenis";
-import { END_CARD, homeStrip } from "@/lib/projects";
+import { END_CARD, homeStrip, isLive } from "@/lib/projects";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { ZOOM_TYPE, forgetArc, recallArc, rememberArc } from "@/lib/zoom";
 import { ZoomShot } from "../transition/ZoomLink";
@@ -77,10 +78,15 @@ const ArcScene = lazy(() => import("./ArcScene"));
 // - The scene reports the hovered card as data-arc-hover="<slug>" and the
 //   end of its fan-out as data-arc-arrived on #work.
 
+// An upcoming project in the strip (lib/projects.js → upcoming) has no case
+// study: its DOM card is UpcomingBuild's build loop in the window and isn't a
+// link (nor a keyboard stop); the scene draws its card with no screenshot,
+// and a click on it does nothing.
 const CARDS = [
   ...homeStrip().map((p) => ({
     slug: p.slug,
-    href: `/work/${p.slug}`,
+    upcoming: !isLive(p),
+    href: isLive(p) ? `/work/${p.slug}` : null,
     n: p.n,
     title: p.title,
     year: p.year,
@@ -316,7 +322,7 @@ export default function SelectedWork() {
       const slug = i === null || i === undefined ? null : CARDS[i]?.slug;
       if (slug) section.dataset.arcHover = slug;
       else delete section.dataset.arcHover;
-      if (stageRef.current) stageRef.current.style.cursor = slug ? "pointer" : "";
+      if (stageRef.current) stageRef.current.style.cursor = slug && !CARDS[i].upcoming ? "pointer" : "";
     };
     s.onArrived = () => {
       section.dataset.arcArrived = "";
@@ -451,6 +457,7 @@ export default function SelectedWork() {
     (slug, screenRect) => {
       const i = CARDS.findIndex((c) => c.slug === slug);
       const card = CARDS[i];
+      if (card?.upcoming) return; // nothing to open
       const nav = getNav();
       const stage = stageRef.current;
       if (!card || card.end || !screenRect || !nav || !stage || !canZoom()) {
@@ -628,6 +635,19 @@ export default function SelectedWork() {
 // only; the arc and deck have the label) its caption. The link to its case
 // study.
 function ArcCard({ card, index, caption }) {
+  const label = caption && (
+    <span className="mt-3 block font-mono text-[11px] uppercase tracking-[0.2em] text-ink">{`${card.n} — ${card.title} — ${card.year}`}</span>
+  );
+  if (card.upcoming) {
+    return (
+      <div data-arc-card={card.slug} data-upcoming="" className="block rounded-md">
+        <BrowserFrame domain={card.domain}>
+          <UpcomingBuild year={card.year} />
+        </BrowserFrame>
+        {label}
+      </div>
+    );
+  }
   return (
     <a
       href={card.href}
@@ -648,9 +668,7 @@ function ArcCard({ card, index, caption }) {
           className="absolute inset-0 h-full w-full object-cover object-top"
         />
       </BrowserFrame>
-      {caption && (
-        <span className="mt-3 block font-mono text-[11px] uppercase tracking-[0.2em] text-ink">{`${card.n} — ${card.title} — ${card.year}`}</span>
-      )}
+      {label}
     </a>
   );
 }

@@ -8,16 +8,17 @@ import CaseHero from "@/components/case/CaseHero";
 import CaseBrief from "@/components/case/CaseBrief";
 import CaseMedia from "@/components/case/CaseMedia";
 import MoreProjects from "@/components/case/MoreProjects";
-import { PROJECTS } from "@/lib/projects";
+import { PROJECTS, caseStudyProjects } from "@/lib/projects";
 import { caseStudyFor, shotsFor } from "@/lib/caseStudies";
 
 // A case study per project (docs/v5/design.md § 9), built statically from
-// lib/projects.js and lib/caseStudies.js. Any other slug is a 404.
+// lib/projects.js and lib/caseStudies.js, for every live project. Any other
+// slug (an upcoming project's too) is a 404.
 export const dynamicParams = false;
 
-export const generateStaticParams = () => PROJECTS.map((p) => ({ slug: p.slug }));
+export const generateStaticParams = () => caseStudyProjects(PROJECTS).map((p) => ({ slug: p.slug }));
 
-const find = (slug) => PROJECTS.find((p) => p.slug === slug);
+const find = (slug) => caseStudyProjects(PROJECTS).find((p) => p.slug === slug);
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
