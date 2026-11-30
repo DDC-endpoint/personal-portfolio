@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { trackErrors } from "./helpers";
+import { SERVICES as SERVICES_LIST, FAQS as FAQS_LIST } from "../lib/services.js";
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -227,14 +229,14 @@ test.describe("How it works without JS", () => {
   });
 });
 
-// § 03 Recent work: full-width editorial rows (Damian), each a skeleton
-// browser frame beside its number, title, tag, blurb and "Visit the site"
-// link, swapping sides down the list. The text side always shows. Only the
-// screenshot decodes on hover, and only the screenshot and the link are
-// links; the link is the keyboard's stop (the screenshot's link is hidden
-// from it, as a duplicate).
+// § 03 Recent work: full-width editorial rows (Damian), each a browser frame
+// beside its number, title, tag, blurb and "Visit the site" link, swapping
+// sides down the list. V5 (Task 26): the screenshot is a plain image (no
+// decode) that zooms into the project's case study; the text link still
+// visits the live site. The text side always shows.
 const workCards = (page) => page.locator("#recent [data-card]");
 const rowLinks = (page) => page.locator("#recent [data-row-link]");
+const SLUGS = ["portfolio", "interact-district-3220", "spades-solutions", "aloys-travels", "danella-de-cruz"];
 
 test("recent work: five rows in order with the right links", async ({ page }) => {
   await page.goto("/services");
@@ -251,22 +253,57 @@ test("recent work: five rows in order with the right links", async ({ page }) =>
     await expect(links.nth(i)).toHaveAttribute("rel", /noopener/);
   }
   await expect(links.first()).toHaveAttribute("aria-label", "This Portfolio, 2026 (portfolio home)");
-  // The screenshot links to the same place, hidden from keyboards and screen readers.
+  // Every shot links to its case study (the zoom), hidden from keyboards and
+  // screen readers as a duplicate of the text link.
   const shots = page.locator("#recent a[data-row-frame]");
-  expect(await shots.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual(HREFS);
+  expect(await shots.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual(SLUGS.map((s) => `/work/${s}`));
+  expect(await shots.evaluateAll((els) => els.map((el) => el.dataset.zoom))).toEqual(SLUGS);
   for (const a of await shots.all()) {
     await expect(a).toHaveAttribute("tabindex", "-1");
     await expect(a).toHaveAttribute("aria-hidden", "true");
+  }
+  // The shot is the case study's hero (or, in dev, the card's webp): a plain image.
+  for (const [i, s] of SLUGS.entries()) {
+    const src = await cards.nth(i).locator("img").getAttribute("src");
+    expect(src).toMatch(new RegExp(`/projects/${s}(/hero)?[^/]*\\.webp`));
   }
   // The rows themselves aren't links.
   expect(await cards.evaluateAll((els) => els.map((el) => el.tagName))).toEqual(Array(5).fill("ARTICLE"));
 });
 
-test("recent work: reduced motion shows the screenshots", async ({ page }) => {
+test("recent work: no decode anywhere (no data-decode, canvas or skeleton)", async ({ page }) => {
+  await page.goto("/services");
+  await expect(workCards(page)).toHaveCount(5);
+  await expect(page.locator("#recent [data-decode]")).toHaveCount(0);
+  await expect(page.locator("#recent canvas")).toHaveCount(0);
+  await expect(page.locator("#recent [data-skeleton]")).toHaveCount(0);
+  // Resting over a shot changes nothing.
+  const card = workCards(page).nth(3);
+  await card.scrollIntoViewIfNeeded();
+  const box = await card.locator("[data-shot-area]").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(600);
+  await expect(page.locator("#recent [data-decode]")).toHaveCount(0);
+});
+
+test("recent work: reduced motion shows every shot, unclipped", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/services");
   const ops = await workCards(page).locator("img").evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
   expect(ops).toEqual(["1", "1", "1", "1", "1"]);
+  const clips = await workCards(page).locator("[data-enter]").evaluateAll((els) => els.map((el) => getComputedStyle(el).clipPath));
+  expect(clips).toEqual(Array(5).fill("none"));
+});
+
+test("recent work: a shot lands through a mask wipe once it is in view", async ({ page }) => {
+  await page.goto("/services");
+  const wipe = workCards(page).nth(4).locator("[data-enter='mask']");
+  await expect(wipe).toHaveCount(1);
+  // Out of view: hidden under js (the start state).
+  expect(await wipe.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/^inset\(0px 0px 100%/);
+  await workCards(page).nth(4).scrollIntoViewIfNeeded();
+  await expect(wipe).toHaveAttribute("data-in", "", { timeout: 8000 });
+  await expect.poll(() => wipe.evaluate((el) => getComputedStyle(el).clipPath), { timeout: 4000 }).toBe("inset(0px)");
 });
 
 test.describe("recent work (desktop)", () => {
@@ -304,25 +341,8 @@ test.describe("recent work (desktop)", () => {
     const before = await look();
     const box = await frame.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(row).toHaveAttribute("data-active", "true");
     await page.waitForTimeout(700);
     expect(await look()).toBe(before);
-  });
-
-  test("only the screenshot decodes on hover, under a still pointer", async ({ page }) => {
-    await page.goto("/services");
-    const card = workCards(page).nth(3);
-    await card.scrollIntoViewIfNeeded();
-    // Over the text side: nothing.
-    const title = await card.locator("[data-row-title]").boundingBox();
-    await page.mouse.move(title.x + 10, title.y + title.height / 2);
-    await page.waitForTimeout(400);
-    await expect(card).toHaveAttribute("data-active", "false");
-    // Over the screenshot: it decodes, and only this row.
-    const frame = await card.locator("[data-shot-area]").boundingBox();
-    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
-    await expect(card).toHaveAttribute("data-decode", "shot", { timeout: 2500 });
-    for (const i of [0, 1, 2, 4]) await expect(workCards(page).nth(i)).toHaveAttribute("data-active", "false");
   });
 
   test("the Visit link draws its underline and nudges its arrow on hover", async ({ page }) => {
@@ -336,19 +356,14 @@ test.describe("recent work (desktop)", () => {
     expect(rest).toMatch(/^0% 1px \| none$/);
     await link.hover();
     await expect.poll(look).toMatch(/^100% 1px \| (?!none)/);
-    // Hovering the link doesn't decode the screenshot.
-    await expect(workCards(page).nth(3)).toHaveAttribute("data-active", "false");
   });
 
-  test("keyboard reaches every row's link in order, decoding its row, and Enter opens it", async ({ page }) => {
+  test("keyboard reaches every row's link in order, and Enter opens it", async ({ page }) => {
     await page.goto("/services");
-    // hydrated: the decode controller marks each card (house rule for key tests)
-    await page.locator('#recent [data-card="0"][data-decode]').waitFor({ state: "attached" });
     await page.locator("#recent a.link-line").first().focus();
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press("Tab");
       await expect(rowLinks(page).nth(i)).toBeFocused();
-      await expect(workCards(page).nth(i)).toHaveAttribute("data-active", "true");
     }
     await rowLinks(page).first().focus();
     await page.keyboard.press("Enter");
@@ -367,14 +382,183 @@ test("on phones each row is its frame, then its text", async ({ page, isMobile }
   }
 });
 
-test("on touch the centred card decodes", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
+// The zoom (Task 25): a shot zooms into its case study with no curtain, and
+// Back returns to /services.
+test.describe("recent work zoom (desktop)", () => {
+  test.skip(({ isMobile }) => isMobile);
+
+  test("clicking a shot zooms into its case study (curtain idle), and Back returns to /services", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => {
+      window.__vt = [];
+      const start = Document.prototype.startViewTransition;
+      if (!start) return;
+      Document.prototype.startViewTransition = function (arg) {
+        window.__vt.push(Array.from(arg?.types ?? []));
+        return start.call(this, arg);
+      };
+    });
+    await page.goto("/services");
+    await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 15_000 });
+    await page.waitForFunction(() => document.documentElement.dataset.transitions === "ready", null, { timeout: 20_000 });
+    await expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+    const card = workCards(page).nth(3);
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1500); // its wipe has finished
+    const y = await page.evaluate(() => scrollY);
+    await page.evaluate(() => {
+      const c = document.querySelector("[data-curtain]");
+      window.__curtain = [c.dataset.curtain];
+      window.__marker = 1;
+      new MutationObserver(() => {
+        if (window.__curtain.at(-1) !== c.dataset.curtain) window.__curtain.push(c.dataset.curtain);
+      }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
+    });
+    await card.locator("[data-shot-area]").click();
+    await expect(page).toHaveURL(/\/work\/aloys-travels$/, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Aloys Travels", exact: true })).toHaveCount(1);
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(await page.evaluate(() => window.__marker)).toBe(1); // a client-side change
+    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/services$/);
+    await expect(workCards(page).nth(3)).toBeInViewport();
+    expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(4);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(errors).toEqual([]);
+  });
+});
+
+// Headings use the cursor wipe (Task 26): WipeLines, not SplitLines.
+test("section headings use the cursor wipe", async ({ page }) => {
   await page.goto("/services");
-  const card = workCards(page).nth(1);
-  await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.mouse.wheel(0, 1); // a scroll event to re-pick
-  await expect(card).toHaveAttribute("data-active", "true", { timeout: 2000 });
-  await expect(workCards(page).first()).toHaveAttribute("data-active", "false");
+  await expect(page.locator("#top h1 [data-wipe]")).toHaveCount(1);
+  for (const id of ["what-i-do", "recent", "faq"]) await expect(page.locator(`#${id} h2[data-wipe]`)).toHaveCount(1);
+});
+
+// § 01's price cards rise through a mask wipe, 110 ms apart.
+test("the price cards rise in a staggered mask wipe, 110 ms apart", async ({ page }) => {
+  await page.goto("/services");
+  const rows = page.locator("#what-i-do [data-enter='mask']");
+  await expect(rows).toHaveCount(SERVICES_LIST.length);
+  const delays = await rows.evaluateAll((els) => els.map((el) => el.style.getPropertyValue("--in-delay")));
+  expect(delays.slice(0, 4)).toEqual(["0ms", "110ms", "220ms", "0ms"]);
+  // hidden at rest under js; lands once in view
+  const last = rows.nth(SERVICES_LIST.length - 1);
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-in", "", { timeout: 8000 });
+});
+
+test("the prices still match lib/services.js", async ({ page }) => {
+  await page.goto("/services");
+  const rows = page.locator("#what-i-do [data-enter='mask']");
+  for (const [i, s] of SERVICES_LIST.entries()) {
+    const row = rows.nth(i);
+    await expect(row).toContainText(s.title);
+    await expect(row).toContainText(s.fromLKR);
+    await expect(row).toContainText(s.fromUSD);
+    await expect(row).toContainText(s.turnaround);
+  }
+});
+
+// FAQ (Task 26): details[data-faq] opens with a smooth height change while the
+// answer decodes over 400 ms. Native details/summary underneath.
+test.describe("FAQ open", () => {
+  const faq = (page, i) => page.locator("#faq details[data-faq]").nth(i);
+  const watchHeight = (item) =>
+    item.evaluate((el) => {
+      window.__h = [];
+      const t0 = performance.now();
+      const tick = () => {
+        window.__h.push(Math.round(el.getBoundingClientRect().height));
+        if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+  test("the height grows over more than one frame, and the answer settles to the source", async ({ page }) => {
+    await page.goto("/services");
+    await expect(page.locator("#faq details[data-faq]")).toHaveCount(FAQS_LIST.length);
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await watchHeight(item);
+    await item.locator("summary").click();
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a, { timeout: 3000 });
+    await page.waitForTimeout(1000);
+    const hs = await page.evaluate(() => window.__h);
+    const final = hs.at(-1);
+    expect(final).toBeGreaterThan(hs[0] + 40);
+    // frames strictly between the closed and the open height: a real animation
+    expect(hs.filter((h) => h > hs[0] + 2 && h < final - 2).length).toBeGreaterThan(1);
+    expect(await item.getAttribute("open")).not.toBeNull();
+  });
+
+  test("the answer decodes: noise shows early, the paragraph's own text stays real, and it settles", async ({ page }) => {
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.evaluate((el) => {
+      window.__noise = false;
+      window.__ariaHidden = null;
+      new MutationObserver(() => {
+        const o = el.querySelector("p [data-noise]");
+        if (o && o.textContent.trim()) {
+          window.__noise = true;
+          window.__ariaHidden = o.getAttribute("aria-hidden");
+        }
+      }).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    await item.locator("summary").click();
+    await expect.poll(() => page.evaluate(() => window.__noise), { timeout: 2000 }).toBe(true);
+    expect(await page.evaluate(() => window.__ariaHidden)).toBe("true");
+    await expect(item.locator("p [data-noise]")).toHaveCount(0, { timeout: 2000 });
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
+  });
+
+  test("measured-height fallback (no interpolate-size) also grows over frames, and closes", async ({ page }) => {
+    await page.addInitScript(() => {
+      const s = CSS.supports.bind(CSS);
+      CSS.supports = (...a) => (/interpolate-size|details-content/.test(a.join(" ")) ? false : s(...a));
+    });
+    await page.goto("/services");
+    // a browser without the support never matches the stylesheet's @supports block either
+    await page.addStyleTag({ content: "[data-faq]::details-content { transition: none !important; block-size: auto !important; }" });
+    const item = faq(page, 1);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await watchHeight(item);
+    await item.locator("summary").click();
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[1].a, { timeout: 3000 });
+    await page.waitForTimeout(1000);
+    const hs = await page.evaluate(() => window.__h);
+    const final = hs.at(-1);
+    expect(final).toBeGreaterThan(hs[0] + 40);
+    expect(hs.filter((h) => h > hs[0] + 2 && h < final - 2).length).toBeGreaterThan(1);
+    await item.locator("summary").click();
+    await expect.poll(() => item.getAttribute("open"), { timeout: 3000 }).toBeNull();
+  });
+
+  test("reduced motion: opens at once, no decode", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await item.evaluate((el) => {
+      window.__seen = [];
+      new MutationObserver(() => window.__seen.push(el.querySelectorAll("[data-noise]").length)).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    const h0 = (await item.boundingBox()).height;
+    await item.locator("summary").click();
+    await expect(item).toHaveAttribute("open", "");
+    const h1 = (await item.boundingBox()).height;
+    expect(h1).toBeGreaterThan(h0 + 40);
+    await page.waitForTimeout(600);
+    expect((await page.evaluate(() => window.__seen)).every((n) => n === 0)).toBe(true);
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
+  });
 });
 
 // § 05 Start a project: the growing electric card, like Contact.
