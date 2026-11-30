@@ -80,15 +80,16 @@ export default function Menu({ open, onClose }) {
     lockScroll();
     const lenis = getLenis();
     lenis?.stop();
-    const main = document.querySelector("main");
-    main?.setAttribute("inert", "");
+    // <main> and the footer (the contentinfo landmark, outside <main>).
+    const locked = [document.querySelector("main"), document.querySelector("body > footer")];
+    for (const el of locked) el?.setAttribute("inert", "");
     // Paints the canvas navy too (globals.css), for the scrollbar's gutter.
     document.documentElement.setAttribute("data-menu-open", "");
 
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.documentElement.removeAttribute("data-menu-open");
-      main?.removeAttribute("inert");
+      for (const el of locked) el?.removeAttribute("inert");
       lenis?.start();
       unlockScroll();
     };

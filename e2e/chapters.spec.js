@@ -236,3 +236,69 @@ test("a page without chapters is untouched", async ({ page }) => {
   await expect(page.locator(".chapter-backdrop")).toHaveCount(0);
   await expect(page.locator("body")).toHaveCSS("background-color", IVORY);
 });
+
+// Samples the backdrop's colour (red channel) and data-live every frame for
+// `ms`, from the next frame on. Resolves with the samples.
+const sampleBackdrop = (page, ms) =>
+  page.evaluate(
+    (ms) =>
+      new Promise((resolve) => {
+        const bd = document.querySelector(".chapter-backdrop");
+        const out = [];
+        const t0 = performance.now();
+        const tick = () => {
+          out.push({ red: Number(getComputedStyle(bd).backgroundColor.match(/\d+/)[0]), live: "live" in bd.dataset, switching: "chapterSwitching" in document.documentElement.dataset });
+          if (performance.now() - t0 < ms) requestAnimationFrame(tick);
+          else resolve(out);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms
+  );
+const workMidScroll = (page, offset = 0) =>
+  page.evaluate((offset) => {
+    const r = document.querySelector("#work").getBoundingClientRect();
+    return Math.round(scrollY + r.top + r.height / 2 - innerHeight / 2 + offset);
+  }, offset);
+
+// ChapterBackdrop's jump guard: a scroll jump of more than a screen and a half
+// (a back navigation restoring its scroll after mount) lands the colour at
+// once; a small step still eases.
+test("an instant jump of more than 1.5 screens lands navy at once, with no easing", async ({ page }) => {
+  await page.goto(URL);
+  await settle(page);
+  await expect(backdrop(page)).toHaveAttribute("data-live", "");
+  const y = await workMidScroll(page);
+  expect(y).toBeGreaterThan((await page.evaluate(() => innerHeight)) * 1.5);
+  const sampling = sampleBackdrop(page, 900);
+  await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
+  const frames = await sampling;
+  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
+  for (const f of frames) {
+    expect([246, 11]).toContain(f.red); // ivory or navy, never between
+    expect(f.switching).toBe(false);
+  }
+  expect(frames.at(-1).red).toBe(11);
+  await expect(backdrop(page)).toHaveAttribute("data-live", ""); // re-armed for the next change
+});
+
+test("a small scroll step across a chapter edge still eases", async ({ page }) => {
+  await page.goto(URL);
+  await settle(page);
+  // Just before #work: its top 60px below the middle of the viewport.
+  const edge = await page.evaluate(() => {
+    const r = document.querySelector("#work").getBoundingClientRect();
+    return Math.round(scrollY + r.top - innerHeight / 2 - 60);
+  });
+  await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), edge);
+  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "ivory");
+  await page.waitForTimeout(1000);
+  await expect(backdrop(page)).toHaveAttribute("data-live", "");
+  const sampling = sampleBackdrop(page, 1000);
+  await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), edge + 120);
+  const frames = await sampling;
+  await expect(page.locator("html")).toHaveAttribute("data-chapter-now", "navy");
+  expect(frames.some((f) => f.red > 20 && f.red < 240)).toBe(true); // passed through between
+  expect(frames.some((f) => f.live)).toBe(true);
+  await expect(backdrop(page)).toHaveCSS("background-color", NAVY);
+});

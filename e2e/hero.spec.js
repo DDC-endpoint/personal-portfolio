@@ -703,6 +703,40 @@ test.describe("the exit", () => {
     expect(errors).toEqual([]);
   });
 
+  // The landing: at the handoff the hero's electric block sits where
+  // WipeLines' own block starts on the manifesto's first line (its left edge
+  // on the line's start, its bottom on the baseline), so the wipe takes over
+  // with nothing jumping. Both rects are read in the same frame.
+  test("the hero block lands on the manifesto's wipe block, within 1px", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    await scrollToShare(page, 0.9);
+    await page.evaluate(() => scrollTo({ top: document.querySelector("#top[data-hero]").offsetHeight * 0.94, behavior: "instant" }));
+    const pose = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const target = document.querySelector("#about [data-handoff-target]");
+          const bar = document.querySelector("[data-hero-bar]");
+          const t0 = performance.now();
+          const tick = () => {
+            const wipe = target.querySelector("[data-wipe-block]");
+            if (wipe && getComputedStyle(wipe).visibility === "visible") {
+              const w = wipe.getBoundingClientRect();
+              const h = bar.getBoundingClientRect();
+              return resolve({ barLeft: h.left, barBottom: h.bottom, lineLeft: target.getBoundingClientRect().left, wipeBottom: w.bottom, wipeW: w.width, barW: h.width });
+            }
+            if (performance.now() - t0 > 8000) return resolve(null);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })
+    );
+    expect(pose).not.toBeNull();
+    expect(Math.abs(pose.barLeft - pose.lineLeft)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pose.barBottom - pose.wipeBottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pose.barW - pose.wipeW)).toBeLessThanOrEqual(1);
+  });
+
   test("a /#about load fires the handoff after mount", async ({ page }) => {
     await countHandoffs(page);
     await page.goto("/#about");

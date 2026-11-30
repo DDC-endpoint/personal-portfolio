@@ -338,3 +338,19 @@ test("/services has no Portfolio button and links to /portfolio", async ({ page 
   const full = page.getByRole("link", { name: /See the full portfolio/ });
   await expect(full).toHaveAttribute("href", "/portfolio");
 });
+
+// The footer is outside <main> (the contentinfo landmark), so the open menu
+// inerts it too: its links must not be reachable behind the modal.
+test("the open menu makes the footer inert, and closing it lifts that", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const footer = page.locator("body > footer");
+  await expect(footer).not.toHaveAttribute("inert", /.*/);
+  await openMenu(page);
+  await expect(footer).toHaveAttribute("inert", "");
+  await expect(page.locator("main")).toHaveAttribute("inert", "");
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toBeHidden();
+  await expect(footer).not.toHaveAttribute("inert", /.*/);
+  await expect(page.locator("main")).not.toHaveAttribute("inert", /.*/);
+});

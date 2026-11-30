@@ -19,7 +19,8 @@ import { HANDOFF_EVENT, SINK, exitAt, exitProgress } from "@/lib/heroExit";
 // - The arrival owns the hero's transforms until its data-arrival is "done"
 //   (components/hero/useHeroArrival.js); then these take over. A hero that
 //   is scrolled before then is brought in line when it finishes.
-// - Reduced motion: no exit animation, the hero rests; the handoff still fires.
+// - Reduced motion: no exit animation, the hero rests; no handoff is needed,
+//   because About's wipe is already done (and the handoff doesn't fire then).
 // - "ddc:handoff" (window) fires when p first reaches the handoff point, from
 //   a scroll callback, or on the first animation frame after mount for a page
 //   that lands already past it (a deep link, restored scroll), never

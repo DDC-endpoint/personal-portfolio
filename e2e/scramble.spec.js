@@ -5,8 +5,8 @@ test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "hover/
 // Contact's WhatsApp button (a mono pill; the Résumé section's Request CV
 // button it stood in for is gone, the CV link lives in the footer now), so it scrambles.
 const cvButton = (page) => page.locator("#contact a[href^='https://wa.me']");
-// Scrambling text lives in an aria-hidden span; a static sr-only copy carries the name.
-const visible = (el) => el.locator('[aria-hidden="true"]').first();
+// Scrambling text is the bare aria-hidden span (the arrow span beside it has a class); a static sr-only copy carries the name.
+const visible = (el) => el.locator(':scope > span[aria-hidden="true"]:not([class])');
 
 // Samples an element's text every 50 ms for 600 ms.
 async function samples(loc) {

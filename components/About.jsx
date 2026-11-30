@@ -43,34 +43,33 @@ export default function About() {
           at the <span className="italic">Informatics Institute of Technology</span>.
         </WipeLines>
 
+        {/* The columns sit on the 12-column grid, from column 4, in line with the page's other text columns. */}
         <div className="grid grid-cols-12 gap-6">
-          <div className="col-span-12 md:col-span-9 md:col-start-4">
-            <div className="mt-12 md:mt-20 grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16">
-              <Reveal delay={0.15}>
-                <h3 className="section-label mb-4">What I build</h3>
-                <p className="text-base md:text-lg leading-relaxed text-ink-soft">
-                  Small, sharp websites for businesses and creatives in Colombo and beyond, plus my
-                  own tools and generative experiments. Most of it sits at the edge of software and
-                  design.
-                </p>
-                <a
-                  href="/services"
-                  data-hover
-                  className="group mt-4 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-electric link-line"
-                >
-                  Services &amp; pricing
-                  <span className="transition-transform duration-500 group-hover:translate-x-1">→</span>
-                </a>
-              </Reveal>
-              <Reveal delay={0.25}>
-                <h3 className="section-label mb-4">How I work</h3>
-                <p className="text-base md:text-lg leading-relaxed text-ink-soft">
-                  Quietly obsessive about details, and fast. Most client sites go from brief to live
-                  in a couple of days. I learn fastest by shipping, and I&rsquo;m always open to
-                  projects worth building.
-                </p>
-              </Reveal>
-            </div>
+          <div className="col-span-12 md:col-span-9 md:col-start-4 mt-12 md:mt-20 grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16">
+            <Reveal delay={0.15}>
+              <h3 className="section-label mb-4">What I build</h3>
+              <p className="text-base md:text-lg leading-relaxed text-ink-soft">
+                Small, sharp websites for businesses and creatives in Colombo and beyond, plus my
+                own tools and generative experiments. Most of it sits at the edge of software and
+                design.
+              </p>
+              <a
+                href="/services"
+                data-hover
+                className="group mt-4 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-electric link-line"
+              >
+                Services &amp; pricing
+                <span className="transition-transform duration-500 group-hover:translate-x-1">→</span>
+              </a>
+            </Reveal>
+            <Reveal delay={0.25}>
+              <h3 className="section-label mb-4">How I work</h3>
+              <p className="text-base md:text-lg leading-relaxed text-ink-soft">
+                Quietly obsessive about details, and fast. Most client sites go from brief to live
+                in a couple of days. I learn fastest by shipping, and I&rsquo;m always open to
+                projects worth building.
+              </p>
+            </Reveal>
           </div>
         </div>
       </div>
