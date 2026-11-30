@@ -84,6 +84,21 @@ describe("findZoomEdge", () => {
     expect(findZoomEdge(edges, "/services", "/portfolio")).toBeNull();
     expect(findZoomEdge([], "/work/aloys-travels", "/portfolio")).toBeNull();
   });
+  describe("by history entry", () => {
+    const keyed = [{ from: "/portfolio", to: "/work/aloys-travels", slug: "aloys-travels", fromKey: "k1", toKey: "k2" }];
+    test("the step between the zoom's own entries finds it, either way", () => {
+      expect(findZoomEdge(keyed, "/work/aloys-travels", "/portfolio", { a: "k2", b: "k1" })).toBe(keyed[0]);
+      expect(findZoomEdge(keyed, "/portfolio", "/work/aloys-travels", { a: "k1", b: "k2" })).toBe(keyed[0]);
+    });
+    test("the same two URLs on other entries (a curtain step) is not the zoom", () => {
+      expect(findZoomEdge(keyed, "/work/aloys-travels", "/portfolio", { a: "k3", b: "k1" })).toBeNull();
+      expect(findZoomEdge(keyed, "/portfolio", "/work/aloys-travels", { a: "k4", b: "k5" })).toBeNull();
+    });
+    test("without keys on the step or the edge, the URL pair decides", () => {
+      expect(findZoomEdge(keyed, "/work/aloys-travels", "/portfolio")).toBe(keyed[0]);
+      expect(findZoomEdge(edges, "/work/aloys-travels", "/portfolio", { a: "k9", b: "k8" })).toBe(edges[0]);
+    });
+  });
 });
 
 describe("intercept passes over zoom links", () => {
@@ -94,5 +109,21 @@ describe("intercept passes over zoom links", () => {
     const anchor = { href, origin: here.origin, target: "", download: false, raw: "/work/aloys-travels", zoom: true };
     expect(intercept(left, anchor, here)).toBeNull();
     expect(intercept(left, { ...anchor, zoom: false }, here)).toEqual({ kind: "transition", path: "/work/aloys-travels", hash: "" });
+  });
+});
+
+describe("the landing a zoom Back leaves for ZoomLanding", () => {
+  test("it is taken once, by the page it is for", async () => {
+    const { setLanding, takeLanding } = await import("@/components/transition/zoomState");
+    setLanding({ path: "/portfolio", top: 640 });
+    expect(takeLanding("/services")).toBeNull();
+    expect(takeLanding("/portfolio")).toEqual({ path: "/portfolio", top: 640 });
+    expect(takeLanding("/portfolio")).toBeNull();
+  });
+  test("a superseded one is cleared, so a later curtain visit to that path isn't scrolled", async () => {
+    const { clearLanding, setLanding, takeLanding } = await import("@/components/transition/zoomState");
+    setLanding({ path: "/portfolio", top: 640 });
+    clearLanding();
+    expect(takeLanding("/portfolio")).toBeNull();
   });
 });
