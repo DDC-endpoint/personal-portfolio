@@ -5,8 +5,6 @@ import {
   homeStrip,
   FILTERS,
   countFor,
-  liveCount,
-  upcomingCount,
 } from "@/lib/projects";
 import { visibleFilters } from "@/lib/portfolio";
 
@@ -86,8 +84,6 @@ test("filters and their counts", () => {
     { id: "upcoming", label: "In progress" },
   ]);
   expect(FILTERS.map((f) => countFor(f.id))).toEqual([8, 4, 1, 3, 0]);
-  expect(liveCount).toBe(8);
-  expect(upcomingCount).toBe(0);
 });
 
 // V5: nothing is in progress, so "In progress" hides (FILTERS keeps it for

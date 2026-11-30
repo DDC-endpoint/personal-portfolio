@@ -29,6 +29,17 @@ const chip = (page, name) => page.getByRole("group", { name: "Filter the work" }
 const viewButton = (page, name) => page.getByRole("group", { name: "View" }).getByRole("button", { name });
 const ready = (page) => page.waitForFunction(() => document.querySelector("[data-work]")?.dataset.ready === "true");
 const heading = (page) => page.getByRole("heading", { level: 1 });
+// Every card's stagger delay (--in-delay), read once each has risen.
+async function delays(page) {
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const card = cards(page).nth(i);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute("data-in", "", { timeout: 4000 });
+    out.push(await card.evaluate((el) => el.style.getPropertyValue("--in-delay")));
+  }
+  return out;
+}
 const rightCol = (page) => page.locator('[data-work] > [data-col="1"]');
 
 test("the heading reads Work (08), and the count follows the filter", async ({ page }) => {
@@ -95,6 +106,9 @@ test("desktop: two columns, the right one offset and shifting with scroll", asyn
   const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).offsetTop));
   // (offsetTop: the scroll shift's transform doesn't count.)
   expect(Math.abs(tops[1] - tops[0] - 0.18 * 900)).toBeLessThan(6);
+  // The stagger: the left column's cards carry 0, the right column's one step.
+  expect(await delays(page)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i % 2 ? "110ms" : "0ms")));
+  await page.evaluate(() => scrollTo(0, 0));
   const transform = () => rightCol(page).first().evaluate((el) => getComputedStyle(el).transform);
   const before = await transform();
   await page.mouse.move(700, 500);
@@ -118,6 +132,7 @@ test("mobile: one column, no shift", async ({ page, isMobile }) => {
   const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).getBoundingClientRect().top));
   const h = await cards(page).first().evaluate((el) => el.getBoundingClientRect().height);
   expect(tops[1] - tops[0]).toBeLessThan(h + 0.07 * 844 + 4); // just the row gap, no 18vh extra
+  expect(await delays(page)).toEqual(Array(8).fill("0ms"));
   await page.evaluate(() => scrollTo(0, 900));
   await page.waitForTimeout(300);
   expect(await rightCol(page).first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");
