@@ -1,6 +1,6 @@
 // V5 hero cut-out: turns the navy-hoodie portrait into a keyed, metadata-free
 // WebP with alpha at two widths (public/hero/hoodie@1000.webp, @640.webp).
-// The keying shares scripts/lib/keying.mjs with process-portrait.mjs
+// The keying uses scripts/lib/keying.mjs
 // (corner-median background, flood fill from the frame border), then adds a
 // matte for the edge band so hair and ears carry no grey fringe on ivory or
 // navy.

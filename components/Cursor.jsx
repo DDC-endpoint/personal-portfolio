@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { ring as ringPos } from "@/lib/cursor";
 
 export default function Cursor() {
   const dot = useRef(null);
@@ -41,8 +40,6 @@ export default function Cursor() {
     const tick = () => {
       rx += (mx - rx) * 0.18;
       ry += (my - ry) * 0.18;
-      ringPos.x = rx;
-      ringPos.y = ry;
       if (dot.current) dot.current.style.transform = `translate(${mx}px, ${my}px) translate(-50%,-50%)`;
       if (ring.current) ring.current.style.transform = `translate(${rx}px, ${ry}px) translate(-50%,-50%)`;
       raf = requestAnimationFrame(tick);

@@ -1,5 +1,5 @@
-// Shared background-keying helpers for the hero portrait scripts
-// (process-portrait.mjs, process-hoodie.mjs). They work on a raw 3-channel
+// Shared background-keying helpers for the hero cut-out script
+// (process-hoodie.mjs). They work on a raw 3-channel
 // RGB buffer, row-major, W pixels wide.
 
 // Backdrop colour = per-channel median of the two top size×size corners.

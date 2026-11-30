@@ -7,8 +7,8 @@ import { HUD, STATUS } from "@/lib/site";
 //   - "P1 · DAMIAN DE CRUZ", top left (it repeats the h1, so it's hidden
 //     from screen readers);
 //   - "● ONLINE / Building websites", top right, from lib/site.js. The dot
-//     is the only HUD element in colour. It replaces the nav's Availability
-//     pill;
+//     is the only HUD element in colour. It replaces the retired nav
+//     availability pill;
 //   - the "XP ▓▓▓░ LVL 2" bar, bottom left. LVL 2 is year two of the degree,
 //     said in its title and accessible name;
 //   - the hero's one lede line, bottom right (passed in: it's copy, painted

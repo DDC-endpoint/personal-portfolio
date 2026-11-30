@@ -5,6 +5,26 @@
 
 ---
 
+## V5 status (2026-11-30)
+
+V5 is built on branch `v5` and ships as one launch (one PR to `main`, after a perf pass). The design is `docs/v5/design.md`, the plan is `docs/v5/plan.md`, and the build status is in `docs/v5/README.md` ("Build progress"). Where the sections below describe the V3 home page, V5 wins.
+
+What replaced what:
+- **Hero:** the ASCII portrait and its lens (`HeroPortrait`, `lib/portrait.js`, the cursor lens) are gone. The hero is now a 3D wireframe headset and visor on a shared canvas (`components/three/`, `components/hero/`), with the hoodie cut-out photo, a HUD and a cursor trail. `public/hero/portrait.webp` stays only as the structured-data Person image.
+- **Nav availability pill:** replaced by the HUD status ("ONLINE / Building websites", `lib/site.js`). The `Availability` component is deleted. The `AVAILABILITY` string stays, because the Contact section shows it.
+- **Selected Work:** the card grid with decode and skeletons (`useCardDecode`, `lib/cardDecode.js`, `skeletons.jsx`, `lib/miniPortrait.js`) is replaced by a 3D arc shelf and the `/work/<slug>` case studies.
+- **Leadership and Résumé sections:** gone. The four leadership roles are Timeline milestones with a "Leadership" badge. The CV is by request only.
+- **Photography:** the Lens is a drifting collage.
+- **Cursor ring position (`lib/cursor.js`) and `onCover`:** removed, nobody read them after the lens went.
+
+Commands and flags added in V5:
+- `npm run process-hoodie`: keys the hoodie photo into the hero cut-out (`public/hero/hoodie@1000.webp` and `@640.webp`).
+- `npm run build-headset`: builds the headset model.
+- `npm run headset-still`: renders the headset still (`scripts/render-headset-still.mjs`) used as the no-WebGL fallback.
+- `?tier=full|lite` on any page forces the device tier. Headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`.
+
+---
+
 ## Project Identity
 - **Site:** https://damiandc.com
 - **Owner:** Damian De Cruz — Creative Technologist, BSc (Hons) Computer Science, IIT Sri Lanka (University of Westminster)
@@ -240,7 +260,7 @@ Both pages were 100/100/100/100 on a11y/BP/SEO/Agentic but **performance** sat a
 Verified **100 / 100 / 100 / 100** (Accessibility · Best Practices · SEO · Agentic) on a production build in dark mode, via chrome-devtools Lighthouse.
 - **Timeline list semantics:** `<ol>` children had been wrapped in a `<div>` (invalid list). `Reveal.jsx` gained an `as` prop so the reveal wrapper renders as the real `<li>` — valid `<ol>`/`<li>` nesting with the animation intact
 - **Heading order:** About's `§ 01 — About` label changed from `<div>` to `<h2>` (keeps the `.section-label` class → no visual change) so headings descend sequentially
-- **Decorative elements hidden:** Hero scroll-cue and the `Availability` pulse dot marked `aria-hidden`
+- **Decorative elements hidden:** Hero scroll-cue and the (V3, since retired) `Availability` pulse dot marked `aria-hidden`
 - **Résumé download:** `aria-label="Download CV — PDF"` so the file type is announced
 - **ThemeToggle:** switched to an isomorphic `useLayoutEffect` so the correct sun/moon icon is set before paint — no icon flash for dark-mode visitors
 - **Contrast:** the two "soon" project cards were `opacity-60`, dragging their text under 4.5:1 in dark mode → lifted to `opacity-75` and the "soon" badge muted from `electric` to `ink-soft`
@@ -295,7 +315,7 @@ All tokens are CSS-variable-backed (`rgb(var(--c-*) / <alpha-value>)`) so `/opac
 ## V3 Phase 1 (merged into `v3` 2026-10-27; in `main` since 2026-10-28)
 
 Plan: `docs/v3/plan-phase-1.md`; spec: `docs/v3/design.md` + `docs/v3/hero-portrait.md`.
-- **Hero portrait:** `public/hero/portrait.webp` (800×1000, EXIF-free) comes from `npm run process-portrait "<headshot.png>"`. The original headshot stays outside the repo. The canvas samples it with `createImageBitmap` (off the main thread). Don't switch back to `drawImage` + `getImageData` on the full image: that readback was a ~65 ms task on a throttled phone.
+- **Hero portrait (retired in V5; `process-portrait` and `lib/portrait.js` are gone, the file stays for structured data):** `public/hero/portrait.webp` (800×1000, EXIF-free) was made by the old `process-portrait` script. The original headshot stays outside the repo. The canvas samples it with `createImageBitmap` (off the main thread). Don't switch back to `drawImage` + `getImageData` on the full image: that readback was a ~65 ms task on a throttled phone.
 - **Loader:** `IntroStamp` stays (every load of Home). As it lifts (`INTRO_OFFSET`), the portrait plays a 2.4 s wave from the face and the hero text floats in as before. Its states are exposed as `data-state` on `[data-portrait]`: `loading → wave → static`, `skipped` (late) or `error`.
 - **Lens:** over the portrait, the cursor ring (`.cursor-ring.is-lens`, 240 px) grows into a lens over the full-colour photo. On touch, dragging moves a canvas-drawn lens.
 - **Decode language:** the 8 § labels on Home decode on entry. Mono buttons (the hero SERVICES buttons, "Request CV") scramble on hover and focus. Underlined links (nav, "Services & pricing") don't (Damian). `/services` gets these in Phase 4.
@@ -335,8 +355,6 @@ lib/
                           SECTIONS (index grouping/counts), labHref()/LAB_INDEX_HREF (clean URL shape),
                           LAB_PHOTOS (shared captioned photo set), getDemo, demoIndex
   decode.js             — (V3) noise set, scrambleText (pure, unit-tested)
-  portrait.js           — (V3) every hero-portrait number: field build, density, shade, fade, wave, scan (pure, unit-tested)
-  cursor.js             — (V3) the cursor ring's eased position, shared with the portrait lens
 
 components/
   lab/
@@ -352,14 +370,12 @@ components/
   Nav.jsx               — homepage fixed header; ThemeToggle; desktop nav + a11y mobile menu (NAV_LINKS)
   ServicesNav.jsx       — /services fixed header; section links + Portfolio button + ThemeToggle + a11y mobile menu
   ThemeToggle.jsx       — sun/moon animated toggle, localStorage + .dark class
-  Availability.jsx      — reusable pulse dot + "Available · 2026"
   MotionProvider.jsx    — <MotionConfig reducedMotion="user"> wrapper
   ClientEnhancements.jsx— lazy-loads Cursor + SmoothScroll (ssr:false)
   SmoothScroll.jsx      — Lenis init + delegated anchor click interception on document (lenis.scrollTo, offset -80)
   Hero.jsx              — oversized name, kicker, scroll parallax, desktop corner Services button; (V3) portrait stage + mobile Services button
   About.jsx             — bio, "What I build" + "How I work" + Services link
   Services.jsx          — full /services page content (6 sections, pricing, hero corner Portfolio button, WhatsApp + email CTAs)
-  Leadership.jsx        — prefect/interact roles
   Skills.jsx            — § 03 Stack: the terminal (skills/Terminal.jsx) and, under it, the GitHub contribution card (skills/Contributions.jsx)
   skills/Contributions.jsx — (v5) GitHub contribution calendar card: total headline, a cell a day, month labels, streaks, best day, legend; reveal + hover tooltip. Data: lib/contributions.json (snapshot, `npm run contributions` → scripts/fetch-contributions.mjs); numbers: lib/contribCalendar.js
   Projects.jsx          — selected work (live = motion.a, soon = motion.div dimmed to 75% + GlitchField bg)
@@ -372,7 +388,6 @@ components/
   Footer.jsx            — v:03 / Always evolving
 
   SplitLines.jsx        — masked line reveals for headings (fonts.ready + offsetTop grouping; sr-only a11y text)
-  HeroPortrait.jsx      — (V3) canvas ASCII portrait: field/rest render, loader wave as the curtain lifts, idle scan + flicker, cursor lens
   Scramble.jsx          — (V3) DecodeLabel (§ labels decode on entry) + ScrambleText (link/button hover/focus scramble)
   ScrollProgress.jsx    — 2px electric top progress bar (z-55, both pages)
   Parallax.jsx          — scroll drift for NON-TEXT accents only (Lens photos, hello. watermark)
@@ -450,7 +465,7 @@ proxy.js                — Next proxy/middleware: routes lab.damiandc.com → /
 ### Nav (homepage — `Nav.jsx`)
 - Links: About · Work · Timeline · Résumé · Contact (from `NAV_LINKS` in `lib/site.js`)
 - Logo: `DDC / Portfolio '26` → `#top` (→ `/` if ever rendered off-home)
-- "Available · 2026" — `<Availability />` component with pulse dot, NOT a link
+- (V3, retired in V5) "Available · 2026" pill with a pulse dot, NOT a link. V5 has the HUD status instead
 - `<ThemeToggle />` — sun/moon, next to availability on desktop
 - Mobile: hamburger (3 lines → X), full-screen overlay with italic large links + a **Services →** cross-link button + Availability
 
@@ -489,7 +504,7 @@ Note (2026-08-26): Ranmal Flora (formerly `03`) removed from Projects and Servic
 - 2020 — Video games as a hobby
 - 2018 — Where it began (Scratch, Micro:bit & Arduino)
 
-### Leadership Roles (in order)
+### Leadership Roles (in order; V5 shows them as Timeline milestones, `lib/timeline.js`)
 1. Head Prefect — St. Joseph's College, Colombo 10 (2024–25)
 2. District Interact Representative — Rotary (2024–25)
 3. Asst. District Interact Secretary (2023–24)
@@ -538,10 +553,10 @@ A 1:1 (2160×2160 at 2×) services poster lives at `posts/DDC-Services-Poster.pn
 ## Critical Design Rules — DO NOT RE-BREAK
 1. **Italic name clipping** — `overflow-hidden` on LINE-LEVEL divs (`pb-[0.04em]`), never on word spans
 2. **OG images** — static files in `public/` only: `public/og.jpg` (Home, `/privacy`) and `public/og-services.jpg`, wired through `lib/shareImages.js` (V3). No `opengraph-image` route or file in `app/` — a dynamic one caused 502 on nginx+PM2
-3. **"Available · 2026"** — `<Availability />` component, never `<a>`, on both desktop and mobile
+3. **"Available · 2026"** — (V3 rule; the nav pill and `Availability` component are retired in V5) the Contact section still shows the `AVAILABILITY` string, as plain text, never `<a>`
 4. **Mobile hamburger X** — y offset exactly `6` (not 7); lines use `gap-[5px]`
 5. **Footer** — option B (V3, Damian): three columns (© + trading name · tagline + Home/Services/Privacy links · version) read left, centre, right on desktop and are all centred on phones. Supersedes the old `text-right` at all sizes
-6. **No stats strip** in Leadership (removed by user)
+6. **No stats strip** in Leadership (removed by user; Leadership is now Timeline milestones)
 7. **No scroll parallax** on project titles (removed by user)
 8. **Theme transition flicker** — global `color` transition removed from `*`; only `background-color` + `border-color` on `*`, and `color` on `body` only
 9. **Soon cards** — `motion.div` (not `motion.a`), `opacity-75 cursor-default select-none` (was `opacity-60` — raised for AA contrast), no `data-hover`; each sits on a `<GlitchField>` bg. Their title `<h3>` must NOT carry `transition-colors` (only live cards need it, for the hover-to-electric effect) — otherwise the title colour visibly lags on theme switch while the rest of the card snaps

@@ -69,6 +69,20 @@ One nginx server block proxies **`damiandc.com`, `www.damiandc.com`, and `lab.da
 
 **Subdomain routing (`proxy.js`):** the lab lives at the `/lab` path in the app, and `proxy.js` (the Next.js proxy/middleware file) maps the `lab.damiandc.com` host onto it — `/` → `/lab`, clean slugs → `/lab/<slug>`, and `/lab/*` served as-is for internal links. On the main host, `damiandc.com/lab` returns the styled 404 so the lab lives **only** on the subdomain (no redirect — nothing was ever shared under `/lab`). In dev, use `lab.localhost:3000` to exercise the subdomain path; plain `localhost:3000/lab` still works too. The routing depends on nginx passing the real host (`proxy_set_header Host $host;`) — see Deploy.
 
+## V5 (in progress on branch `v5`)
+
+V5 replaces most of the V3 home page and ships as one launch. The plan and build status are in `docs/v5/README.md`. Some notes above (the ASCII portrait and lens in the Motion line, `components/Projects.jsx` and `components/Lens.jsx` in Customize) describe V3 and are out of date on `v5`.
+
+- **Hero:** a 3D wireframe headset and visor over a hoodie cut-out photo, with a HUD and a cursor trail. The ASCII portrait and its lens are removed.
+- **Selected Work:** a 3D arc shelf, with a case study per project at `/work/<slug>`.
+- **Timeline:** includes the leadership roles. There are no separate Leadership or Résumé sections.
+- **Photography:** a drifting collage.
+- **Commands:**
+  - `npm run process-hoodie` makes the hero cut-out from the hoodie photo.
+  - `npm run build-headset` builds the headset model.
+  - `npm run headset-still` renders the headset still (`scripts/render-headset-still.mjs`).
+- **Tier query:** `?tier=full` or `?tier=lite` forces the 3D tier. Headless desktop Chromium has no GPU, so the frame probe drops it to `lite`. E2E that need the canvas use `?tier=full`.
+
 ## Reference
 
 See **[`HANDOFF.md`](HANDOFF.md)** for the full session handoff: architecture, design tokens, per-file notes, content reference, and the "critical design rules — do not re-break" list.
