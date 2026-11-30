@@ -178,6 +178,34 @@ test("the outline is an SVG rect beside the panel", async ({ page }) => {
   await expect(page.locator("[data-build-outline]")).toHaveAttribute("aria-hidden", "true");
 });
 
+// Already on screen at load (a deep link to #skills): no start state and no
+// build. The panel is never hidden, so it never flashes.
+test("in view at load: finished at once, never pending, the panel never fades", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__seen = [];
+    window.__op = [];
+    new MutationObserver(() => {
+      const v = document.querySelector("[data-terminal]")?.dataset.build ?? null;
+      if (v !== window.__seen.at(-1)) window.__seen.push(v);
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-build"] });
+    const tick = () => {
+      const p = document.querySelector("[data-terminal]");
+      if (p) window.__op.push(Number(getComputedStyle(p).opacity));
+      if (p?.dataset.build !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto("/#skills");
+  await hydrated(page);
+  await expect(page.locator("[data-terminal]")).toHaveAttribute("data-build", "done");
+  const { seen, op } = await page.evaluate(() => ({ seen: window.__seen, op: window.__op }));
+  expect(seen).not.toContain("pending");
+  expect(seen).not.toContain("outline");
+  expect(op.length).toBeGreaterThan(0);
+  for (const o of op) expect(o).toBeCloseTo(1, 2);
+  expect(await allVisible(page)).toBe(true);
+});
+
 // The start state is keyed to data-build="pending", not to a timer, so a
 // visitor who arrives late (after any 15 s) still gets the build with no flash:
 // the panel stays at opacity 0 through the outline, and its opacity only rises

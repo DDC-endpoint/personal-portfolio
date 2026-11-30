@@ -123,9 +123,14 @@ export default function Terminal() {
       finish();
     };
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      panel.dataset.build = "done";
-      panel.dataset.term = "done";
+    // Already on screen at mount (a deep link like /#skills, or a restored
+    // scroll): no build, no start state. Finished at once, as the hero does
+    // for a load that lands below it.
+    const r = panel.getBoundingClientRect();
+    const inView = r.top < window.innerHeight && r.bottom > 0;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || inView) {
+      finish();
     } else {
       // Its start state, held until the build begins (globals.css).
       panel.dataset.build = "pending";
