@@ -23,25 +23,36 @@ const smoothstep = (a, b, x) => {
 // Captions show once their frame is this near, fully from CAPTION_FULL.
 const CAPTION_FROM = 6;
 const CAPTION_FULL = 4.2;
+// A caption is gone by the time another frame is within this many px of it.
+const CAPTION_CLEAR = 12;
 // The flat frames (before the scene draws, or after it's lost) fade with depth.
 const FLAT_FADE = 0.4;
 
 // The pinned collage. `restoring` is true while the Lens hands focus back
 // after the Viewer: that focus never moves the page.
-export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
+export default function LensCollage({ mobile, sectionRef, onOpen, restoring, nearestRef }) {
   const layout = useMemo(() => collageLayout(FRAMES, { mobile }), [mobile]);
   const trackRef = useRef(null);
   const frameRef = useRef(null);
   const listRef = useRef(null);
   const capsRef = useRef(null);
   const noteRef = useRef(null);
-  const capWidths = useRef([]);
+  const capSizes = useRef([]);
   const progressRef = useRef(0);
   // The track's geometry and the progress last read (the scroll effect's).
   const lastRef = useRef({ key: "", p: null });
   // Shared with the scene (CollageScene.jsx's header says who writes what).
-  const collage = useRef({ camZ: 0, hover: null, focus: null, invalidate: null });
+  const collage = useRef({ camZ: 0, hover: null, focus: null, invalidate: null, photoFailed: null });
   const [live, setLive] = useState(false);
+  // Frames (by number) whose photo the scene couldn't load: they show their DOM photo.
+  const [failed, setFailed] = useState([]);
+  useEffect(() => {
+    const c = collage.current;
+    c.photoFailed = (n) => setFailed((f) => (f.includes(n) ? f : [...f, n]));
+    return () => {
+      c.photoFailed = null;
+    };
+  }, []);
   const pin = `${layout.length * COLLAGE.pinVhPerFrame}svh`;
 
   // Every frame's button and caption, and the note card, for `progress`.
@@ -55,8 +66,9 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
       const camZ = cameraZ(progress, layout);
       collage.current.camZ = camZ;
       const view = { width: f.clientWidth, height: f.clientHeight };
+      const rects = layout.map((fr) => projectFrame(fr, camZ, view));
       layout.forEach((fr, i) => {
-        const r = projectFrame(fr, camZ, view);
+        const r = rects[i];
         const li = buttons[i];
         const btn = li?.firstElementChild;
         const photo = btn?.firstElementChild;
@@ -69,10 +81,30 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
           btn.style.opacity = String(1 - FLAT_FADE * focusMix(r.distance));
           btn.style.pointerEvents = "";
           photo.setAttribute("data-photo", "");
-          const cw = capWidths.current[i] ?? 0;
-          const x = clamp(r.left, 12, Math.max(12, view.width - cw - 12));
-          cap.style.transform = `translate3d(${x.toFixed(1)}px, ${(r.top + r.height + 10).toFixed(1)}px, 0)`;
-          cap.style.opacity = String(smoothstep(CAPTION_FROM, CAPTION_FULL, r.distance));
+          // The caption sits under its frame's bottom-left corner and goes
+          // with it (design § 6.6: at the photo's projected position); it is
+          // never clamped away from it, onto another photo. It fades as the
+          // frame leaves the screen (gone below half its width visible), when
+          // the screen would cut the text, and where its box meets another
+          // frame: a nearer one draws over it, and on a farther one it can't
+          // be read.
+          const cw = capSizes.current[i]?.w ?? 0;
+          const ch = capSizes.current[i]?.h ?? 0;
+          const x = Math.max(r.left, 12);
+          const y = r.top + r.height + 10;
+          const shown = (Math.min(view.width, r.left + r.width) - Math.max(0, r.left)) / r.width;
+          const capShown = cw > 0 ? (Math.min(view.width, x + cw) - x) / cw : 1;
+          let k = smoothstep(CAPTION_FROM, CAPTION_FULL, r.distance) * smoothstep(0.5, 0.75, shown) * smoothstep(0.7, 1, capShown);
+          for (let j = 0; j < rects.length && k > 0; j++) {
+            const n = rects[j];
+            if (j === i || !n.visible) continue;
+            const ox = Math.min(x + cw, n.left + n.width) - Math.max(x, n.left);
+            const oy = Math.min(y + ch, n.top + n.height) - Math.max(y, n.top);
+            // < 0 is a gap (on the axis it is smaller on): gone as the gap closes to CAPTION_CLEAR.
+            k *= 1 - smoothstep(-CAPTION_CLEAR, 0, Math.min(ox, oy));
+          }
+          cap.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+          cap.style.opacity = String(k);
         } else {
           // Parked in the frame's corner: still focusable (focus flies the
           // camera back to it), but out of the pointer's way, and without a
@@ -98,11 +130,11 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
     [layout]
   );
 
-  // The captions' widths, for keeping them on screen: read on mount and
+  // The captions' sizes, for keeping them clear of nearer frames: read on mount and
   // resize only, never in the scroll's writes.
   const measure = useCallback(() => {
     const caps = capsRef.current?.children;
-    if (caps) capWidths.current = [...caps].map((c) => c.offsetWidth);
+    if (caps) capSizes.current = [...caps].map((c) => ({ w: c.offsetWidth, h: c.offsetHeight }));
   }, []);
 
   // The scene going live hides the flat photos; the scene going (a lost
@@ -193,6 +225,28 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
     };
   }, [place, measure]);
 
+  // The frame button nearest the camera among those on screen: where focus
+  // goes when the Viewer closes on one that isn't (the Lens reads it).
+  useEffect(() => {
+    nearestRef.current = () => {
+      const view = { width: frameRef.current?.clientWidth ?? 0, height: frameRef.current?.clientHeight ?? 0 };
+      const camZ = cameraZ(progressRef.current, layout);
+      let best = -1;
+      let bestD = Infinity;
+      layout.forEach((fr, i) => {
+        const r = projectFrame(fr, camZ, view);
+        if (r.visible && r.distance > 0 && r.distance < bestD) {
+          best = i;
+          bestD = r.distance;
+        }
+      });
+      return best < 0 ? null : (listRef.current?.children[best]?.firstElementChild ?? null);
+    };
+    return () => {
+      nearestRef.current = null;
+    };
+  }, [layout, nearestRef]);
+
   // Scrolls the page so the flight is at `progress`.
   const flyTo = useCallback((progress) => {
     const t = trackRef.current;
@@ -212,9 +266,12 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
     const btn = e.target.closest?.("[data-collage-index]");
     if (!btn) return;
     const i = Number(btn.dataset.collageIndex);
-    collage.current.focus = i;
+    // The 3D outline is the keyboard ring: a click, or focus handed back
+    // after the Viewer, leaves it off.
+    const ring = btn.matches(":focus-visible");
+    collage.current.focus = ring ? i : null;
     collage.current.invalidate?.();
-    if (restoring.current || !btn.matches(":focus-visible")) return;
+    if (restoring.current || !ring) return;
     const r = projectFrame(layout[i], cameraZ(progressRef.current, layout), {
       width: frameRef.current.clientWidth,
       height: frameRef.current.clientHeight,
@@ -255,7 +312,7 @@ export default function LensCollage({ mobile, sectionRef, onOpen, restoring }) {
                 const index = FRAMES.indexOf(frame);
                 return (
                   <li key={fr.n} style={{ zIndex: layout.length - i }} className="absolute left-0 top-0">
-                    <CollageFrame frame={frame} index={index} order={i} live={live} onOpen={onOpen} onHover={setHover} />
+                    <CollageFrame frame={frame} index={index} order={i} live={live && !failed.includes(fr.n)} onOpen={onOpen} onHover={setHover} />
                   </li>
                 );
               })}
@@ -306,6 +363,7 @@ function CollageFrame({ frame, index, order, live, onOpen, onHover }) {
       type="button"
       data-frame={n}
       data-collage-index={order}
+      data-flat={live ? undefined : ""}
       aria-label={`Frame ${n}: ${caption}, ${month}. Open viewer`}
       onClick={() => onOpen(index)}
       onPointerEnter={(e) => e.pointerType !== "touch" && onHover(order)}

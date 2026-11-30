@@ -454,12 +454,13 @@ main[tabindex="-1"]:focus-visible { outline: none; }
    frames' buttons stay where the frames are, transparent: they take the
    pointer and the keyboard. SceneView hides its fallback layer then, so they
    opt back in to visibility. Their focus ring is the scene's electric trace
-   round the frame, so the page's ring would only double it. */
+   round the frame, so the page's ring would only double it (a frame showing its
+   DOM photo, because its load failed, keeps the page's ring). */
 [data-collage] [data-scene="live"] [data-collage-frames] {
   visibility: visible;
 }
-[data-collage] [data-scene="live"] [data-collage-frames] button:focus-visible {
-  outline: none;
+[data-collage] [data-scene="live"] [data-collage-frames] button:not([data-flat]):focus-visible {
+  outline-color: transparent; /* not "none": forced-colors mode repaints a transparent outline */
 }
 
 /* /portfolio (Phase 6). Each card rises as its row enters (WorkCard sets

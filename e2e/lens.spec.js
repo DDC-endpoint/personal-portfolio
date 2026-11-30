@@ -125,6 +125,82 @@ test("phones: six frames drift, each with its caption", async ({ page }, info) =
   expect(await noSideScroll(page)).toBe(true);
 });
 
+// A caption must sit with its own frame: never over another one (a nearer
+// frame covers it, a farther one is unreadable under it), at the opening
+// and through the stretch.
+test("no visible caption is drawn over another frame", async ({ page }) => {
+  await toCollage(page);
+  for (const p of [0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.75]) {
+    await flyTo(page, p);
+    const clashes = await page.evaluate(() => {
+      const out = [];
+      const frames = [...document.querySelectorAll("#lens [data-frame]")];
+      const caps = [...document.querySelectorAll("#lens [data-caption]")];
+      caps.forEach((cap, i) => {
+        if (Number(getComputedStyle(cap).opacity) < 0.02) return;
+        const c = cap.getBoundingClientRect();
+        for (let j = 0; j < frames.length; j++) {
+          if (j === i) continue;
+          const photo = frames[j].querySelector("[data-photo]");
+          if (!photo) continue; // parked: not on screen
+          const f = photo.getBoundingClientRect();
+          const ox = Math.min(c.right, f.right) - Math.max(c.left, f.left);
+          const oy = Math.min(c.bottom, f.bottom) - Math.max(c.top, f.top);
+          if (ox > 1 && oy > 1) out.push(cap.dataset.caption + " over " + frames[j].dataset.frame);
+        }
+        // and it sits at its own frame, not clamped away from it
+        if (frames[i].querySelector("[data-photo]")) {
+          const o = frames[i].getBoundingClientRect();
+          if (Math.abs(c.left - Math.max(o.left, 12)) > 1.5) out.push(cap.dataset.caption + " away from its frame");
+        }
+      });
+      return out;
+    });
+    expect(clashes, "progress " + p).toEqual([]);
+  }
+});
+
+test("every photo reaches the scene", async ({ page }, info) => {
+  await toCollage(page);
+  await flyTo(page, 0);
+  const n = info.project.name === "mobile" ? PHONE_PICKS.length : FRAMES.length;
+  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(n), { timeout: 20000 });
+});
+
+test("a photo the scene cannot load shows its DOM photo instead of a blank window", async ({ page }) => {
+  const f = FRAMES.find((x) => x.n === "04");
+  // Only the scene's fetch (ImageBitmapLoader) fails; the page's <img> loads.
+  await page.route("**/_next/image*", (route) => {
+    const req = route.request();
+    return req.resourceType() === "fetch" && decodeURIComponent(req.url()).includes(f.src) ? route.abort() : route.continue();
+  });
+  await toCollage(page);
+  await flyTo(page, 0);
+  const img = frame(page, "04").locator("img");
+  await expect(img).toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0), { timeout: 15000 }).toBe(true);
+  const total = (await page.locator("#lens [data-frame]").count()) - 1;
+  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(total), { timeout: 20000 });
+});
+
+test("phones: closing the Viewer on a frame the collage does not show focuses a frame on screen", async ({ page }, info) => {
+  mobileOnly(info);
+  await toCollage(page);
+  await flyTo(page, 0.3);
+  await page.locator("#lens [data-frame]:has([data-photo])").first().click();
+  await expect(dialog(page)).toBeVisible();
+  // One step on from a picked frame is mostly one the phone collage lacks.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement;
+    return { frame: el?.dataset?.frame ?? null, photo: Boolean(el?.querySelector?.("[data-photo]")) };
+  });
+  expect(focused.frame).not.toBeNull();
+  expect(focused.photo).toBe(true);
+});
+
 test("?tier=lite shows the ten-tile grid", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/?tier=lite");

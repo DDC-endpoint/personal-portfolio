@@ -1,4 +1,4 @@
-import { HALFTONE, dotRadius, developMix, levels, dotTone, scrollDevelop, dotGrid } from "@/lib/halftone";
+import { HALFTONE, dotRadius, developMix, levels, levelBounds, dotTone, scrollDevelop, dotGrid } from "@/lib/halftone";
 
 test("constants", () => expect(HALFTONE).toEqual({ CELL: 7 }));
 
@@ -94,4 +94,19 @@ test("the dot grid spans the tile exactly", () => {
     expect(g.cw).toBeLessThanOrEqual(7);
     expect(g.ch).toBeLessThanOrEqual(7);
   }
+});
+
+test("levelBounds is the 2nd and 98th percentile, [0, 1] when flat, and leaves its input alone", () => {
+  const ramp = Float32Array.from({ length: 101 }, (_, i) => i / 100);
+  const before = [...ramp];
+  const [lo, hi] = levelBounds(ramp);
+  expect(lo).toBeCloseTo(0.02, 5);
+  expect(hi).toBeCloseTo(0.98, 5);
+  expect([...ramp]).toEqual(before);
+  const spiky = Float32Array.from({ length: 100 }, (_, i) => (i === 0 ? 0 : i === 99 ? 1 : 0.4 + (i / 99) * 0.2));
+  const [slo, shi] = levelBounds(spiky);
+  expect(slo).toBeGreaterThan(0.39);
+  expect(shi).toBeLessThan(0.61);
+  expect(levelBounds(new Float32Array(10).fill(0.3))).toEqual([0, 1]);
+  expect(levelBounds([0.2, 0.2005, 0.2])).toEqual([0, 1]);
 });

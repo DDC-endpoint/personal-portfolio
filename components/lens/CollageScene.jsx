@@ -39,7 +39,11 @@ const TRACE_IN_S = 0.45;
 const TRACE_OUT_S = 0.25;
 const FADE_S = 0.35;
 const BLUR = { w: 24, h: 32 }; // the blurred copy's size: magnified, a soft blur
-const TEXTURE_W = { desktop: 828, mobile: 640 }; // next/image widths, about as drawn up close
+// next/image widths, about as drawn up close. They must be in Next's default
+// deviceSizes (640, 750, 828, 1080, …) and q=75 in its default qualities:
+// next.config.js sets neither, and the optimizer refuses a width or quality
+// it isn't configured for. Change one and change the other.
+const TEXTURE_W = { desktop: 828, mobile: 640 };
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 // The photo through next/image's optimizer, at width w (its default quality).
@@ -159,6 +163,9 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
       owned.push(t);
       return t;
     };
+    const failed = (i) => {
+      if (!cancelled) collage.current.photoFailed?.(layout[i].n);
+    };
     const load = () => {
       layout.forEach((f, i) => {
         const src = frames.find((fr) => fr.n === f.n)?.src;
@@ -182,7 +189,7 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
             if (!idle) idle = idleCb(upload, { timeout: 500 });
           },
           undefined,
-          () => {} // a failed load keeps the plain window
+          () => failed(i) // a failed load: the frame shows its DOM photo instead of a blank window
         );
       });
     };
@@ -206,7 +213,7 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
         t.image?.close?.();
       }
     };
-  }, [built, layout, frames, mobile, gl, sectionRef, onScreen, kick]);
+  }, [built, layout, frames, mobile, gl, sectionRef, onScreen, kick, collage]);
 
   // drei's View draws into its box without clearing it (autoClear is off
   // for its scissored render), and a WebGL canvas nothing draws to keeps

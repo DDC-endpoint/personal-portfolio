@@ -1,5 +1,5 @@
 import { Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from "three";
-import { HALFTONE } from "@/lib/halftone";
+import { HALFTONE, levelBounds } from "@/lib/halftone";
 import { COLLAGE } from "@/lib/collage";
 import { tokenRgb } from "../work/arcMaterial";
 
@@ -131,11 +131,14 @@ void main() {
 
   // The outline: a band along the edge, traced clockwise from the top-left
   // corner as uTrace runs 0 to 1.
-  float band = 1.0 - smoothstep(${LINE_PX.toFixed(1)} * px - 0.5 * px, ${LINE_PX.toFixed(1)} * px + 0.5 * px, -d);
-  float a0 = atan(uFrame.y, -uFrame.x);
-  float t = fract((a0 - atan(vP.y, vP.x)) / 6.2831853);
-  float traced = uTrace >= 1.0 ? 1.0 : (1.0 - smoothstep(uTrace - 0.004, uTrace, t)) * step(0.0001, uTrace);
-  col = mix(col, uElectric, band * traced);
+  // Skipped whole (a uniform branch) while no outline is showing.
+  if (uTrace > 0.0) {
+    float band = 1.0 - smoothstep(${LINE_PX.toFixed(1)} * px - 0.5 * px, ${LINE_PX.toFixed(1)} * px + 0.5 * px, -d);
+    float a0 = atan(uFrame.y, -uFrame.x);
+    float t = fract((a0 - atan(vP.y, vP.x)) / 6.2831853);
+    float traced = uTrace >= 1.0 ? 1.0 : (1.0 - smoothstep(uTrace - 0.004, uTrace, t)) * step(0.0001, uTrace);
+    col = mix(col, uElectric, band * traced);
+  }
 
   gl_FragColor = vec4(col, body);
 }

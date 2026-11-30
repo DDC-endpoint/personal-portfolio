@@ -58,6 +58,7 @@ export default function Lens() {
   const [origin, setOrigin] = useState(null);
   const returnTo = useRef(null);
   const restoring = useRef(false);
+  const nearestRef = useRef(null);
 
   useLayoutEffect(() => {
     const mq = window.matchMedia(WIDE);
@@ -88,12 +89,14 @@ export default function Lens() {
   // Focus goes back to the frame the viewer closed on, once the viewer has
   // unmounted and lifted the inert lock off <main>, without scrolling to it:
   // the page stays where the visitor left it (Damian, Phase 5 gate). The
-  // phone collage shows six of the ten: a frame it doesn't show leaves focus
-  // on the first frame it does.
+  // phone collage shows six of the ten, and the camera has passed some: a
+  // frame that isn't on screen sends focus to the nearest one that is (never
+  // to a parked, invisible one).
   useEffect(() => {
     if (open !== null || returnTo.current === null) return;
-    const el =
-      document.querySelector(`#lens [data-frame="${FRAMES[returnTo.current].n}"]`) ?? document.querySelector("#lens [data-frame]");
+    const exact = document.querySelector(`#lens [data-frame="${FRAMES[returnTo.current].n}"]`);
+    const collage = nearestRef.current;
+    const el = exact && (!collage || exact.querySelector("[data-photo]")) ? exact : (collage?.() ?? exact ?? document.querySelector("#lens [data-frame]"));
     restoring.current = true;
     el?.focus({ preventScroll: true });
     restoring.current = false;
@@ -124,7 +127,7 @@ export default function Lens() {
       </div>
 
       {mode === "collage" ? (
-        <LensCollage mobile={!wide} sectionRef={sectionRef} onOpen={openAt} restoring={restoring} />
+        <LensCollage mobile={!wide} sectionRef={sectionRef} onOpen={openAt} restoring={restoring} nearestRef={nearestRef} />
       ) : (
         <LensGrid onOpen={openAt} />
       )}
