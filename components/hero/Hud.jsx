@@ -13,11 +13,10 @@ import { HUD, STATUS } from "@/lib/site";
 //     said in its title and accessible name;
 //   - the hero's one lede line, bottom right (passed in: it's copy, painted
 //     from the first frame, never part of the arrival);
-//   - "TAP TO PLAY", at the stage's bottom right, only where there's no
-//     hover (phones), motion is on and the stage has a live headset (the CSS
-//     in globals.css gates on the stage's data-headset: the lite tier, no
-//     WebGL and no JS have nothing to play with). The trail (components/hero/useTrailMask.js) hides it after the
-//     first tap: it carries data-hud-hint for that.
+//   - "TAP TO PLAY", at the stage's bottom right, only on phones (no hover)
+//     with motion on and a live headset (globals.css gates on the stage's
+//     data-headset). The trail (useTrailMask.js) hides it after the first
+//     tap, by its data-hud-hint.
 // Positions come from the hero's layout tokens (globals.css → "The hero"),
 // so the HUD and the stage never drift apart. The arrival
 // (components/hero/useHeroArrival.js) finds its parts by their data-hud-*

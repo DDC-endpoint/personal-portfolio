@@ -58,6 +58,9 @@ async function insideMask(page) {
 
 test("with JS the wordmark rises into its mask when the footer scrolls into view", async ({ page }) => {
   await page.goto("/services");
+  // It starts hidden below its mask, until the footer is in view.
+  await expect(wordmark(page)).toHaveAttribute("data-shown", "false");
+  await expect.poll(() => insideMask(page)).toBe(false);
   await page.locator("footer").evaluate((el) => el.scrollIntoView({ block: "end" }));
   await expect(wordmark(page)).toHaveAttribute("data-shown", "true", { timeout: 10_000 });
   await expect.poll(() => insideMask(page)).toBe(true);

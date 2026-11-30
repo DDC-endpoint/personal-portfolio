@@ -58,10 +58,10 @@ test("the loader's text is in the server HTML, readable without JS", async ({ re
 
 // Samples every animation frame while the wipe runs (a run's start is
 // data-run="running", its end "done"). A gap is a frame where some line still
-// has unrevealed characters but no block is visible, or where the visible
-// block is more than a character from the reveal edge. `tail` counts frames
-// after the block has left the last line, with the noise still resolving
-// (by design, as in the headings).
+// has unrevealed characters but no block is visible; `adjacency` is a frame
+// where the visible block is more than one character from the reveal edge.
+// `tail` counts frames after the block has left the last line, with the
+// noise still resolving (by design, as in the headings).
 async function sampleWipe(page) {
   await page.addInitScript(() => {
     const out = (window.__wipe = { frames: 0, gaps: [], adjacency: [], tail: 0, ran: false });
@@ -84,7 +84,7 @@ async function sampleWipe(page) {
           const w = p.querySelector(".ml-real").offsetWidth, n = p.querySelector(".ml-real").textContent.length;
           const edge = (p.querySelector(".ml-ov").textContent.length * w) / n;
           const x = new DOMMatrixReadOnly(getComputedStyle(p.querySelector(".ml-block")).transform).m41;
-          if (Math.abs(x - edge) > (w / n) * 1.5) out.adjacency.push({ frame: out.frames, x, edge });
+          if (Math.abs(x - edge) > w / n) out.adjacency.push({ frame: out.frames, x, edge });
         }
       }
       if (run !== "done") requestAnimationFrame(tick);
@@ -103,6 +103,10 @@ test("the wipe's block is visible, at the reveal edge, in every frame it is reve
     expect(w.frames).toBeGreaterThan(10);
     expect(w.gaps).toEqual([]);
     expect(w.adjacency).toEqual([]);
+    // The noise resolves a little after the block leaves the last line (by
+    // design), and only a little: ~8–18 frames of a 33–74 frame run here.
+    expect(w.tail).toBeGreaterThan(0);
+    expect(w.tail).toBeLessThan(w.frames / 2);
   }
 });
 

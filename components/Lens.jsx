@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Reveal from "./Reveal";
-import SplitLines from "./SplitLines";
+import WipeLines from "./WipeLines";
 import LensTile from "./lens/LensTile";
 import Viewer from "./lens/Viewer";
 import LensCollage from "./lens/LensCollage";
@@ -120,9 +120,9 @@ export default function Lens() {
           <DecodeLabel className="section-label">§ 07 — Lens</DecodeLabel>
         </div>
         <div className="col-span-12 md:col-span-9 md:col-start-4">
-          <SplitLines as="h2" className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
+          <WipeLines as="h2" className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
             Off-duty, <span className="italic text-electric">through glass</span>.
-          </SplitLines>
+          </WipeLines>
           <Reveal delay={0.1}>
             <p className="mt-6 max-w-xl text-base md:text-lg text-ink-soft">{LENS_INTRO}</p>
           </Reveal>

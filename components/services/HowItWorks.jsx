@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { useRef } from "react";
-import SplitLines from "../SplitLines";
+import WipeLines from "../WipeLines";
 import { DecodeLabel } from "../Scramble";
 import { useCircuit } from "../circuit/useCircuit";
 import CircuitTrace from "../circuit/CircuitTrace";
@@ -35,9 +35,9 @@ export default function HowItWorks() {
         </div>
 
         <div className="col-span-12 md:col-span-9 md:col-start-4">
-          <SplitLines as="h2" className="mb-12 md:mb-16 font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
+          <WipeLines as="h2" className="mb-12 md:mb-16 font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
             From idea to live in <span className="italic text-electric">four steps</span>.
-          </SplitLines>
+          </WipeLines>
 
           <motion.div
             ref={listRef}

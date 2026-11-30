@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import Menu from "./nav/Menu";
 import { NAV_PRIMARY, TALK } from "@/lib/site";
+import { MENU_FADE, swapMs } from "@/lib/menuFade";
 
 // The nav bar (docs/v5/design.md § 5.3): "DDC" on the left; Work · Services
 // (from md), the "Let's talk" pill and the menu button on the right. The
@@ -22,8 +23,9 @@ import { NAV_PRIMARY, TALK } from "@/lib/site";
 // - The bar's colours follow what is behind it. Its chapter switches with
 //   the menu, but the visible text (logo, button) holds its colour until
 //   the menu's fade reaches the point where the other colour reads better
-//   (--swap, from the fade curves in Menu.jsx: a delayed 0s colour
-//   transition on [data-swap], on the same clock as the fade; globals.css).
+//   (--swap, worked out from the menu's fades in lib/menuFade.js: a delayed
+//   0s colour transition on [data-swap], on the same clock as the fade;
+//   globals.css).
 //   On closing, the bar stays above the fading menu until it has gone
 //   (--lift).
 // - From 320px wide: the pill never wraps and the gaps tighten below sm.
@@ -32,12 +34,13 @@ import { NAV_PRIMARY, TALK } from "@/lib/site";
 
 const label = "font-mono text-[11px] uppercase tracking-[0.18em] text-ink";
 // Where ivory and navy text read equally well (WCAG contrast ~3.9 each) is
-// the overlay at ~57% opacity: 72ms into the fade-in (0.45s,
-// cubic-bezier(0.22, 1, 0.36, 1)) and 79ms into the fade-out (0.3s ease).
-// Reduced motion has no fade, so no wait.
+// the overlay at ~57% opacity: ~70ms into the fade-in and ~78ms into the
+// fade-out (lib/menuFade.js works them out from the fades). Closing, the bar
+// stays above the menu for the whole fade-out. Reduced motion has no fade,
+// so no wait (the motion-reduce values below beat these).
 const SWAP = {
-  open: "[--swap:72ms] [--lift:0s]",
-  closed: "[--swap:79ms] [--lift:0.3s]",
+  open: { "--swap": `${swapMs("in")}ms`, "--lift": "0s" },
+  closed: { "--swap": `${swapMs("out")}ms`, "--lift": `${MENU_FADE.out.seconds}s` },
 };
 
 export default function Nav() {
@@ -55,7 +58,8 @@ export default function Nav() {
       <header
         data-site-nav=""
         data-chapter-fixed={open ? "navy" : undefined}
-        className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? `z-[57] ${SWAP.open}` : `z-50 ${SWAP.closed}`} [transition:z-index_0s_linear_var(--lift)] motion-reduce:[--swap:0s] motion-reduce:[--lift:0s]`}
+        style={open ? SWAP.open : SWAP.closed}
+        className={`fixed top-0 left-0 right-[var(--lock-gap,0px)] ${open ? "z-[57]" : "z-50"} [transition:z-index_0s_linear_var(--lift)] motion-reduce:[--swap:0s]! motion-reduce:[--lift:0s]!`}
       >
         {/* 80px tall: the phone timeline's year strip sticks right under it (top-20). */}
         <div className="h-20 px-6 md:px-10 flex items-center justify-between gap-3 sm:gap-6">

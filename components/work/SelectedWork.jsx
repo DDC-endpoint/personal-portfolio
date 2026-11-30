@@ -362,8 +362,12 @@ export default function SelectedWork() {
       if (restore) {
         const y = Math.round(r.top + window.scrollY + progressForRotation(last.rot, COUNT) * span);
         const lenis = getLenis();
-        if (lenis) lenis.scrollTo(y, { immediate: true });
-        else window.scrollTo({ top: y, behavior: "instant" });
+        if (lenis) {
+          // Its own measure of the page may not have caught up with the
+          // resize yet, and it clamps to it (as the Lens's collage).
+          lenis.resize();
+          lenis.scrollTo(y, { immediate: true });
+        } else window.scrollTo({ top: y, behavior: "instant" });
         r = t.getBoundingClientRect();
         span = r.height - fh;
       }

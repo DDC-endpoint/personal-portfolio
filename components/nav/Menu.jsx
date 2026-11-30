@@ -6,7 +6,10 @@ import WipeLines from "@/components/WipeLines";
 import ThemeToggle from "@/components/ThemeToggle";
 import { EMAIL, NAV_LINKS, SOCIALS } from "@/lib/site";
 import { getLenis } from "@/lib/lenis";
+import { MENU_FADE, easeCss } from "@/lib/menuFade";
 import { lockScroll, unlockScroll } from "@/lib/scrollLock";
+
+const { in: FADE_IN, out: FADE_OUT } = MENU_FADE;
 
 // The full-screen menu (docs/v5/design.md § 5.3): a navy overlay with the
 // four pages as large links that wipe in (WipeLines), then the socials, the
@@ -108,10 +111,12 @@ export default function Menu({ open, onClose }) {
   const onLink = () => flushSync(onClose);
 
   // Hidden with JS until opened; the opacity eases, visibility switches at
-  // the start of an opening and the end of a closing.
-  const state = open
-    ? "opacity-100 [transition:opacity_0.45s_cubic-bezier(0.22,1,0.36,1),visibility_0s,background-color_0.45s_ease]"
-    : "js:invisible js:opacity-0 [transition:opacity_0.3s_ease,visibility_0s_linear_0.3s,background-color_0.45s_ease]";
+  // the start of an opening and the end of a closing. The fades are
+  // lib/menuFade.js's: the nav bar times its colour swap from them.
+  const state = open ? "opacity-100" : "js:invisible js:opacity-0";
+  const fade = open
+    ? `opacity ${FADE_IN.seconds}s ${easeCss(FADE_IN)}, visibility 0s, background-color 0.45s ease`
+    : `opacity ${FADE_OUT.seconds}s ${easeCss(FADE_OUT)}, visibility 0s linear ${FADE_OUT.seconds}s, background-color 0.45s ease`;
   const late = open
     ? "opacity-100 translate-y-0 [transition:opacity_0.5s_ease_0.35s,transform_0.6s_cubic-bezier(0.22,1,0.36,1)_0.35s]"
     : "js:opacity-0 js:translate-y-3 [transition:opacity_0.2s_ease]";
@@ -126,6 +131,7 @@ export default function Menu({ open, onClose }) {
       data-chapter-fixed="navy"
       data-lenis-prevent=""
       data-open={open ? "" : undefined}
+      style={{ transition: fade }}
       className={`fixed inset-0 z-[56] bg-ivory text-ink nojs:hidden nojs:target:block motion-reduce:!transition-none ${state}`}
     >
       {/* A close inside the dialog for screen readers: aria-modal keeps them
