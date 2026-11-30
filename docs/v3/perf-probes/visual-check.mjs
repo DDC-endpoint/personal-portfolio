@@ -31,7 +31,8 @@ async function shots(base, config, path) {
   const url = base + path + (query ? `${path.includes("?") ? "&" : "?"}${query}` : "");
   const res = await page.goto(url, { waitUntil: "load", timeout: 60000 });
   // A page the build doesn't have (the /work/* pages on main): skip it, don't fail.
-  if (res && res.status() === 404 && !(await page.$("[data-curtain]"))) {
+  // The status alone decides: main's 404 page also renders the curtain.
+  if (res && res.status() === 404) {
     await ctx.close();
     return { missing: true, list: [], errors };
   }
