@@ -128,9 +128,11 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       built.setMap(i, tex);
       const s = st.current;
       s.loaded[i] = true;
-      // Off screen it's simply there when the card next shows.
-      if (!onScreen()) s.fade[i] = 1;
-      kick();
+      // Off screen, or on a card turned away (or held hidden), it's simply
+      // there when the card next shows: a fade nobody sees would redraw the
+      // whole shelf for 0.3 s, and the frame would change nothing.
+      if (!onScreen() || !built.meshes[i].visible) s.fade[i] = 1;
+      else kick();
       if (queue.length) idle = idleCb(upload, { timeout: 500 });
     };
     const load = () => {

@@ -308,10 +308,19 @@ test.describe("desktop", () => {
     await scrollToProgress(page, 0.3);
     await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
     await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 5000 });
-    // It drew to get here; at rest, with no pointer on it, it stops (once
-    // the screenshots, uploaded one per idle moment, have faded in: under a
-    // loaded run that can take a few seconds).
+    // It drew to get here; at rest, with no pointer on it, it stops. Settling
+    // takes one-off work that asks for frames: the frame probe's 60 frames,
+    // the hero's headset drawing in and warming up (late under load: its
+    // build is a long task), and the screenshots fading in, uploaded one per
+    // idle moment. A long task stalls the frames mid-settle, so a quiet
+    // second alone isn't "settled" (a loaded run drew again after one): wait
+    // for each piece to be done, then for the quiet.
     expect(await page.evaluate(() => window.__draws.length)).toBeGreaterThan(0);
+    await expect(page.locator("html")).toHaveAttribute("data-frame-probe", /\d/, { timeout: 20_000 });
+    await expect(page.locator("[data-headset-warm]")).toHaveCount(1, { timeout: 20_000 });
+    await expect
+      .poll(() => page.evaluate(() => [...document.querySelectorAll("#work *")].find((el) => el.__arcDrawn)?.__arcDrawn() ?? false), { timeout: 15_000 })
+      .toBe(true);
     await expect
       .poll(() => page.evaluate(() => window.__draws.filter((t) => t > performance.now() - 1000).length), { timeout: 15_000 })
       .toBe(0);
