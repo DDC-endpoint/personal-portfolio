@@ -193,6 +193,10 @@ export default function HeadsetScene({ stageRef, exit }) {
     // The scroll's exit (components/hero/useHeroExit.js) draws the headset
     // back down: its share is 1 at rest. The Stage redraws on scroll.
     u.uDraw.value = c.base * (exit?.current.draw ?? 1);
+    // Drawn away, it draws nothing at all: not even the occluder's depth,
+    // which would cut the headset's shape out of the scenes drawn after it
+    // (headsetMaterials.js → showBase).
+    headset.showBase((exit?.current.draw ?? 1) > 0);
 
     // The trail: the pointer, the ghost (once the light is baked) and taps.
     // Never while the exit has drawn the headset away: the photo is on its

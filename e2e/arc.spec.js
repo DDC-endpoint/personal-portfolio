@@ -479,6 +479,74 @@ test.describe("desktop", () => {
   });
 });
 
+// Q4b: once the hero has landed on About's card its layer stays on screen
+// (position: fixed, visibility: hidden), and its View still drew the
+// headset's depth-only occluder there. The Stage's Views share one depth
+// buffer, so the Selected Work scene drawn after it (the desktop arc, the
+// phone deck) lost a headset-shaped hole where the two boxes overlap. That
+// overlap must look the same with the hero's layer taken out of the page.
+// Share of the pixels that differ by more than 32 in any channel.
+const diffShare = (page, a, b) =>
+  page.evaluate(async ([a, b]) => {
+    const read = async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, c.width, c.height).data;
+    };
+    const [p, q] = await Promise.all([read(a), read(b)]);
+    let n = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 32) n++;
+    }
+    return n / (p.length / 4);
+  }, [a.toString("base64"), b.toString("base64")]);
+
+for (const theme of ["light", "dark"]) test(`Q4b: no headset silhouette over the settled Selected Work scene (${theme})`, async ({ page, isMobile }) => {
+  await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+  await page.goto("/?tier=full");
+  await settle(page);
+  await expect(work(page)).toHaveAttribute("data-arc-mode", isMobile ? "deck" : "arc");
+  const scene = work(page).locator("[data-scene]");
+  if (isMobile) {
+    // The deck's scene centred on the hero's held layer (the middle of the screen).
+    await scene.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  } else {
+    // Card 2 (of 0..5) in the middle of the arc, under the held layer.
+    await scrollToProgress(page, 2 / (COUNT - 1));
+  }
+  await expect(scene).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+  if (!isMobile) await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 8000 });
+  await expect(page.locator("[data-hero]")).toHaveAttribute("data-exit", "landed");
+  // Every card's screenshot faded in, then the frame at rest.
+  await settledRects(page);
+  await page.waitForTimeout(2500);
+  // Where the hero's layer and the scene overlap.
+  const clip = await page.evaluate(() => {
+    const l = document.querySelector("[data-hero-exit]").getBoundingClientRect();
+    const s = document.querySelector("#work [data-scene]").getBoundingClientRect();
+    const x = Math.max(l.left, s.left, 0), y = Math.max(l.top, s.top, 0);
+    const r = Math.min(l.right, s.right, innerWidth), b = Math.min(l.bottom, s.bottom, innerHeight);
+    return { x: Math.round(x), y: Math.round(y), width: Math.round(r - x), height: Math.round(b - y) };
+  });
+  expect(clip.width * clip.height).toBeGreaterThan(10_000);
+  const withHero = await page.screenshot({ clip });
+  // Take the hero's layer out of the page (its View's box goes to 0×0), and
+  // ask the stage for frames with a 1 px scroll there and back.
+  await page.evaluate(() => (document.querySelector("[data-hero-exit]").style.display = "none"));
+  await page.evaluate(() => scrollBy({ top: 1, behavior: "instant" }));
+  await page.evaluate(() => scrollBy({ top: -1, behavior: "instant" }));
+  await settledRects(page);
+  await page.waitForTimeout(500);
+  const withoutHero = await page.screenshot({ clip });
+  expect(await diffShare(page, withHero, withoutHero)).toBeLessThan(0.005);
+});
+
 test.describe("phones", () => {
   test.skip(({ isMobile }) => !isMobile, "the deck is the phone's");
 

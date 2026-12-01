@@ -228,8 +228,9 @@ function logoTextures(onChange, alive) {
 // Builds the headset from the loaded glTF scene; it allocates GPU resources,
 // so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// showGame, prewarm, dispose }: showGame(on) shows or hides the in-game layer
-// (hidden while the trail is known to be empty, so it costs nothing);
+// showGame, showBase, prewarm, dispose }: showGame(on) shows or hides the
+// in-game layer (hidden while the trail is known to be empty, so it costs
+// nothing); showBase(on) the occluder and the wireframe (below);
 // prewarm(camera, scene) readies it ahead of its first show.
 export function buildHeadset(source, gl, { invalidate, trail = false }) {
   source.updateMatrixWorld(true);
@@ -277,12 +278,23 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   const root = new Group();
   root.name = "headset";
 
+  // The base headset, passes 0 and 1: showBase(false) takes it out of the
+  // draw while the scroll's exit has drawn it away (HeadsetScene.jsx). Its
+  // lines show nothing then, and the in-game layer is off, but the occluder
+  // would still write depth: the hero's layer is held on screen (fixed, and
+  // hidden once landed) while the page scrolls on, and the Stage's Views
+  // share one depth buffer, so the scenes drawn after it (Selected Work's
+  // arc) would lose a headset-shaped hole. A plain Group: its children keep
+  // their renderOrder, so the draw order is unchanged.
+  const base = new Group();
+  root.add(base);
+
   // 0. The occluder.
   const occluder = keep(new MeshBasicMaterial({ colorWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
   for (const n of names) {
     const mesh = new Mesh(parts[n], occluder);
     mesh.renderOrder = 0;
-    root.add(mesh);
+    base.add(mesh);
   }
 
   // 1. The wireframe.
@@ -303,7 +315,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   for (const n of visible) {
     const seg = new LineSegments(keep(new EdgesGeometry(parts[n], EDGE_ANGLE)), lines);
     seg.renderOrder = 1;
-    root.add(seg);
+    base.add(seg);
   }
 
   // -1. The mist.
@@ -418,6 +430,9 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     game.visible = on && !disposed;
   };
   showGame(trail);
+  const showBase = (on) => {
+    base.visible = on;
+  };
 
   const dispose = () => {
     disposed = true;
@@ -429,5 +444,5 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     mask.dispose();
   };
 
-  return { root, uniforms, showGame, prewarm, dispose };
+  return { root, uniforms, showGame, showBase, prewarm, dispose };
 }
