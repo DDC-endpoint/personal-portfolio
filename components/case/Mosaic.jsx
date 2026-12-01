@@ -72,7 +72,7 @@ export default function Mosaic({ shots, domain, title }) {
     <Enter kind="mask">
       <div data-mosaic="">
         <BrowserFrame domain={domain} tall>
-          <div ref={frameRef} className="relative h-[380px] overflow-hidden [perspective:1400px] md:h-[600px]">
+          <div ref={frameRef} className="relative h-[300px] overflow-hidden [perspective:1400px] md:h-[600px]">
             <div
               ref={gridRef}
               style={{ transform: TILT }}

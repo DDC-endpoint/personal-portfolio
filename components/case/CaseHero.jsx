@@ -31,7 +31,7 @@ export default function CaseHero({ project: p, study: c }) {
             {p.title}
           </WipeLines>
         </div>
-        <Enter kind="mask" zoom={p.slug} className="col-span-12 w-[80%] min-w-0 justify-self-end md:col-span-9 md:col-start-4 md:row-start-2">
+        <Enter kind="mask" zoom={p.slug} className="col-span-12 w-[80%] min-w-0 justify-self-center md:justify-self-end md:col-span-9 md:col-start-4 md:row-start-2">
           <div data-zoom-frame="" className="overflow-hidden rounded-md border border-rule bg-mist">
             <ZoomShot slug={p.slug} hero>
               <img
