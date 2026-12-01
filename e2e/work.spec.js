@@ -128,8 +128,13 @@ test.describe("the mosaic frames and the Visit live pill", () => {
       await expect(frames, slug).toHaveCount(imgs);
       const addresses = await page.locator("[data-mosaic] [data-address]").allTextContents();
       expect(addresses.length, slug).toBe(imgs);
-      for (const a of addresses) expect(a.trim().length, `${slug}: ${a}`).toBeGreaterThan(3);
-      await expect(frames.first().locator("span.rounded-full")).toHaveCount(4); // 3 dots + the address pill
+      // Each address is the project's own host (no scheme, no www), then its path
+      // or a section anchor.
+      const href = PROJECTS.find(([s]) => s === slug)[2];
+      const host = new URL(href, "https://damiandc.com").host.replace(/^www\./, "");
+      for (const a of addresses) expect(a.trim(), slug).toMatch(new RegExp(`^${host.replaceAll(".", "\\.")}([/#]|$)`));
+      // The three dots: the chrome's first group holds exactly three.
+      await expect(frames.first().locator(":scope > span:first-child > span"), slug).toHaveCount(3);
     }
   });
 

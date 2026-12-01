@@ -14,7 +14,7 @@ export default function VisitLive({ href, className = "" }) {
       rel="noopener noreferrer"
       data-hover
       data-visit-live=""
-      className={`${MONO} inline-flex items-center gap-3 whitespace-nowrap rounded-full bg-electric px-6 py-3.5 text-[#FFFFFF] shadow-[0_10px_24px_-14px_rgb(var(--c-electric)/0.9)] outline-offset-4 transition-[transform,box-shadow] duration-300 ease-out hover:shadow-[0_18px_30px_-14px_rgb(var(--c-electric)/0.9)] motion-safe:hover:-translate-y-0.5 dark:text-ivory ${className}`}
+      className={`${MONO} inline-flex items-center gap-3 whitespace-nowrap rounded-full bg-electric px-6 py-3.5 text-white shadow-[0_10px_24px_-14px_rgb(var(--c-electric)/0.9)] outline-offset-4 transition-[transform,box-shadow] duration-300 ease-out hover:shadow-[0_18px_30px_-14px_rgb(var(--c-electric)/0.9)] motion-safe:hover:-translate-y-0.5 dark:text-ivory ${className}`}
     >
       Visit live <span aria-hidden="true">↗</span>
       <span className="sr-only"> (opens in a new tab)</span>

@@ -91,7 +91,8 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 
 **Contracts later tasks rely on** (details in the ledger):
 - **Chapters:** sections opt in with `data-chapter="navy"` (ivory is the default). Anything that must keep one colour whatever the scroll (the menu, the footer card) uses `data-chapter-fixed="navy|ivory"`, never `data-chapter`, or it hijacks the page's chapter.
-- **`WipeLines`:** screen-reader text is an sr-only copy. `startEvent` waits per mount. `startFailsafeMs` (default 6000) plays it anyway; About passes `null` because the Hero is mounted with it. A line is done at `endMs + resolveMs`.
+- **`WipeLines`:** screen-reader text is an sr-only copy. Since the revisions (R2) there is no glyph noise: the letters appear as the block passes, and a line is done when the block leaves it. `startEvent` and its failsafe are gone (R4): About's manifesto wipes when it comes into view.
+- **Replaced images:** `next.config.mjs` hashes `public/hero`, `public/projects` and `public/photography` once when it loads (`ASSET_VERSIONS`). After replacing an image, restart `next dev`, or the old `?v=` URL is still served.
 - **3D:**
   - The layout (shelf or deck, collage or grid) is decided once per page load from quick device checks, and never changes after.
   - The frame probe times the first scene's frames and can only switch the 3D off.
