@@ -1,13 +1,9 @@
-import { CONTACT, growInset, colomboClock, growProgress, cvRequestHref } from "@/lib/contact";
+import { CONTACT, growInset, growProgress, cvRequestHref } from "@/lib/contact";
 
 const box = { W: 1000, H: 500, tile: 96 };
 
-test("copy", () => {
-  expect(CONTACT).toEqual({
-    headline: ["Got something in ", "mind", "?"],
-    body: "Need a website? I design and build them for businesses and creatives, and many go live within a couple of days. Internships, collaborations and good ideas are welcome too. Pick whichever channel suits you.",
-    tile: 96,
-  });
+test("the tile is a 96px square", () => {
+  expect(CONTACT).toEqual({ tile: 96 });
 });
 
 test("the card starts as a tile in the top-left corner", () => {
@@ -32,11 +28,6 @@ test("growth eases and only shrinks the insets", () => {
     expect(right(p)).toBeLessThanOrEqual(prev);
     prev = right(p);
   }
-});
-
-test("Colombo clock is 24-hour local time", () => {
-  expect(colomboClock(new Date("2026-10-27T00:00:00Z"))).toBe("Colombo · 05:30");
-  expect(colomboClock(new Date("2026-10-27T13:05:00Z"))).toBe("Colombo · 18:35");
 });
 
 test("growth spans from the card entering to its top reaching 25%", () => {

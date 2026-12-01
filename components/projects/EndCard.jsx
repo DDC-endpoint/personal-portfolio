@@ -7,7 +7,7 @@ import { END_CARD } from "@/lib/projects";
 // The shelf's last card (Home's Selected Work, components/work/
 // SelectedWork.jsx): an empty window whose address bar types out
 // `your-site.com` when it comes into view, and the line "Your project next."
-// The whole card is the link to Contact (END_CARD.href); the "Start a
+// The whole card is a link to the footer (END_CARD.href, `#footer`); the "Start a
 // project" pill is its label, not a second link. The server HTML carries the
 // full address; with motion allowed it's cleared on mount and typed in.
 // Reduced motion keeps it as rendered. Other props (data-attributes, an

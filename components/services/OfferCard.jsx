@@ -6,8 +6,8 @@ import Enter from "../case/Enter";
 // with it: nothing inside wipes or decodes on its own.
 //
 // Hover lifts the body and gives it an electric edge. The lift is a transform
-// only, and stays still under reduced motion and on touch (the same media rules as the
-// Recent Work frame's TiltFrame: no hover or a coarse pointer gets nothing).
+// only, and stays still under reduced motion and on touch (the `can-hover` variant: a fine
+// hovering pointer from md up; TiltFrame uses the same FINE_HOVER query).
 export default function OfferCard({ s, delay }) {
   return (
     <Enter data-offer="" delay={delay} className="h-full">

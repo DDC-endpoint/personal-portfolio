@@ -5,7 +5,7 @@ import { growInset, growProgress } from "@/lib/contact";
 
 const FULL = "inset(0px 0px 0px 0px round 8px)";
 
-// The growing electric card (Contact, and /services "Start a project"): a
+// The growing electric card (/services "Start a project"): a
 // small tile in the card's top-left corner grows right and down into the full
 // card as you scroll, and shrinks back as you scroll up (lib/contact.js
 // growProgress). It's a clip-path written here, so the server HTML is the

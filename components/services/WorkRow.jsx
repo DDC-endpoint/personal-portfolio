@@ -9,8 +9,8 @@ import { shotsFor } from "@/lib/caseStudies";
 
 // One /services "Recent work" row (Damian's pick of three mock-ups,
 // spike/recent-work-mock.html → A): the project's browser frame holding its
-// screenshot, beside its big italic number, title, tag, year, blurb and "Visit
-// the site" link. Rows swap sides down the list; phones stack the frame over
+// screenshot, beside its big italic number, title, tag, year, blurb and the
+// VisitLive pill. Rows swap sides down the list; phones stack the frame over
 // the text.
 // V5 (docs/v5/design.md § 10, Task 26): the screenshot is a plain image (no
 // skeleton, no decode), uncovered by a mask wipe as it enters, and it is a

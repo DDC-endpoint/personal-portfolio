@@ -7,7 +7,7 @@
 // multiple root layouts: it returns a whole document, so it reuses the site's
 // root layout, theme script, curtain, fonts and cursor included.
 //
-// V5: a big "404" that decodes, one short line and three links home
+// V5: a big "404" that wipes in (WipeLines), one short line and three links home
 // (docs/v5/design.md § 10). The 404 is its own document tree, so a link is a
 // full load: the curtain covers, the page loads under it, the short loader
 // resolves and the curtain lifts (Damian, 2026-10-28). No Nav or Footer: the

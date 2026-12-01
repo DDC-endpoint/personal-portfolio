@@ -12,27 +12,27 @@ Counts (refreshed after the 2026-12-01 revisions R1–R11): 18 `COPY DRAFT` mark
 
 ### Home
 
-**Hero lede** (`components/Hero.jsx:171`)
+**Hero lede** (`components/Hero.jsx:173`)
 
 > Creative technologist · Colombo
 
-**Hero status line and HUD** (`lib/site.js:33-40`, not marked as a draft, but it is new in V5)
+**Hero status line and HUD** (`lib/site.js:34-41`, not marked as a draft, but it is new in V5)
 
 > Online · Building websites
 > P1 · Level 2 · Year 2, BSc (Hons) Computer Science
 
-**§ 01 About, manifesto** (`components/About.jsx:64`)
+**§ 01 About, manifesto** (`components/About.jsx:70-72`)
 
 > I’m Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
 
-**§ 03 Lens, screen-reader names** (`components/lens/LensCollage.jsx:14`). Not seen on screen; read out by screen readers.
+**§ 07 Lens, screen-reader names** (`components/lens/LensCollage.jsx:15-16`). Not seen on screen; read out by screen readers.
 
-> Photographs drifting at different depths
+> Photographs in a row along a shallow curve
 > Lens photographs
 
 The first names the 3D scene, the second the list of frames.
 
-**§ 04 Selected Work, ai-studio card blurb** (`lib/projects.js:127`). It replaces "In the works · 2026".
+**§ 02 Selected Work, ai-studio card blurb** (`lib/projects.js:128`). It replaces "In the works · 2026".
 
 > A studio where a team drafts marketing posts with AI, refines them in plain words and keeps them in a shared library.
 

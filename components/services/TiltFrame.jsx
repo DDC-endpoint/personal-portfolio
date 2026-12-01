@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { FINE_HOVER } from "@/lib/motion";
 
 // The browser frame's hover tilt (revisions R9): the frame leans up to MAX_DEG
 // toward the cursor and lifts, with transforms only. The host (never
@@ -10,7 +11,7 @@ import { useEffect, useRef } from "react";
 // Visit pill lifts the frame without a tilt (the `group-has` class).
 const MAX_DEG = 6;
 const LIFT_PX = 8;
-const STILL = ["(prefers-reduced-motion: reduce)", "(hover: none)", "(pointer: coarse)"];
+const REDUCED = "(prefers-reduced-motion: reduce)";
 
 export default function TiltFrame({ end = false, children }) {
   const host = useRef(null);
@@ -20,8 +21,9 @@ export default function TiltFrame({ end = false, children }) {
     const h = host.current;
     const b = body.current;
     if (!h || !b) return;
-    const lists = STILL.map((q) => window.matchMedia(q));
-    let still = lists.some((m) => m.matches);
+    const lists = [REDUCED, FINE_HOVER].map((q) => window.matchMedia(q));
+    const isStill = () => lists[0].matches || !lists[1].matches;
+    let still = isStill();
     let rect = null;
     let over = false;
     let px = 0;
@@ -73,7 +75,7 @@ export default function TiltFrame({ end = false, children }) {
       });
     };
     const onChange = () => {
-      still = lists.some((m) => m.matches);
+      still = isStill();
       if (still) reset();
     };
     h.addEventListener("pointerenter", onEnter);

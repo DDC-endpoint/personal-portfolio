@@ -10,10 +10,10 @@ const NEW_ROOT = "::view-transition-new(root)";
 // menu, which this opens first if it's closed.
 const TOGGLE = /Switch to (dark|light) mode/;
 async function toggle(page) {
-  // next dev's badge (bottom right) can sit over the menu's toggle; it isn't the site.
-  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   const inBar = page.locator("header").getByRole("button", { name: TOGGLE });
   if (await inBar.isVisible()) return inBar;
+  // next dev's badge (bottom right) can sit over the menu's toggle; it isn't the site.
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   const button = page.locator('header button[aria-controls="site-menu"]');
   if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
   return page.locator("#site-menu").getByRole("button", { name: TOGGLE });

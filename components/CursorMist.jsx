@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { STALE_MS, radiusForSpeed, stampsBetween, fade } from "@/lib/trail";
+import { FINE_HOVER } from "@/lib/motion";
 import { MIST, mistWanted, liveStamps, mistSuppressed } from "@/lib/mist";
 
 // The site-wide cursor mist: a faint electric trail behind the pointer, on
@@ -15,7 +16,7 @@ import { MIST, mistWanted, liveStamps, mistSuppressed } from "@/lib/mist";
 // loop runs only while a stamp is alive; once the trail has faded the canvas
 // is cleared and the loop stops. No layout reads: the size is cached on
 // resize and the pointer's client coordinates are canvas coordinates.
-const QUERIES = ["(hover: hover) and (pointer: fine)", "(prefers-reduced-motion: reduce)", "(forced-colors: active)"];
+const QUERIES = [FINE_HOVER, "(prefers-reduced-motion: reduce)", "(forced-colors: active)"];
 
 function allowed() {
   const [fine, reduced, forced] = QUERIES.map((q) => window.matchMedia(q).matches);
@@ -94,7 +95,8 @@ export default function CursorMist() {
         ctx.drawImage(sprite, q.x - q.r, q.y - q.r, 2 * q.r, 2 * q.r);
       }
       ctx.globalAlpha = 1;
-      canvas.dataset.mist = stamps.length ? "live" : "idle";
+      const state = stamps.length ? "live" : "idle";
+      if (canvas.dataset.mist !== state) canvas.dataset.mist = state;
       if (stamps.length) raf = requestAnimationFrame(draw);
     };
     const onMove = (e) => {

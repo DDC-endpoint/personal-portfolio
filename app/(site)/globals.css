@@ -8,8 +8,10 @@
 /* The opposite: no JS ran. For class-based start states that must not hide
    content from no-JS visitors (e.g. nojs:opacity-100). */
 @custom-variant nojs (&:is(html:not(.js) *));
-/* md+ with a real hover: hover-only reveals hide at rest only here. */
-@custom-variant can-hover (@media (hover: hover) and (min-width: 48rem));
+/* md+ with a fine pointer that can hover (the media features of FINE_HOVER in
+   lib/motion.js: keep in sync): hover-only reveals hide at rest only here. The
+   min-width is for layout: OfferCard's lift and the reveals need the desktop grid. */
+@custom-variant can-hover (@media (hover: hover) and (pointer: fine) and (min-width: 48rem));
 
 /* Inline: the utilities read rgb(var(--c-*)) where they're used, not a
    --color-* resolved once on :root, so a scoped remap of the --c-* tokens
@@ -212,7 +214,7 @@ html:active-view-transition-type(zoom) [data-zoom-frame] { background-color: tra
   outline-offset: 3px;
   border-radius: 2px;
 }
-/* On the electric cards (Contact, /services "Start a project") an electric
+/* On the electric card (/services "Start a project") an electric
    ring would vanish: it takes the card's text colour instead (ivory, which is
    the ink token in dark mode), and the pill buttons keep their shape. */
 [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ivory)); }

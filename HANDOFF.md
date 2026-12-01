@@ -185,7 +185,7 @@ Both pages were 100/100/100/100 on a11y/BP/SEO/Agentic but **performance** sat a
   - Larger custom builds from about LKR 250,000. Prices updated October 2026 from market research (V3 `docs/v3/decisions.md`); merged to `main` with V3 (2026-10-28), live after the deploy
 - **SEO/GEO service flow:** audit (§05) → implementation (§06, quoted after audit) → retainer (§07, optional ongoing)
 - FAQ section has 7 entries including deposit/cancellation policy
-- `mailto:` links include `?subject=Website%20enquiry` pre-fill in both `Services.jsx` and `Contact.jsx`
+- `mailto:` links include `?subject=Website%20enquiry` pre-fill in `Services.jsx` (the Home Contact section it once shared with was removed in V5 revisions R1)
 - CTA buttons: WhatsApp (electric fill) + email (outline) — constants from `lib/site.js`
 - Uses its own `ServicesNav` (logo **DDC / Services '26**, section links Pricing · Process · Work · FAQ)
 - **Hero corner block mirrors the homepage hero**: `(002) Services / Hire` label (fades on scroll) with **Portfolio →** button, desktop only
@@ -384,7 +384,6 @@ components/
   Reveal.jsx            — scroll-reveal wrapper; `as` prop renders it as a semantic tag (e.g. <li>) instead of a div
   Timeline.jsx          — chronological milestones
   Lens.jsx              — (V5) § Lens: the drifting collage (components/lens/); photos in lib/lens.js
-  Contact.jsx           — email + socials (data from lib/site.js)
   Footer.jsx            — v:03 / Always evolving
 
   SplitLines.jsx        — masked line reveals for headings (fonts.ready + offsetTop grouping; sr-only a11y text)
