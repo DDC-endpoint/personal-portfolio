@@ -4,7 +4,7 @@
 // transparent background, framed exactly like the photo stage (4:5).
 //
 // Usage: start `npm run dev`, then `npm run headset-still`
-// (BASE_URL overrides http://localhost:3000). ?still=1 is development-only
+// (BASE_URL overrides http://localhost:4224). ?still=1 is development-only
 // (lib/headsetFit.js → sceneFlags): it hides the photo and the HUD and draws
 // the headset whole at once, with no scan and an empty trail.
 //
@@ -17,7 +17,7 @@ import sharp from "sharp";
 import { chromium } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-const BASE = process.env.BASE_URL || "http://localhost:3000";
+const BASE = process.env.BASE_URL || "http://localhost:4224";
 const OUT = fileURLToPath(new URL("../public/hero/headset-still.webp", import.meta.url));
 const STAGE = { width: 1000, height: 1250 };
 const VIEWPORT = { width: 2200, height: STAGE.height + 104 };

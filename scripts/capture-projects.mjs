@@ -35,7 +35,7 @@ import { PROJECTS } from "../lib/projects.js";
 import { CASE_STUDIES, pageUrl } from "../lib/caseStudies.js";
 
 const OUT = "public/projects";
-const LOCAL = "http://localhost:3000/";
+const LOCAL = "http://localhost:4224/";
 
 // Per-site preparation before the shot.
 const PREP = {

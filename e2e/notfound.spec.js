@@ -122,7 +122,7 @@ test("/404 itself is the styled 404", async ({ page }) => {
 test("the lab demo still renders, in its own look", async ({ page, isMobile }) => {
   test.skip(isMobile, "one check is enough");
   const errors = trackErrors(page);
-  await page.goto("http://lab.localhost:3000/isometric-board");
+  await page.goto("http://lab.localhost:4224/isometric-board");
   await expect(page.getByText("Iso / 5×5")).toBeVisible({ timeout: 15000 });
   expect(errors).toEqual([]);
 });

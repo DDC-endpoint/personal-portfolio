@@ -49,7 +49,7 @@ On 2026-10-31 the GitHub account was renamed from `EnderGuardian25` to **`DDC-en
 
 ## Build / verify
 
-- Dev: `npm run dev` (http://localhost:3000). Use `lab.localhost:3000` to exercise the lab subdomain locally.
+- Dev: `npm run dev` (http://localhost:4224; the dev port is pinned to 4224 since 2026-12-02, and Playwright uses it too). Use `lab.localhost:4224` to exercise the lab subdomain locally. Production (PM2, nginx) stays on 3000.
 - Tests: `npm test` (Vitest, `tests/unit/`), `npm run e2e` (Playwright against `next dev`, `e2e/`).
 - § 03's GitHub contribution card reads a committed snapshot, `lib/contributions.json`; the site never calls GitHub. Refresh it with `npm run contributions` (needs `GITHUB_TOKEN` or a `gh` login; the token is never written) and commit the JSON before a PR to `main`.
 - Never run `npm run build` while `next dev` is running — they share `.next` and clobber each other.

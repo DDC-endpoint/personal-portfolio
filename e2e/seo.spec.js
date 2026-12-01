@@ -190,7 +190,7 @@ test.describe("share images", () => {
 
 test("the lab's title says Lab once", async ({ page, isMobile }) => {
   test.skip(isMobile);
-  await page.goto("http://lab.localhost:3000/");
+  await page.goto("http://lab.localhost:4224/");
   await expect(page).toHaveTitle("Lab — Damian De Cruz");
 });
 
@@ -202,13 +202,13 @@ test.describe("robots and sitemap per host", () => {
 
   // Through the browser: Node can't resolve lab.localhost, Chromium can.
   test("lab host: its own robots.txt, no sitemap", async ({ page }) => {
-    const robots = await page.goto("http://lab.localhost:3000/robots.txt");
+    const robots = await page.goto("http://lab.localhost:4224/robots.txt");
     expect(robots.status()).toBe(200);
     expect(robots.headers()["content-type"]).toContain("text/plain");
     const body = await robots.text();
     expect(body).toMatch(/User-Agent: \*/i);
     expect(body).not.toMatch(/sitemap|disallow/i);
-    expect((await page.goto("http://lab.localhost:3000/sitemap.xml")).status()).toBe(404);
+    expect((await page.goto("http://lab.localhost:4224/sitemap.xml")).status()).toBe(404);
   });
 
   test("main host: the main site's robots.txt and sitemap", async ({ request }) => {

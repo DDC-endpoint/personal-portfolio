@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 (falls back to 3001 if in use).
+Open http://localhost:4224 (`npm run dev` pins port 4224).
 
 > **Never run `npm run build` while `next dev` is running** — they share the `.next` folder and the production manifests clobber the dev ones. If it happens: stop the dev server → `rm -rf .next` → restart.
 
@@ -67,7 +67,7 @@ One nginx server block proxies **`damiandc.com`, `www.damiandc.com`, and `lab.da
 
 **The lab is served at [lab.damiandc.com](https://lab.damiandc.com)** — an unlisted (noindex, not in nav/sitemap) reference gallery of 70 live animation/UI demos across 7 categories — hero sections, text animations, carousels, cursor/hover, scroll effects, transitions/loaders, and grids/layout. It runs as a second root layout (`app/(lab)/`, dark-studio theme, Syne + IBM Plex Mono, GSAP + ogl) fully isolated from the portfolio's theme and bundles. To add a demo: one component in `components/lab/demos/`, one data entry in `lib/lab.js`, one import line in `components/lab/registry.jsx`.
 
-**Subdomain routing (`proxy.js`):** the lab lives at the `/lab` path in the app, and `proxy.js` (the Next.js proxy/middleware file) maps the `lab.damiandc.com` host onto it — `/` → `/lab`, clean slugs → `/lab/<slug>`, and `/lab/*` served as-is for internal links. On the main host, `damiandc.com/lab` returns the styled 404 so the lab lives **only** on the subdomain (no redirect — nothing was ever shared under `/lab`). In dev, use `lab.localhost:3000` to exercise the subdomain path; plain `localhost:3000/lab` still works too. The routing depends on nginx passing the real host (`proxy_set_header Host $host;`) — see Deploy.
+**Subdomain routing (`proxy.js`):** the lab lives at the `/lab` path in the app, and `proxy.js` (the Next.js proxy/middleware file) maps the `lab.damiandc.com` host onto it — `/` → `/lab`, clean slugs → `/lab/<slug>`, and `/lab/*` served as-is for internal links. On the main host, `damiandc.com/lab` returns the styled 404 so the lab lives **only** on the subdomain (no redirect — nothing was ever shared under `/lab`). In dev, use `lab.localhost:4224` to exercise the subdomain path; plain `localhost:4224/lab` still works too. The routing depends on nginx passing the real host (`proxy_set_header Host $host;`) — see Deploy.
 
 ## V5 (in progress on branch `v5`)
 

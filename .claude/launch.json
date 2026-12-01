@@ -5,7 +5,7 @@
       "name": "portfolio",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 3000,
+      "port": 4224,
       "autoPort": true
     }
   ]

@@ -583,7 +583,7 @@ test.describe("offer card hover (desktop)", () => {
 test("offer cards without JS are all in place", async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
-  await page.goto("http://localhost:3000/services");
+  await page.goto("http://localhost:4224/services");
   for (const c of await offers(page).all()) await expect(c).toBeVisible();
   await ctx.close();
 });

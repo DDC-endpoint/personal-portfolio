@@ -70,7 +70,7 @@ are needed so the export is always the light design:
 ```powershell
 cd D:\personal-portfolio
 npm.cmd run dev          # npm.cmd, not npm — PS execution policy blocks the .ps1 shim
-# confirm: http://localhost:3000/poster  (wait for the route to compile)
+# confirm: http://localhost:4224/poster  (wait for the route to compile)
 ```
 
 ### 4. Capture with headless Chrome
@@ -82,12 +82,12 @@ npm.cmd run dev          # npm.cmd, not npm — PS execution policy blocks the .
   --headless=new --disable-gpu --hide-scrollbars `
   --force-device-scale-factor=2 --window-size=1080,1080 `
   --screenshot="D:\personal-portfolio\posts\DDC-Services-Poster.png" `
-  "http://localhost:3000/poster"
+  "http://localhost:4224/poster"
 ```
 
 Gotchas:
 - If a capture lands while Next is **mid-recompile**, you'll get a 404 page or a blank
-  frame. Poll `http://localhost:3000/poster` and confirm the response body contains
+  frame. Poll `http://localhost:4224/poster` and confirm the response body contains
   expected text before screenshotting.
 - Kill stray headless Chrome processes between attempts if a capture produces no file.
 

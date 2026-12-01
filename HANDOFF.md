@@ -438,7 +438,7 @@ proxy.js                — Next proxy/middleware: routes lab.damiandc.com → /
 - **`dos.damiandc.com`** is a separate app (its own server block, `:3100`, own cert) — unrelated to the portfolio; leave it out of any `damiandc.com` cert/config commands.
 
 ### Lab subdomain (`proxy.js`)
-- `proxy.js` at the repo root maps the `lab.damiandc.com` host onto the `(lab)` route group: `/` → rewrite `/lab`; clean slug `/xray-hero` → rewrite `/lab/xray-hero` (canonical — **internal links are clean `/<slug>` hrefs from `lib/lab.js` `labHref()`**, so the visible URL never carries `/lab`); `/lab/*` served as-is (back-compat for old shared links only). On the main host, `/lab` and `/lab/*` rewrite to a non-route → styled 404, so the lab lives **only** on the subdomain (no redirect; nothing was shared). Dev: `lab.localhost:3000` mirrors the subdomain.
+- `proxy.js` at the repo root maps the `lab.damiandc.com` host onto the `(lab)` route group: `/` → rewrite `/lab`; clean slug `/xray-hero` → rewrite `/lab/xray-hero` (canonical — **internal links are clean `/<slug>` hrefs from `lib/lab.js` `labHref()`**, so the visible URL never carries `/lab`); `/lab/*` served as-is (back-compat for old shared links only). On the main host, `/lab` and `/lab/*` rewrite to a non-route → styled 404, so the lab lives **only** on the subdomain (no redirect; nothing was shared). Dev: `lab.localhost:4224` mirrors the subdomain.
 - `app/(lab)/layout.jsx` `metadataBase` points at `https://lab.damiandc.com`. The lab stays `noindex` and out of the sitemap — the subdomain move doesn't change its unlisted status.
 
 ---
@@ -588,11 +588,11 @@ A 1:1 (2160×2160 at 2×) services poster lives at `posts/DDC-Services-Poster.pn
 cd D:\personal-portfolio
 git checkout main
 npm.cmd run dev
-# http://localhost:3000 (or 3001 if 3000 is in use)
+# http://localhost:4224 (npm run dev pins port 4224)
 ```
 > Use `npm.cmd` not `npm` — PowerShell execution policy blocks the .ps1 shim
 
-> **Tests (V3):** `npm test` runs Vitest over the pure `lib/` modules (`tests/unit/`). `npm run e2e` runs Playwright (`e2e/`, desktop 1440×900 + mobile 390×844) against `next dev` on :3000 — it reuses a running dev server or starts one. First-visit loader tests retry: on a cold dev build the 2.5 s slow-load gate can legitimately skip the wave.
+> **Tests (V3):** `npm test` runs Vitest over the pure `lib/` modules (`tests/unit/`). `npm run e2e` runs Playwright (`e2e/`, desktop 1440×900 + mobile 390×844) against `next dev` on :4224 — it reuses a running dev server or starts one. First-visit loader tests retry: on a cold dev build the 2.5 s slow-load gate can legitimately skip the wave.
 
 > **Never run `npm run build` while `next dev` is running** — they share the `.next` folder; production manifests will clobber dev manifests, causing CSS 404s. If this happens: stop dev server → `rm -rf .next` → restart dev server.
 

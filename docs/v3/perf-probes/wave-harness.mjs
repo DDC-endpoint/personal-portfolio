@@ -5,7 +5,7 @@
 import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-const base = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
+const base = (process.argv[2] || "http://localhost:4224").replace(/\/$/, "");
 const throttle = Number(process.argv[3] || 1);
 const strip = (s) => s.replace(/^export (const|function|let)/gm, "$1").replace(/^export \{[^}]*\};?/gm, "").replace(/^import .*$/gm, "");
 const lib = strip(readFileSync("lib/portrait.js", "utf8")) + "\n" + strip(readFileSync("lib/decode.js", "utf8"));

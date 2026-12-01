@@ -19,7 +19,7 @@ import { NextResponse } from "next/server";
 //                              pages are noindex by meta instead)
 //   lab host   /sitemap.xml -> 404 (the main sitemap lists main-host pages)
 // Requires nginx to pass `proxy_set_header Host $host`.
-// "lab.localhost:3000" mirrors the lab host in dev.
+// "lab.localhost:4224" mirrors the lab host in dev.
 
 const LAB_HOST = "lab.damiandc.com";
 const LAB_ROBOTS = "User-Agent: *\nAllow: /\n";
