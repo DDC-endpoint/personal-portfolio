@@ -10,7 +10,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
-| Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 spec and plan written, not started:** Q1–Q9 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
+| Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 built:** Q1–Q9 plus the added Q4b, and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -59,9 +59,16 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01, end of session): round 2 is specced and planned; start building at Q1.**
+**Where it stopped (2026-12-01): round 2 is built; next is Damian's gate.**
+- Round 2 ran subagent-driven (ledger `.superpowers/sdd/plan-round2/progress.md`, git-ignored). Each task had a review and fix rounds; then a whole-branch review (opus) and one fix wave, re-reviewed clean.
+- Commits `101eb63`..`9a6d772` on `v5`, unpushed. Last full e2e: 816 passed, 1 known flake (services "mono buttons scramble") that passes alone. `npm test` 402 passed.
+- Added task **Q4b**: after Q3 the hero headset's depth-only occluder punched a headset-shaped hole in the arc (shared depth buffer). Fixed; the Stage comment records the trap.
+- The final review found the landed hero scene still redrew the canvas on every scroll below About (about 140 draws per 20 wheel ticks). Fixed: 0 draws at `#lens` and `#timeline`, with an e2e draw-count test.
+- **Damian's gate:** [`copy-review.md`](copy-review.md) has a "Round 2" section with every open call: the DDC letterforms, the big About lines (COPY DRAFT), the hold length, the viewfinder's timing and HUD copy, tier "none" getting the still strip, the phone hero centring, the LinkedIn mark, and the splash red `#D6334B`.
+- **After the gate,** in order: e2e hardening, the perf pass (its OBSERVE list is in the round-2 ledger: the Q8 mask animation, the scroll-path reads), `npm run contributions`, upgrade Next, then the launch PR.
+
+**Round 2 (for the record): what it changed.**
 - Damian looked at the round-1 build on the dev server and asked for round 2. His answers to three question rounds are in [`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md) (it wins over round 1 and `design.md`). The plan is [`plan-round2.md`](plan-round2.md), Q1–Q9, in order.
-- **Damian said: don't build yet; start from here after clearing the session.** When he says go, run it subagent-driven: `scripts/sdd-workspace docs/v5/plan-round2.md` prints `.superpowers/sdd/plan-round2`; its `progress.md` is the new ledger (pre-flight notes are already in it). Dispatch Q1 first.
 - What round 2 changes:
   - the hero minimises to a centred 4:5 card, Lando-style, and a "DDC" signature draws itself;
   - Selected Work cards go to 85%, with no spread-in;
