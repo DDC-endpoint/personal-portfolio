@@ -29,3 +29,15 @@ anyone's real signature.
   <https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts/EMS/OFL.txt>).
   The font file itself is not in this repository: the script fetches it from
   the pinned URL when it runs.
+
+## Icons
+
+### Social brand marks
+
+`components/SocialIcons.jsx` (the footer social pills) uses the LinkedIn,
+GitHub, Instagram and Discord marks from [Simple Icons](https://simpleicons.org),
+released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+GitHub, Instagram and Discord are from simple-icons 16.39.0; LinkedIn is from
+13.21.0, the last release that includes it. The paths are copied in; the package
+is not a dependency. The brand marks themselves remain the trademarks of their
+owners.
