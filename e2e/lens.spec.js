@@ -124,6 +124,8 @@ test("a wide screen: no frame button over a frame turned edge-on", async ({ page
   desktopOnly(info);
   await page.setViewportSize({ width: 1920, height: 955 });
   await toStrip(page);
+  // The scene's own rects (the hook is there, one per frame) to check against.
+  expect(await page.evaluate(() => document.querySelector("[data-lens-frame]").__lensRects?.().length)).toBe(10);
   for (const p of [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]) {
     await slideTo(page, p);
     const bad = await page.evaluate(() => {

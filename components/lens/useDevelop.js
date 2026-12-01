@@ -207,7 +207,8 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     // Near: the tile's section within a screen of the view. Leaving, it
     // settles once more where it ended up.
     const io = new IntersectionObserver(
-      ([e]) => {
+      (entries) => {
+        const e = entries[entries.length - 1]; // the latest, if several queued
         tile.near = e.isIntersecting;
         tile.settle = true;
         schedule();

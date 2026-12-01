@@ -90,7 +90,8 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
   // frame from its scroll writes, so this never reads the layout there.
   const shown = useRef(false);
   useEffect(() => {
-    const io = new IntersectionObserver(([e]) => {
+    const io = new IntersectionObserver((entries) => {
+      const e = entries[entries.length - 1]; // the latest, if several queued
       shown.current = e.isIntersecting;
       if (e.isIntersecting) invalidate();
     });
