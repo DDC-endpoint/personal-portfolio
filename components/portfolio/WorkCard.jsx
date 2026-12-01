@@ -8,14 +8,13 @@ import { onReveal } from "@/lib/motion";
 import ZoomLink, { ZoomCopy, ZoomShot } from "@/components/transition/ZoomLink";
 import { useArmed } from "@/components/transition/zoomState";
 
-// One /portfolio card (docs/v5/design.md § 8). Grid: a tall full-bleed shot
+// One /portfolio card (docs/v5/design.md § 8). Grid: a full-bleed 8:5 shot (the shape of Home's arc cards)
 // (the case study's hero) under a navy veil with the title, categories and a
 // "+" corner; the whole card is one link to /work/<slug>, a ZoomLink (Task 25:
 // its shot zooms into the case study's hero, and Back shrinks it home; the
 // card it comes back to is in place at once, not rising). It rises through a
 // mask wipe (a clip on [data-face], never glyph noise) as its row enters, never
-// before the curtain clears, staggered by its column in the row (`column`, set
-// by the grid). List mode lives in WorkList.jsx.
+// before the curtain clears, staggered by its column in the row. List mode lives in WorkList.jsx.
 //
 // An upcoming project (lib/projects.js → upcoming) has no case study: its
 // card is the same face with UpcomingBuild's build loop for the shot, under
@@ -25,9 +24,13 @@ import { useArmed } from "@/components/transition/zoomState";
 // text, the link and the image; the wipe's start state is hidden only under
 // the js: variant (app/(site)/globals.css).
 
+// The grid's columns now (3 from lg, 2 from md, 1 on phones; WorkGrid): a
+// card's stagger step is its place in its row.
+const columnsNow = () => (window.matchMedia("(min-width: 1024px)").matches ? 3 : window.matchMedia("(min-width: 768px)").matches ? 2 : 1);
+
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
-export default function WorkCard({ project: p, index, column }) {
+export default function WorkCard({ project: p, index }) {
   const rootRef = useRef(null);
   const armed = useArmed();
   const [landed, setLanded] = useState(() => armed === p.slug);
@@ -45,7 +48,7 @@ export default function WorkCard({ project: p, index, column }) {
         if (!e.isIntersecting) return;
         io.disconnect();
         off = onReveal(() => {
-          el.style.setProperty("--in-delay", `${delayFor(window.matchMedia("(min-width: 768px)").matches ? column : 0)}ms`);
+          el.style.setProperty("--in-delay", `${delayFor(index % columnsNow())}ms`);
           setLanded(true);
         });
       },
@@ -56,12 +59,12 @@ export default function WorkCard({ project: p, index, column }) {
       io.disconnect();
       off();
     };
-  }, [column]);
+  }, [index]);
 
   if (!isLive(p)) {
     return (
       <div ref={rootRef} data-work-card="" data-slug={p.slug} data-upcoming="" data-in={landed ? "" : undefined} className="group relative">
-        <div data-face="" className="relative aspect-[4/5] overflow-hidden bg-[#06142A]">
+        <div data-face="" className="relative aspect-[8/5] overflow-hidden bg-[#06142A]">
           {/* The loop above the caption, in the navy tokens of the face. */}
           <div className="tokens-dark absolute inset-x-0 top-0 h-3/5">
             <UpcomingBuild year={p.year} />
@@ -81,7 +84,7 @@ export default function WorkCard({ project: p, index, column }) {
         data-hover
         className="relative block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
       >
-        <div data-face="" className="relative aspect-[4/5] overflow-hidden bg-[#06142A]">
+        <div data-face="" className="relative aspect-[8/5] overflow-hidden bg-[#06142A]">
           <ZoomShot slug={p.slug}>
             <img
               src={shotsFor(p.slug).hero}
@@ -99,7 +102,7 @@ export default function WorkCard({ project: p, index, column }) {
           <span
             data-plus=""
             aria-hidden="true"
-            className="absolute right-4 top-4 grid h-9 w-9 place-items-center border border-[#F6F6F1]/70 bg-[#06142A]/40 font-mono backdrop-blur-sm text-lg leading-none text-[#F6F6F1]"
+            className="absolute right-3 top-3 grid h-8 w-8 place-items-center border border-[#F6F6F1]/70 bg-[#06142A]/40 font-mono backdrop-blur-sm text-lg leading-none text-[#F6F6F1]"
           >
             +
           </span>
@@ -114,8 +117,8 @@ function Caption({ p }) {
   return (
     <>
       <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#06142A]/90 via-[#06142A]/15 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 grid gap-2 p-5 md:p-6">
-        <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-[#F6F6F1]">{p.title}</h3>
+      <div className="absolute inset-x-0 bottom-0 grid gap-2 p-4 md:p-5">
+        <h3 className="font-display text-[clamp(24px,2.1vw,34px)] leading-[0.95] text-[#F6F6F1]">{p.title}</h3>
         <p data-tags className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F6F6F1]/80">
           {p.tags.slice(0, 2).join(" · ")}
           {p.tags.length ? " · " : ""}

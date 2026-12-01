@@ -23,7 +23,7 @@ import { getLenis, onLenis } from "@/lib/lenis";
 // What's on the page:
 // - [data-viewfinder] (data-shown "NN", data-blink while the blades are
 //   moving, data-focus="locked" once the photo has developed): the HUD round
-//   the photo: four focus brackets at its corners, a reticle over it, the AF
+//   the photo: four focus brackets at its corners, the AF
 //   mark and the "NN / 10" counter above, the exposure readout below.
 // - One button ([data-frame="NN"], with the photo window as [data-photo], so
 //   the Viewer opens from it and closes into it) that opens the Viewer on the
@@ -387,16 +387,6 @@ export default function Viewfinder({ onOpen, restoring }) {
                 <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />
                 <Image ref={imgRef} src={f.src} alt={`${f.caption}, ${f.month}`} fill sizes={SIZES} draggable={false} className="object-cover" />
               </span>
-              {/* The reticle: wide and faint while the photo develops, closing
-                  in on the middle as it locks (and on hover). */}
-              <svg
-                data-hud-reticle=""
-                aria-hidden="true"
-                viewBox="0 0 40 40"
-                className="pointer-events-none absolute left-1/2 top-1/2 size-[22%] -translate-x-1/2 -translate-y-1/2 scale-125 fill-none stroke-electric opacity-60 transition-[transform,opacity] duration-500 [stroke-width:1.5] [vector-effect:non-scaling-stroke] group-hover:scale-90 group-data-[focus=locked]/vf:scale-100 group-data-[focus=locked]/vf:opacity-100"
-              >
-                <path d="M0 10V0h10M30 0h10v10M40 30v10H30M10 40H0V30" vectorEffect="non-scaling-stroke" />
-              </svg>
               {/* The shutter's two blades, meeting in the middle. */}
               <span ref={shutterRef} data-shutter="" aria-hidden="true" className="pointer-events-none absolute inset-0">
                 <span style={{ transform: "scaleY(0)" }} className="absolute inset-x-0 top-0 h-1/2 origin-top bg-ink dark:bg-ivory" />

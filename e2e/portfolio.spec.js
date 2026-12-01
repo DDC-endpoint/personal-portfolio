@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
 
-// /portfolio, V5 (docs/v5/design.md § 8): "Work (08)" and an offset two-column
-// grid of tall cards. Nothing here is pinned or late-laying-out (no arc, no
+// /portfolio, V5 (docs/v5/design.md § 8): "Work (08)" and a grid of 8:5 cards
+// (the shape of Home's arc cards): three columns on desktop, two on tablet, one
+// on a phone. Nothing here is pinned or late-laying-out (no arc, no
 // Lens), so layoutSettled() isn't needed: the grid's height is final once the
 // page has hydrated (`ready`).
 const TITLES = [
@@ -40,7 +41,6 @@ async function delays(page) {
   }
   return out;
 }
-const rightCol = (page) => page.locator('[data-work] > [data-col="1"]');
 
 test("the heading reads Work (08), and the count follows the filter", async ({ page }) => {
   await page.goto("/portfolio");
@@ -88,7 +88,7 @@ test("eight cards, newest first, each linking to /work/<slug> with its zoom shot
   expect(hrefs[5]).toBe("/work/portfolio");
   const zooms = await cards(page).evaluateAll((els) => els.map((el) => el.querySelector("[data-zoom]")?.dataset.zoom));
   expect(zooms).toEqual(hrefs.map((h) => h.replace("/work/", "")));
-  // A card is a tall full-bleed shot with its title, categories and "+".
+  // A card is a full-bleed shot with its title, categories and "+".
   const aloys = cardOf(page, "Aloys Travels");
   // shotsFor(): hero.webp in a build; `next dev` has no asset map, so it falls back to the home shot.
   await expect(aloys.locator("img")).toHaveAttribute("src", /^\/projects\/aloys-travels(\/hero)?\.webp(\?v=\w+)?$/);
@@ -96,46 +96,44 @@ test("eight cards, newest first, each linking to /work/<slug> with its zoom shot
   await expect(aloys.locator("[data-plus]")).toHaveText("+");
 });
 
-test("desktop: two columns, the right one offset and shifting with scroll", async ({ page, isMobile }) => {
+const columns = (page) => cards(page).evaluateAll((els) => new Set(els.map((el) => Math.round(el.getBoundingClientRect().left))).size);
+const ratios = (page) => cards(page).evaluateAll((els) => els.map((el) => { const r = el.querySelector("[data-face]").getBoundingClientRect(); return r.width / r.height; }));
+
+test("desktop: three columns of 8:5 cards, rows aligned, stagger 0/110/220", async ({ page, isMobile }) => {
   test.skip(isMobile, "desktop layout");
   await page.goto("/portfolio");
   await ready(page);
-  const xs = await cards(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
-  expect(new Set(xs).size).toBe(2);
-  // The static offset: the right column starts about 18vh lower than the left.
-  const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).offsetTop));
-  // (offsetTop: the scroll shift's transform doesn't count.)
-  expect(Math.abs(tops[1] - tops[0] - 0.18 * 900)).toBeLessThan(6);
-  // The stagger: the left column's cards carry 0, the right column's one step.
-  expect(await delays(page)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i % 2 ? "110ms" : "0ms")));
-  await page.evaluate(() => scrollTo(0, 0));
-  const transform = () => rightCol(page).first().evaluate((el) => getComputedStyle(el).transform);
-  const before = await transform();
-  await page.mouse.move(700, 500);
-  for (let i = 0; i < 8; i++) {
-    await page.mouse.wheel(0, 300);
-    await page.waitForTimeout(60);
-  }
-  await expect.poll(transform, { timeout: 4000 }).not.toBe(before);
-  // The left column never moves.
-  const left = await page.locator('[data-work] > [data-col="0"]').first().evaluate((el) => getComputedStyle(el).transform);
-  expect(left).toBe("none");
+  expect(await columns(page)).toBe(3);
+  // Home's arc card shape (CARD 2 x 1.25), and small enough to see a row at once.
+  for (const r of await ratios(page)) expect(Math.abs(r - 1.6)).toBeLessThan(0.02);
+  const h = await cards(page).first().evaluate((el) => el.getBoundingClientRect().height);
+  expect(h).toBeLessThan(900 * 0.6);
+  // No offset: a row's cards share a top.
+  const tops = await cards(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top + scrollY)));
+  expect(tops[0]).toBe(tops[1]);
+  expect(tops[1]).toBe(tops[2]);
+  expect(tops[3]).toBeGreaterThan(tops[2]);
+  // The stagger: a card's place in its row (0, 110, 220 ms).
+  expect(await delays(page)).toEqual([0, 1, 2, 0, 1, 2, 0, 1].map((c) => `${c * 110}ms`));
 });
 
-test("mobile: one column, no shift", async ({ page, isMobile }) => {
+test("tablet: two columns of 8:5 cards", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop browser, resized");
+  await page.setViewportSize({ width: 900, height: 1000 });
+  await page.goto("/portfolio");
+  await ready(page);
+  expect(await columns(page)).toBe(2);
+  for (const r of await ratios(page)) expect(Math.abs(r - 1.6)).toBeLessThan(0.02);
+  expect(await delays(page)).toEqual([0, 1, 0, 1, 0, 1, 0, 1].map((c) => `${c * 110}ms`));
+});
+
+test("mobile: one column of 8:5 cards, no stagger", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone layout");
   await page.goto("/portfolio");
   await ready(page);
-  const xs = await cards(page).evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
-  expect(new Set(xs).size).toBe(1);
-  // No offset, and no stagger either: the cards' delays are all 0.
-  const tops = await page.evaluate(() => [0, 1].map((c) => document.querySelector(`[data-work] > [data-col="${c}"]`).getBoundingClientRect().top));
-  const h = await cards(page).first().evaluate((el) => el.getBoundingClientRect().height);
-  expect(tops[1] - tops[0]).toBeLessThan(h + 0.07 * 844 + 4); // just the row gap, no 18vh extra
+  expect(await columns(page)).toBe(1);
+  for (const r of await ratios(page)) expect(Math.abs(r - 1.6)).toBeLessThan(0.02);
   expect(await delays(page)).toEqual(Array(8).fill("0ms"));
-  await page.evaluate(() => scrollTo(0, 900));
-  await page.waitForTimeout(300);
-  expect(await rightCol(page).first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");
 });
 
 test("the first row lands only as the curtain lifts", async ({ page }) => {
@@ -405,19 +403,13 @@ test("desktop list: categories are not clipped at 1440", async ({ page, isMobile
   expect(clipped).toEqual([]);
 });
 
-test("reduced motion: cards shown without the wipe, no column shift", async ({ page, isMobile }) => {
+test("reduced motion: cards shown without the wipe", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/portfolio");
   await ready(page);
   for (const t of TITLES) {
     await expect(cardOf(page, t).locator("[data-face]")).toHaveCSS("clip-path", "none");
     await expect(cardOf(page, t)).toBeVisible();
-  }
-  if (!isMobile) {
-    await page.mouse.move(700, 500);
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(500);
-    expect(await rightCol(page).first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");
   }
   await chip(page, "Concept").click();
   await expect(cards(page).locator("h3")).toHaveText(["Kahatagaha Graphite"]);
@@ -484,8 +476,8 @@ test("a card whose top an instant jump skipped still reveals within 1.5 s", asyn
   await page.goto("/portfolio");
   await ready(page);
   await page.waitForTimeout(2500);
-  // a card well down the grid (the last ones end above the viewport at the page's max scroll)
-  const last = cardOf(page, "Kahatagaha Graphite");
+  // a card well down the grid (the last row, three columns wide)
+  const last = cardOf(page, "ai-studio");
   await expect(last).not.toHaveAttribute("data-in", "");
   // land with the card's top above the viewport and its body in view
   await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().bottom - 80));

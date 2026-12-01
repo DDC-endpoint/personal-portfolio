@@ -71,7 +71,8 @@ test("one photo at a time, in a viewfinder HUD: focus brackets, an exposure read
   await expect(shot(page)).toHaveAttribute("data-frame", "01");
   await expect(shot(page).locator("[data-photo] img")).toHaveCount(1);
   await expect(vf(page).locator("[data-hud-bracket]")).toHaveCount(4);
-  await expect(vf(page).locator("[data-hud-reticle]")).toBeVisible();
+  await expect(vf(page).locator("[data-hud-reticle]")).toHaveCount(0); // no centre focus target
+  await expect(vf(page).locator("[data-hud-af]")).toBeVisible();
   await expect(vf(page).locator("[data-hud-exposure]")).toBeVisible();
   await expect(counter(page)).toHaveText("01 / 10");
   await expect(counter(page)).toBeVisible();

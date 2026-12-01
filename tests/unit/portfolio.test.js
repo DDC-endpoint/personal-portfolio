@@ -1,4 +1,4 @@
-import { columnShift, delayFor, filterProjects } from "@/lib/portfolio";
+import { delayFor, filterProjects } from "@/lib/portfolio";
 import { portfolioGraph, ID } from "@/lib/structuredData";
 import { SITE } from "@/lib/site";
 import { PAGES } from "@/lib/pageTransition";
@@ -45,11 +45,4 @@ test("portfolioGraph: a CollectionPage whose ItemList is the eight live sites", 
 
 test("/portfolio is one of the transition's pages", () => {
   expect(PAGES).toContain("/portfolio");
-});
-
-test("columnShift: the left column stays, the right one rises 0.18 vh over the grid", () => {
-  expect(columnShift(0.5, 1, 1000)).toBe(-90);
-  expect(columnShift(0.5, 0, 1000)).toBe(0);
-  expect(columnShift(0, 1, 1000)).toBe(0);
-  expect(columnShift(1, 1, 900)).toBeCloseTo(-162);
 });
