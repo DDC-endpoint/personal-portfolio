@@ -137,59 +137,75 @@
 
 }
 
-/* The ink flood (ThemeToggle): the old theme stays put as a still snapshot,
-   and the new one floods over it through an ink-blot mask that grows out of
-   the toggle (the mask's size and position are animated from JS). The colour
-   transitions are frozen meanwhile, so the new snapshot is the final theme
-   instead of a 0.45s fade happening inside the ink. */
-html.ink-switch *,
-html.ink-switch *::before,
-html.ink-switch *::after { transition: none !important; }
-html.ink-switch::view-transition-old(root),
-html.ink-switch::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-html.ink-switch::view-transition-new(root) {
-  mask-image: var(--ink-mask);
-  mask-repeat: no-repeat;
-  mask-size: 0 0;
+/* The CRT channel flick (ThemeToggle): the old theme collapses into a bright
+   line across the screen's centre, a frame of static fills the tube, and the
+   new theme springs back open from the line with a small overshoot. 450 ms,
+   blue and white only. It is all View Transition pseudo-elements, so nothing
+   is added to the page:
+     - old(root) squashes (an accelerating ease: a fast collapse) and turns
+       white as it thins (contrast(0) flattens it, brightness lifts it);
+     - group(root) blooms an electric glow round the line;
+     - ::view-transition is the tube behind both: deep blue, and for ~35 ms,
+       while neither snapshot shows, static (an SVG feTurbulence tile the
+       browser rasterises once) under scanlines, shifted once mid-burst;
+     - new(root) opens from the line, overshoots (scaleY 1.045, then 0.99)
+       and settles, its whiteness fading as it opens.
+   The colour transitions are frozen meanwhile, so the new snapshot is the
+   final theme, not a 0.45s fade happening inside the flick. Reduced motion
+   gets no flick, only theme-cut: the same freeze, so the switch is a cut. */
+html.crt-switch *,
+html.crt-switch *::before,
+html.crt-switch *::after,
+html.theme-cut *,
+html.theme-cut *::before,
+html.theme-cut *::after { transition: none !important; }
+html.crt-switch::view-transition {
+  background-color: #020a1c;
+  background-size: 4px 4px, 320px 320px;
+  animation: crt-static 450ms steps(1, end) both;
 }
-
-/* The flood's moving edge (ThemeToggle, Q8): CRT scanlines and a red/blue
-   split riding the blot's own edge for ~0.65s. A real element with its own
-   view-transition name, so it paints above the root snapshot; JS adds it for
-   the switch and removes it when its fade ends. Two full-viewport layers (red
-   and electric) are each masked by the blot at two sizes, exclusive-or'd into
-   a band a fixed ~15-30 px wide just inside the flood's edge; the red band
-   runs a few px ahead, so a red fringe leads the electric band all round the
-   wave. JS animates their mask size and position from the flood's own
-   samples. The scanlines (2 px on, 2 px off) are a static mask on the holder.
-   Only mask and opacity animate. */
-.ink-edge {
-  --splash-red: #D6334B; /* Damian's gate: splash red */
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  view-transition-name: ink-edge;
-  -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 2px, transparent 2px 4px);
-  mask-image: repeating-linear-gradient(0deg, #000 0 2px, transparent 2px 4px);
+html.crt-switch::view-transition-group(root) { animation: crt-bloom 450ms linear both; }
+html.crt-switch::view-transition-old(root),
+html.crt-switch::view-transition-new(root) { mix-blend-mode: normal; transform-origin: 50% 50%; }
+html.crt-switch::view-transition-old(root) { animation: crt-off 450ms linear both; }
+html.crt-switch::view-transition-new(root) { animation: crt-on 450ms linear both; }
+@keyframes crt-off {
+  0% { transform: scale(1, 1); filter: contrast(1) brightness(1); opacity: 1; animation-timing-function: cubic-bezier(0.7, 0, 0.95, 0.4); }
+  30% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3); }
+  38% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 1; }
+  38.01%, 100% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 0; }
 }
-.ink-edge-ring {
-  position: absolute;
-  inset: 0;
-  -webkit-mask-image: var(--ink-mask), var(--ink-mask);
-  mask-image: var(--ink-mask), var(--ink-mask);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: 0 0, 0 0;
-  mask-size: 0 0, 0 0;
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+@keyframes crt-on {
+  0%, 46% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 0; }
+  46.01% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.8, 0.35, 1); }
+  64% { filter: contrast(1) brightness(1.2); }
+  78% { transform: scale(1, 1.045); animation-timing-function: ease-in-out; }
+  90% { transform: scale(1, 0.99); animation-timing-function: ease-out; }
+  100% { transform: scale(1, 1); filter: contrast(1) brightness(1); opacity: 1; }
 }
-.ink-edge-red { background: var(--splash-red); }
-.ink-edge-blue { background: var(--electric); }
-html.ink-switch::view-transition-group(ink-edge),
-html.ink-switch::view-transition-old(ink-edge),
-html.ink-switch::view-transition-new(ink-edge) { animation: none; mix-blend-mode: normal; }
-html.ink-switch::view-transition-old(ink-edge) { display: none; }
+@keyframes crt-bloom {
+  0%, 18% { filter: drop-shadow(0 0 0 rgb(var(--c-electric) / 0)) drop-shadow(0 0 0 rgb(var(--c-electric) / 0)); }
+  30% { filter: drop-shadow(0 0 4px rgb(var(--c-electric))) drop-shadow(0 0 16px rgb(var(--c-electric) / 0.7)); }
+  38% { filter: drop-shadow(0 0 6px rgb(var(--c-electric))) drop-shadow(0 0 28px rgb(var(--c-electric))); }
+  46% { filter: drop-shadow(0 0 5px rgb(var(--c-electric))) drop-shadow(0 0 22px rgb(var(--c-electric) / 0.8)); }
+  62%, 100% { filter: drop-shadow(0 0 0 rgb(var(--c-electric) / 0)) drop-shadow(0 0 0 rgb(var(--c-electric) / 0)); }
+}
+@keyframes crt-static {
+  0% { background-image: none; }
+  38% {
+    background-image: repeating-linear-gradient(0deg, rgb(2 10 28 / 0.55) 0 2px, transparent 2px 4px), var(--crt-noise);
+    background-position: 0 0, 0 0;
+  }
+  42% {
+    background-image: repeating-linear-gradient(0deg, rgb(2 10 28 / 0.55) 0 2px, transparent 2px 4px), var(--crt-noise);
+    background-position: 0 2px, 67px 101px;
+  }
+  46%, 100% { background-image: none; }
+}
+/* The static: white specks on a blue cast, from turbulence's red channel. */
+:root {
+  --crt-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.95 0 0 0 0 1 3.2 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' fill='%23143b8f'/%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 
 /* The card → case-study zoom (components/transition/ZoomLink.jsx, Task 25):
    a card's shot and its case study's hero share one view-transition name,
