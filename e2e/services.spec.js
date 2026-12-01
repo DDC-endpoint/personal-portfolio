@@ -252,7 +252,8 @@ test("recent work: five rows in order with the right links", async ({ page }) =>
     await expect(links.nth(i)).toHaveAttribute("target", "_blank");
     await expect(links.nth(i)).toHaveAttribute("rel", /noopener/);
   }
-  await expect(links.first()).toHaveAttribute("aria-label", "This Portfolio, 2026 (portfolio home)");
+  await expect(links.first()).toContainText("This Portfolio, 2026 (portfolio home)");
+  await expect(links.nth(3)).toContainText("Aloys Travels, 2026 (opens in a new tab)");
   // Every shot links to its case study (the zoom), hidden from keyboards and
   // screen readers as a duplicate of the text link.
   const shots = page.locator("#recent a[data-row-frame]");
@@ -328,7 +329,7 @@ test.describe("recent work (desktop)", () => {
     }
   });
 
-  test("the text side shows without hover, and hover doesn't lift or shadow", async ({ page }) => {
+  test("the text side shows without hover", async ({ page }) => {
     await page.goto("/services");
     const row = workCards(page).nth(3);
     await row.scrollIntoViewIfNeeded();
@@ -336,28 +337,76 @@ test.describe("recent work (desktop)", () => {
     await expect(row.locator("[data-row-blurb]")).toBeVisible();
     await expect.poll(() => row.locator("[data-row-blurb]").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
     await expect(row.getByText("Travel site")).toBeVisible();
-    const frame = row.locator("[data-row-frame]");
-    const look = () => frame.evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el.firstElementChild).boxShadow].join(" | "));
-    const before = await look();
-    const box = await frame.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.waitForTimeout(700);
-    expect(await look()).toBe(before);
   });
 
-  test("the Visit link draws its underline and nudges its arrow on hover", async ({ page }) => {
+  test("each row's Visit link is the electric pill, as on the case studies", async ({ page }) => {
     await page.goto("/services");
+    await expect(page.locator("#recent [data-visit-live]")).toHaveCount(5);
     const link = rowLinks(page).nth(3);
-    await link.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, 5);
-    const look = () =>
-      link.evaluate((el) => [getComputedStyle(el).backgroundSize, getComputedStyle(el.querySelector("[data-arrow]")).translate].join(" | ")); // Tailwind 4 moves with `translate`
-    const rest = await look();
-    expect(rest).toMatch(/^0% 1px \| none$/);
-    await link.hover();
-    await expect.poll(look).toMatch(/^100% 1px \| (?!none)/);
+    await expect(link).toHaveAttribute("data-visit-live", "");
+    await expect(link).toContainText("Visit live");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link.locator(".sr-only")).toHaveText(/opens in a new tab/);
+    expect(await link.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(37, 99, 235)");
+    // the portfolio's own row stays in this tab
+    await expect(rowLinks(page).first()).toContainText("See the portfolio");
+    await expect(rowLinks(page).first()).not.toHaveAttribute("target", /.*/);
   });
 
+  test("a shot is at most 55% of the viewport height at 1440x900", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/services");
+    for (let i = 0; i < 5; i++) {
+      const box = await workCards(page).nth(i).locator("[data-tilt-host]").boundingBox();
+      expect(box.height).toBeLessThanOrEqual(900 * 0.55);
+    }
+  });
+
+  test("hover tilts the frame toward the cursor (max 6deg) and lifts it, then settles back", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const tilt = row.locator("[data-tilt]");
+    const host = row.locator("[data-tilt-host]");
+    const tf = () => tilt.evaluate((el) => getComputedStyle(el).transform);
+    expect(await tf()).toBe("none");
+    const box = await host.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.15);
+    await expect.poll(tf).toMatch(/^matrix3d/);
+    // transform comes from the inline style: rotateY positive (right), rotateX positive (cursor above)
+    const inline = await tilt.evaluate((el) => el.style.transform);
+    const [rx, ry] = [/rotateX\((-?[\d.]+)deg\)/, /rotateY\((-?[\d.]+)deg\)/].map((r) => Number(inline.match(r)[1]));
+    expect(ry).toBeGreaterThan(0);
+    expect(rx).toBeGreaterThan(0);
+    expect(Math.max(Math.abs(rx), Math.abs(ry))).toBeLessThanOrEqual(6);
+    expect(inline).toMatch(/translate3d\(0(px)?, -8px, 0(px)?\)/); // a lift
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.85);
+    await expect.poll(async () => Number((await tilt.evaluate((el) => el.style.transform)).match(/rotateY\((-?[\d.]+)deg\)/)[1])).toBeLessThan(0);
+    await page.mouse.move(5, 5);
+    await expect.poll(tf).toBe("none");
+  });
+
+  test("reduced motion: the frame never tilts", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.15);
+    await page.waitForTimeout(600);
+    expect(await row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  });
+
+  test("keyboard focus on a Visit pill lifts its frame without a tilt", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(2);
+    await row.scrollIntoViewIfNeeded();
+    await rowLinks(page).nth(1).focus();
+    await page.keyboard.press("Tab"); // focus-visible needs a key
+    await expect(rowLinks(page).nth(2)).toBeFocused();
+    await expect.poll(() => row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toMatch(/^matrix\(1, 0, 0, 1, 0, -8\)/);
+  });
   test("keyboard reaches every row's link in order, and Enter opens it", async ({ page }) => {
     await page.goto("/services");
     await page.locator("#recent a.link-line").first().focus();
@@ -782,4 +831,55 @@ test("the last price card rises after an instant jump past its top", async ({ pa
   await expect(last).not.toHaveAttribute("data-in", "");
   await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().top + 30));
   await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
+});
+
+// Revisions R9: the overlap guard. No two rows' boxes, no row's text and shot,
+// and no row and the neighbouring section may intersect at any scroll step.
+for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]]) {
+  test(`recent work: nothing overlaps while scrolling at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/services");
+    await expect(workCards(page)).toHaveCount(5);
+    const [top, height] = await page.evaluate(() => {
+      const r = document.querySelector("#recent");
+      return [r.getBoundingClientRect().top + scrollY, r.offsetHeight];
+    });
+    const hits = new Set();
+    for (let y = top - h; y < top + height + 200; y += 110) {
+      await page.evaluate((y) => scrollTo(0, y), y);
+      const found = await page.evaluate(() => {
+        const ov = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const rec = document.querySelector("#recent");
+        const rows = [...rec.querySelectorAll("[data-card]")];
+        const out = [];
+        const rects = rows.map((r) => r.getBoundingClientRect());
+        for (let i = 0; i < rows.length; i++) {
+          for (let j = i + 1; j < rows.length; j++) if (ov(rects[i], rects[j])) out.push(`row${i}~row${j}`);
+          for (const nb of [rec.previousElementSibling, rec.nextElementSibling]) {
+            if (nb && ov(rects[i], nb.getBoundingClientRect())) out.push(`row${i}~${nb.id || nb.tagName}`);
+          }
+          const f = rows[i].querySelector("[data-tilt-host]").getBoundingClientRect();
+          const t = rows[i].querySelector("[data-row-title]").getBoundingClientRect();
+          const l = rows[i].querySelector("[data-row-link]").getBoundingClientRect();
+          if (ov(f, t) || ov(f, l)) out.push(`row${i} shot~text`);
+        }
+        return out;
+      });
+      found.forEach((f) => hits.add(f));
+    }
+    expect([...hits]).toEqual([]);
+  });
+}
+
+test.describe("recent work on touch", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("the frame stays still", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.2);
+    await page.waitForTimeout(500);
+    expect(await row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  });
 });

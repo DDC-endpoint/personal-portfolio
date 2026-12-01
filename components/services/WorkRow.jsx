@@ -2,6 +2,8 @@
 import { useId } from "react";
 import BrowserFrame from "../projects/BrowserFrame";
 import Enter from "../case/Enter";
+import VisitLive from "../case/VisitLive";
+import TiltFrame from "./TiltFrame";
 import ZoomLink, { ZoomShot } from "../transition/ZoomLink";
 import { shotsFor } from "@/lib/caseStudies";
 
@@ -16,7 +18,7 @@ import { shotsFor } from "@/lib/caseStudies";
 // the view-transition name (ZoomShot), as on /portfolio's cards. The text link
 // still visits the live site. The screenshot's link is a duplicate of it, so
 // it is hidden from keyboards and screen readers, and the text link is the
-// keyboard's stop. Nothing lifts or casts a moving shadow. The text side
+// keyboard's stop. The frame tilts toward the cursor and lifts (TiltFrame; still with reduced motion and on touch). The text side
 // always shows. Reduced motion and no JS: the screenshot shows outright.
 
 export default function WorkRow({ project: p, index, linkNote }) {
@@ -27,7 +29,7 @@ export default function WorkRow({ project: p, index, linkNote }) {
   return (
     <article
       data-card={index}
-      className="grid grid-cols-1 items-center gap-y-8 border-t border-rule py-14 first:border-t-0 first:pt-0 md:grid-cols-12 md:gap-x-14 md:py-12"
+      className="group/row grid grid-cols-1 items-center gap-y-8 border-t border-rule py-14 first:border-t-0 first:pt-0 md:grid-cols-12 md:gap-x-14 md:py-12"
     >
       <ZoomLink
         slug={p.slug}
@@ -37,6 +39,7 @@ export default function WorkRow({ project: p, index, linkNote }) {
         data-row-frame
         className={`block md:col-span-6 ${flip ? "md:order-2 md:col-start-7" : ""}`}
       >
+        <TiltFrame end={flip}>
         <BrowserFrame domain={p.domain}>
           <Enter kind="mask" zoom={p.slug} className="absolute inset-0">
             <ZoomShot slug={p.slug}>
@@ -52,6 +55,7 @@ export default function WorkRow({ project: p, index, linkNote }) {
             </ZoomShot>
           </Enter>
         </BrowserFrame>
+        </TiltFrame>
       </ZoomLink>
 
       <div className={`md:col-span-5 ${flip ? "md:col-start-1 md:row-start-1" : "md:col-start-8"}`}>
@@ -72,24 +76,16 @@ export default function WorkRow({ project: p, index, linkNote }) {
         <p id={blurbId} data-row-blurb className="mt-4 max-w-md text-base md:text-lg leading-relaxed text-ink-soft">
           {p.blurb}
         </p>
-        <a
+        <VisitLive
           href={p.href}
-          {...external}
+          newTab={!p.self}
+          label={p.self ? "See the portfolio" : "Visit live"}
+          arrow={p.self ? "→" : "↗"}
+          srText={` ${p.title}, ${p.year} ${linkNote ?? (p.self ? "(back to top)" : "(opens in a new tab)")}`}
           data-row-link
-          data-hover
-          aria-label={`${p.title}, ${p.year} ${linkNote ?? (p.self ? "(back to top)" : "(opens in a new tab)")}`}
           aria-describedby={blurbId}
-          className="group/link mt-6 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-electric link-line rounded-sm outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
-        >
-          {p.self ? "See the portfolio" : "Visit the site"}
-          <span
-            data-arrow
-            aria-hidden="true"
-            className={`transition-transform duration-500 ${p.self ? "group-hover/link:translate-x-1" : "group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5"}`}
-          >
-            {p.self ? "→" : "↗"}
-          </span>
-        </a>
+          className="mt-6"
+        />
       </div>
     </article>
   );
