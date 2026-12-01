@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CARD_RADIUS, EXIT, SINK, nameSink, SIGN_CLEAR, SIGN_MS, exitAt, exitProgress, isLanded, layerAt, layerFrame, strokeTimes } from "../../lib/heroExit.js";
+import { CARD_RADIUS, EXIT, SINK, nameSink, SIGN_CLEAR, SIGN_MS, exitAt, exitEndOffset, exitProgress, isLanded, layerAt, layerFrame, strokeTimes } from "../../lib/heroExit.js";
 
 describe("exitAt", () => {
   it("is the hero at rest at p 0", () => {
@@ -75,6 +75,16 @@ describe("exitProgress", () => {
     expect(exitProgress(-20, 0, 820)).toBe(0);
     expect(exitProgress(2000, 0, 820)).toBe(1);
     expect(exitProgress(10, 0, 0)).toBe(0);
+  });
+});
+
+describe("exitEndOffset", () => {
+  it("is the pin's sticky top at the default root font (5rem = the nav offset)", () => {
+    expect(exitEndOffset(80, 80)).toBe(80);
+  });
+  it("never less than the nav offset, so a link to #about still lands", () => {
+    expect(exitEndOffset(60, 80)).toBe(80);
+    expect(exitEndOffset(96, 80)).toBe(96);
   });
 });
 

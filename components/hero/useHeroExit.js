@@ -2,7 +2,8 @@
 import { useEffect } from "react";
 import { getLenis, onLenis } from "@/lib/lenis";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-import { SIGN_CLEAR, SINK, exitAt, exitProgress, isLanded, layerAt, layerFrame, nameSink, strokeTimes } from "@/lib/heroExit";
+import { NAV_OFFSET } from "@/lib/scrollTarget";
+import { SIGN_CLEAR, SINK, exitAt, exitEndOffset, exitProgress, isLanded, layerAt, layerFrame, nameSink, strokeTimes } from "@/lib/heroExit";
 
 // The hero's exit, scrubbed by the scroll (lib/heroExit.js holds the windows
 // and the geometry; round 2 spec § 1): the HUD fades, the headset draws down
@@ -93,7 +94,7 @@ export function useHeroExit(ref, exit) {
       m.geo = null;
       if (!el.stage || !runway || !pin || !target) return;
       const stickyTop = parseFloat(getComputedStyle(pin).top) || 0;
-      m.end = runway.getBoundingClientRect().top + y - stickyTop;
+      m.end = runway.getBoundingClientRect().top + y - exitEndOffset(stickyTop, NAV_OFFSET);
       const s = el.stage.getBoundingClientRect();
       const c = target.getBoundingClientRect();
       const p = pin.getBoundingClientRect();

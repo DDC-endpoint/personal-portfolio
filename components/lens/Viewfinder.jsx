@@ -271,7 +271,13 @@ export default function Viewfinder({ onOpen, restoring }) {
       last.p = p;
       api.current?.want(frameAt(p, COUNT));
     };
-    const onScroll = () => read();
+    // The scroll only matters near the pin: within a screen of the track
+    // (with a screen of margin) each scroll step reads it; far from it none
+    // does (a resize still re-reads, and coming near reads once).
+    let nearPin = false;
+    const onScroll = () => {
+      if (nearPin) read();
+    };
     const onResize = () => read(true);
     let off = null;
     const follow = (lenis) => {
@@ -289,10 +295,19 @@ export default function Viewfinder({ onOpen, restoring }) {
     ro.observe(frameRef.current);
     ro.observe(document.body);
     window.addEventListener("resize", onResize);
+    const io = new IntersectionObserver(
+      ([e]) => {
+        nearPin = e.isIntersecting;
+        if (nearPin) read();
+      },
+      { rootMargin: "100% 0px 100% 0px" }
+    );
+    io.observe(trackRef.current);
     read(true);
     return () => {
       off?.();
       offLenis();
+      io.disconnect();
       ro.disconnect();
       window.removeEventListener("resize", onResize);
     };
