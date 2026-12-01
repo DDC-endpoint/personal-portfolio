@@ -155,7 +155,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 - StageCanvas invalidates on every Lenis scroll while the stage is on screen.
 - Load-sensitive e2e: `hero:144`, `chapters:285`, `stage:69`, the arc drag test, and the 0.94 s cover test.
 - From the final review:
-  - Lenis scroll handlers mix layout reads and style writes in the same tick (hero exit, SelectedWork, LensCollage, Mosaic, WorkGrid).
+  - Lenis scroll handlers mix layout reads and style writes in the same tick (hero exit, SelectedWork, Viewfinder, Mosaic, WorkGrid).
   - The chapter switch sets `transition` on every element under `body > *` for 600 ms.
   - Every redraw runs all three scenes' `useFrame`, and each reads `getBoundingClientRect`.
   - The `#work` long task is most likely the lazy shader compile, so prewarm with `compile`/`compileAsync` on idle (arc and Lens).
@@ -191,7 +191,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
   - on phones, taps plus a "TAP TO PLAY" hint.
   - The headset never turns.
 - **Glyph noise is for text only.** Headings use the electric cursor wipe. Images and cards use block or mask wipes.
-- **3D (react-three-fiber) in three places:** the headset, the Selected Work arc shelf and the Lens collage. It's one canvas, and weak phones automatically get the still and flat versions.
+- **3D (react-three-fiber) in two places:** the hero headset and the Selected Work arc shelf (the Lens is a DOM viewfinder since round 2). It's one canvas, and weak phones automatically get the still and flat versions.
 - **Chapter colours** ease ivory ↔ navy. The footer card sits on ivory.
 - **Every project gets a `/work/<slug>` case study,** 8 in all. Spades Solutions gets a full page even though it isn't launched (Damian), and ai-studio is now live at `studio.damiandc.com`. Cards zoom into the pages with React `<ViewTransition>`.
 

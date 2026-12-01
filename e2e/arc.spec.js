@@ -276,7 +276,7 @@ test.describe("desktop", () => {
     await settle(page);
     await scrollToProgress(page, 0);
     await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
-    // The fan-out has landed.
+    // The arc has drawn its first frame on screen (data-arc-arrived).
     await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 5000 });
     const frame = await page.locator("#work [data-arc-frame]").boundingBox();
     // The camera looks at the centre card: it sits in the middle of the frame.
