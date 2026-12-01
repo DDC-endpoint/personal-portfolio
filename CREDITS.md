@@ -17,8 +17,13 @@ is not anyone's real signature.
   <https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts/EMS/EMSAllure.svg>
 - **Allura**, the typeface it derives from: Rob Leuschke,
   [TypeSETit](http://www.typesetit.com). <https://fonts.google.com/specimen/Allura>
+  Its copyright line, as Google Fonts' `ofl/allura/OFL.txt` and `METADATA.pb`
+  give it: "Copyright 2010 The Allura Project Authors
+  (https://github.com/googlefonts/allura)". (EMS Allure's own file names its
+  designers in its metadata and carries no separate copyright line.)
 - **Licence**: both are under the
   [SIL Open Font License, Version 1.1](https://openfontlicense.org/open-font-license-official-text/)
-  (the collection's copy: <https://gitlab.com/oskay/svg-fonts/-/raw/master/fonts/EMS/OFL.txt>).
+  (the collection's copy, at the same commit as the font:
+  <https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts/EMS/OFL.txt>).
   The font file itself is not in this repository: the script fetches it from
   the pinned URL when it runs.

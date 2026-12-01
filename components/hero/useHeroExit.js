@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { getLenis, onLenis } from "@/lib/lenis";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { SINK, cardPose, exitAt, exitProgress, layerAt, strokeDraw } from "@/lib/heroExit";
 import { NAV_OFFSET } from "@/lib/scrollTarget";
 
@@ -30,11 +31,18 @@ import { NAV_OFFSET } from "@/lib/scrollTarget";
 //   the DOM, never through React state, and only when they change.
 // - Layout is measured on mount, when the hero, About or the card resizes and
 //   once the fonts are in, never in the scroll path.
-// - The arrival owns the hero's transforms until its data-arrival is "done"
-//   (components/hero/useHeroArrival.js); then these take over. A hero that
-//   is scrolled before then is brought in line when it finishes.
+// - The arrival (components/hero/useHeroArrival.js) animates the HUD, the
+//   name's lines and [data-hero-rise] inside the layer. The HUD and the lines
+//   are its until data-arrival is "done" (its fill would override these
+//   anyway), then the exit takes them over. Everything else (the layer, the
+//   card's surface, the signature, the headset's fade) follows the scroll
+//   from mount, so a visitor scrolling during the rise, or a reload that
+//   lands mid-exit, never sees it freeze and jump; the rise's translate
+//   composes inside the layer's transform.
 // - Reduced motion: no exit, the hero rests, and About's card shows itself
-//   whole (globals.css and the js:motion-safe variant).
+//   whole (globals.css and the js:motion-safe variant). The preference is
+//   followed live: a change tears the exit down or builds it again, in step
+//   with About's card.
 //
 // `exit` is a ref the headset scene reads each frame ({ draw }, 1 at rest) and
 // multiplies its draw-on by.
@@ -42,10 +50,10 @@ const REST = "";
 const px = (v) => `${Math.round(v * 100) / 100}px`;
 
 export function useHeroExit(ref, exit) {
+  const reduced = useReducedMotion();
   useEffect(() => {
     const hero = ref.current;
-    if (!hero) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!hero || reduced) return;
     const one = (sel) => hero.querySelector(sel);
     const sign = one("[data-hero-sign]");
     const strokes = (layer) => [...(sign?.querySelectorAll(`[data-sign-${layer}] path`) ?? [])];
@@ -89,10 +97,14 @@ export function useHeroExit(ref, exit) {
       node.style[prop] = value;
     };
 
+    let outNow = false;
     const apply = (e) => {
-      put(el.hud, "opacity", e.hud < 1 ? String(e.hud) : REST);
-      const sink = e.nameY > 0 ? `translateY(${e.nameY * SINK * 100}%)` : REST;
-      for (const line of el.lines) put(line, "transform", sink);
+      // The HUD and the name's lines, once the arrival has let them go.
+      if (hero.dataset.arrival === "done") {
+        put(el.hud, "opacity", e.hud < 1 ? String(e.hud) : REST);
+        const sink = e.nameY > 0 ? `translateY(${e.nameY * SINK * 100}%)` : REST;
+        for (const line of el.lines) put(line, "transform", sink);
+      }
       put(el.headset, "opacity", e.draw < 1 ? String(e.draw) : REST);
       // The photo's way to the card (none if there's no card to land on).
       const out = e.out && m.pose !== null;
@@ -108,8 +120,11 @@ export function useHeroExit(ref, exit) {
         }
       });
       // While the photo is out, the hero lets it show below its box.
-      if (out) hero.dataset.exit = "out";
-      else delete hero.dataset.exit;
+      if (out !== outNow) {
+        outNow = out;
+        if (out) hero.dataset.exit = "out";
+        else delete hero.dataset.exit;
+      }
     };
 
     // True while a Lenis drives the scroll (its event is what the Stage
@@ -121,7 +136,7 @@ export function useHeroExit(ref, exit) {
         exit.current.draw = e.draw;
         if (!hasLenis) exit.current.invalidate?.();
       }
-      if (hero.dataset.arrival === "done") apply(e);
+      apply(e);
     };
 
     measure();
@@ -158,7 +173,7 @@ export function useHeroExit(ref, exit) {
     const card = target();
     if (card) ro.observe(card);
     document.fonts?.ready.then(remeasure);
-    // The arrival finishing hands the transforms over.
+    // The arrival finishing hands the HUD and the lines over.
     const mo = new MutationObserver(update);
     mo.observe(hero, { attributes: true, attributeFilter: ["data-arrival"] });
 
@@ -173,5 +188,5 @@ export function useHeroExit(ref, exit) {
       for (const [node, props] of written) for (const prop of Object.keys(props)) node.style[prop] = REST;
       exit.current.draw = 1;
     };
-  }, [ref, exit]);
+  }, [ref, exit, reduced]);
 }

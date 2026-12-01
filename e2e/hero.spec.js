@@ -912,6 +912,69 @@ test.describe("the exit", () => {
     near(await square(page), await card(page));
   });
 
+  test("Back onto About lands with the photo on the card", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    await scrollToP(page, 1);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => document.querySelector('#about a[href="/services"]').click());
+    await expect(page).toHaveURL(/\/services$/);
+    await expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await expect.poll(() => drawn(page), { timeout: 15_000 }).toBeCloseTo(1, 3);
+    near(await square(page), await card(page));
+    // Landed on About, not at the top.
+    const about = await box(page.locator("#about"));
+    expect(Math.abs(about.top - 80)).toBeLessThan(150);
+  });
+
+  test("a load below About (/#work) puts the exit in its final state", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/#work");
+    await expect.poll(async () => Math.round((await box(page.locator("#work"))).top), { timeout: 15_000 }).toBeLessThanOrEqual(100);
+    await expect.poll(() => drawn(page), { timeout: 10_000 }).toBeCloseTo(1, 3);
+    await expect(hero(page)).toHaveAttribute("data-exit", "out");
+    near(await square(page), await card(page));
+    expect(errors).toEqual([]);
+  });
+
+  test("one photo at a time: with JS and motion on, About's card is invisible and the hero's photo lands on it", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    const aboutCard = page.locator("#about [data-about-card]");
+    await expect(aboutCard).toHaveCSS("visibility", "hidden");
+    await expect(aboutCard.locator("img")).toHaveCSS("visibility", "hidden");
+    await scrollToP(page, 1);
+    await expect(aboutCard).toHaveCSS("visibility", "hidden");
+    await expect(photo(page)).toBeVisible();
+    near(await square(page), await card(page));
+  });
+
+  // The exit follows the scroll from mount: a scroll during the arrival's
+  // rise moves the photo (the rise composes inside the layer) instead of
+  // leaving it frozen at rest until the arrival ends, then jumping.
+  test("a scroll during the arrival moves the photo at once, before the arrival ends", async ({ page }) => {
+    await page.goto("/");
+    await expect(hero(page)).toHaveAttribute("data-arrival", "playing", { timeout: 20_000 });
+    const r = await page.evaluate(async () => {
+      const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
+      scrollTo({ top: Math.round(end * 0.7), behavior: "instant" });
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res))));
+      const hero = document.querySelector("#top[data-hero]");
+      const layer = hero.querySelector("[data-hero-exit]");
+      return { arrival: hero.dataset.arrival, transform: getComputedStyle(layer).transform, exit: hero.dataset.exit ?? null };
+    });
+    expect(r.arrival).toBe("playing");
+    expect(r.transform).not.toBe("none");
+    expect(r.exit).toBe("out");
+    expect(await drawn(page)).toBeGreaterThan(0.3);
+    // And it lands where it should once the arrival is over.
+    await arrived(page);
+    await scrollToP(page, 1);
+    near(await square(page), await card(page));
+  });
+
   test("reduced motion: the hero rests, and About shows the square with the whole signature", async ({ browser }, info) => {
     const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport });

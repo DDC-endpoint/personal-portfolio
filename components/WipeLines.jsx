@@ -15,16 +15,8 @@ import { WordSpan } from "./SplitLines";
 // - The server HTML holds the real text in its natural flow. Under the js:
 //   variant it starts invisible (visibility, so the layout never moves); no-JS
 //   visitors, crawlers and reduced motion see it at once.
-// - It plays once, when it's in view, the page has been revealed (the
-//   first-load curtain, lib/motion.js → onReveal) and, given `startEvent`,
-//   once window has dispatched that event while this instance is mounted
-//   (an event before mount doesn't count: each mount waits for its own).
-//   `delay` is in seconds.
-// - startFailsafeMs (default 6000): a heading in view and revealed that is
-//   still waiting for its startEvent after this long plays anyway, so its
-//   text can't stay invisible forever if the event never comes. A caller
-//   whose event producer is mounted alongside it, and that must not play
-//   before the event even while it's in view, passes null to disable it.
+// - It plays once, when it's in view and the page has been revealed (the
+//   first-load curtain, lib/motion.js → onReveal). `delay` is in seconds.
 // - At the start the text is measured into its real wrapped lines (as
 //   SplitLines does, after the display font). Each line keeps an invisible
 //   copy of its real text for the layout; an overlay on top holds the text
@@ -76,7 +68,7 @@ function writeSegments(segs, text) {
   }
 }
 
-export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, startEvent, startFailsafeMs = 6000, ...rest }) {
+export default function WipeLines({ children, as: Tag = "h2", className = "", delay = 0, ...rest }) {
   const reduce = useReducedMotion();
   const ref = useRef(null);
   const words = useMemo(() => tokenize(children), [children]);
@@ -90,18 +82,6 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
   const inView = useInView(ref, { once: true, margin: VIEWPORT.margin });
   const [revealed, setRevealed] = useState(isRevealed);
   useEffect(() => onReveal(() => setRevealed(true)), []);
-  const [started, setStarted] = useState(!startEvent);
-  useEffect(() => {
-    if (!startEvent) return;
-    const go = () => setStarted(true);
-    window.addEventListener(startEvent, go, { once: true });
-    return () => window.removeEventListener(startEvent, go);
-  }, [startEvent]);
-  useEffect(() => {
-    if (started || !inView || !revealed || startFailsafeMs == null) return;
-    const t = setTimeout(() => setStarted(true), startFailsafeMs);
-    return () => clearTimeout(t);
-  }, [started, inView, revealed, startFailsafeMs]);
 
   useEffect(() => {
     if (!words && process.env.NODE_ENV !== "production") {
@@ -111,7 +91,7 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
 
   // Reduced motion, or children it can't split: the text simply shows.
   const state = reduce || !words ? "done" : phase;
-  const go = state === "idle" && inView && revealed && started;
+  const go = state === "idle" && inView && revealed;
 
   // Split into the real lines once the display font is in.
   useEffect(() => {

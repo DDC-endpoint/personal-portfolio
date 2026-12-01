@@ -113,11 +113,14 @@ export function useHeroArrival(ref) {
     const off = onReveal(() => {
       if (!live) return;
       if (still()) return done(true);
-      // Nothing to watch: a hidden tab, or a load that lands below the hero.
+      // Nothing to watch: a hidden tab, or a load that lands below the hero
+      // or already into its scroll exit (a reload or Back mid-exit, past the
+      // HUD's fade: components/hero/useHeroExit.js has the photo on its way
+      // to About, and the name and the HUD would only rise to be sunk).
       // And if the CSS failsafe has already let the hero show (scripts so
       // late the curtain's 15 s failsafe ran), don't hide it again to replay.
       const r = hero.getBoundingClientRect();
-      const offscreen = r.bottom <= 0 || r.top >= window.innerHeight;
+      const offscreen = r.bottom <= 0 || r.top >= window.innerHeight || r.top < -0.05 * r.height;
       const held = hero.querySelector("[data-hero-line]")?.getAnimations().length > 0;
       if (document.hidden || offscreen || !held) return done(true);
       play();
