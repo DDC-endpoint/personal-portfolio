@@ -8,6 +8,7 @@ import { inkCoverSize, inkMask } from "@/lib/inkMask";
 // mask on the View Transition's new snapshot (globals.css, html.ink-switch).
 const INK_MS = 1400;
 const INK_EASE = "cubic-bezier(0.5, 0.1, 0.3, 1)";
+const EDGE_MS = 600; // how long the scanline / RGB-split edge shows
 
 // Parse the blot's SVG ahead of the first click, so the first flood
 // doesn't pay for it on its opening frame.
@@ -62,14 +63,37 @@ export default function ThemeToggle() {
     const x = b.left + b.width / 2;
     const y = b.top + b.height / 2;
     const reach = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const { core } = inkMask();
     const size = inkCoverSize(reach);
 
     // ink-switch: freezes the colour transitions so the new snapshot is
     // already the final theme, and hands the root pseudos to the mask.
     root.classList.add("ink-switch");
-    const vt = document.startViewTransition(apply);
+    let edge = null;
+    let rings = [];
+    const vt = document.startViewTransition(() => {
+      apply();
+      // The edge layer joins the new snapshot (see globals.css, .ink-edge).
+      edge = document.createElement("div");
+      edge.className = "ink-edge";
+      edge.style.setProperty("--ink-ring", `${(core * 2 * 100 * 1.22).toFixed(1)}%`);
+      rings = ["red", "blue"].map((c) => {
+        const r = document.createElement("div");
+        r.className = `ink-edge-ring ink-edge-${c}`;
+        r.style.width = r.style.height = `${size}px`;
+        r.style.left = `${x - size / 2}px`;
+        r.style.top = `${y - size / 2}px`;
+        edge.appendChild(r);
+        return r;
+      });
+      root.appendChild(edge);
+    });
     vt.ready
       .then(() => {
+        const opts = { duration: INK_MS, easing: INK_EASE, fill: "forwards" };
+        // The rings ride the rim; the whole layer is only visible for the first ~0.6s.
+        rings.forEach((r) => r.animate({ transform: ["scale(0)", "scale(1)"] }, opts));
+        edge?.animate({ opacity: [1, 1, 0] }, { duration: EDGE_MS, easing: "ease-in", fill: "forwards" });
         root.animate(
           {
             maskSize: ["0px 0px", `${size}px ${size}px`],
@@ -79,7 +103,10 @@ export default function ThemeToggle() {
         );
       })
       .catch(() => {});
-    vt.finished.finally(() => root.classList.remove("ink-switch"));
+    vt.finished.finally(() => {
+      root.classList.remove("ink-switch");
+      edge?.remove();
+    });
   };
 
   const showMoon = mounted && dark;

@@ -52,6 +52,47 @@ test("the toggle floods the new theme in from the button, then cleans up", async
   expect(errors).toEqual([]);
 });
 
+// Q8: the flood's moving edge carries CRT scanlines and a thin red/blue split
+// for about 0.6s (an `.ink-edge` layer captured as its own view-transition
+// group above the root), then everything is removed.
+test("the flood's edge carries the scanline and split layer for about 0.6s, then is cleaned up", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await settle(page);
+
+  await (await toggle(page)).click();
+  await page.waitForFunction(() => document.querySelector(".ink-edge") && document.getAnimations().some((a) => a.effect?.target?.closest?.(".ink-edge")));
+  const edge = await page.evaluate(() => {
+    const el = document.querySelector(".ink-edge");
+    const anims = document.getAnimations().filter((a) => el.contains(a.effect?.target) || a.effect?.target === el);
+    const fade = anims.find((a) => a.effect.getKeyframes().some((k) => "opacity" in k));
+    const rings = [...el.querySelectorAll(".ink-edge-ring")];
+    return {
+      fadeMs: fade?.effect.getTiming().duration,
+      states: anims.map((a) => a.playState),
+      rings: rings.length,
+      red: getComputedStyle(el).getPropertyValue("--splash-red").trim(),
+      mask: getComputedStyle(el).maskImage,
+      group: getComputedStyle(el).viewTransitionName,
+    };
+  });
+  expect(edge.fadeMs).toBeGreaterThanOrEqual(500);
+  expect(edge.fadeMs).toBeLessThanOrEqual(700);
+  expect(edge.states).toContain("running");
+  expect(edge.rings).toBe(2);
+  expect(edge.red).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(edge.mask).toContain("gradient");
+  expect(edge.group).toBe("ink-edge");
+
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
+  expect(await page.locator(".ink-edge").count()).toBe(0);
+  const left = await page.evaluate(() => document.getAnimations().filter((a) => /ink-edge/.test(a.effect?.pseudoElement || "")).length);
+  expect(left).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.className)).not.toContain("ink-");
+  expect(errors).toEqual([]);
+});
+
 test("reduced motion switches without the flood", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -60,5 +101,6 @@ test("reduced motion switches without the flood", async ({ page }) => {
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   const vt = await page.evaluate((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), NEW_ROOT);
   expect(vt).toBe(false);
+  expect(await page.locator(".ink-edge").count()).toBe(0);
   await expect(page.locator("html")).not.toHaveClass(/ink-switch/);
 });
