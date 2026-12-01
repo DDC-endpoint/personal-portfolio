@@ -45,15 +45,31 @@ async function watch(page) {
   });
 }
 // Counts the view transitions started (by React's navigation, with its
-// types), installed before any page script runs.
+// types), installed before any page script runs. window.__groups: each one's
+// animating view-transition groups, read as it starts (a zoom that really
+// pairs the card with the hero has a "project-<slug>" group; the type alone
+// doesn't prove that).
 const countTransitions = (page) =>
   page.addInitScript(() => {
     window.__vt = [];
+    window.__groups = [];
     const start = Document.prototype.startViewTransition;
     if (!start) return;
     Document.prototype.startViewTransition = function (arg) {
       window.__vt.push(Array.from(arg?.types ?? []));
-      return start.call(this, arg);
+      const vt = start.call(this, arg);
+      const groups = [];
+      window.__groups.push(groups);
+      vt.ready.then(
+        () => {
+          for (const a of document.getAnimations()) {
+            const m = a.effect?.pseudoElement?.match(/^::view-transition-group\((.+)\)$/);
+            if (m && !groups.includes(m[1])) groups.push(m[1]);
+          }
+        },
+        () => {},
+      );
+      return vt;
     };
   });
 
@@ -140,6 +156,8 @@ test.describe("view transitions", () => {
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
     expect(await page.evaluate(() => window.__marker)).toBe(1);
     expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    // A real shared-element zoom: the card's shot and the hero paired up.
+    expect(await page.evaluate(() => window.__groups.flat())).toContain(`project-${FIRST}`);
     // The case study opens at its top, its hero shot in view.
     expect(await page.evaluate(() => scrollY)).toBe(0);
     await expect(page.locator(`img[data-zoom-target="${FIRST}"]`)).toBeInViewport();

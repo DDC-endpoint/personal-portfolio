@@ -526,3 +526,151 @@ test("clicking a card expands it into its case study (a zoom, no curtain)", asyn
   expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
   await expect(page.locator('img[data-zoom-target="interact-district-3220"]')).toBeInViewport();
 });
+
+// Damian, 2026-12-02: "it sometimes loads sometimes doesn't": the heading, the
+// chips and the switch, and no cards under them, for good. A card read only
+// the first entry of each IntersectionObserver callback. Arriving by the nav
+// from a scrolled page, the grid mounts at the old scroll (its top row above
+// the screen: "out") and the curtain then lands it at the top ("in"). When the
+// main thread is busy (next dev, a slow device) both entries arrive in one
+// callback, [out, in]: the card read "out" and never heard from its observer
+// again. The init script holds every observer's deliveries for 400 ms, as a
+// busy main thread does, so the two always arrive together.
+const batchObservers = (page) =>
+  page.addInitScript(() => {
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(cb, opts) {
+        let held = [];
+        let timer = 0;
+        super((entries, obs) => {
+          held.push(...entries);
+          if (timer) return;
+          timer = setTimeout(() => {
+            const batch = held;
+            held = [];
+            timer = 0;
+            cb(batch, obs);
+          }, 400);
+        }, opts);
+        this.disconnect = () => {
+          clearTimeout(timer);
+          timer = 0;
+          held = [];
+          Native.prototype.disconnect.call(this);
+        };
+      }
+    };
+    // Where the grid's first card was as the grid mounted.
+    new MutationObserver((_, mo) => {
+      const card = document.querySelector("[data-work-card]");
+      if (!card || location.pathname !== "/portfolio") return;
+      window.__mountedAbove = card.getBoundingClientRect().bottom <= 0;
+      mo.disconnect();
+    }).observe(document, { childList: true, subtree: true });
+  });
+
+test("arriving by the nav from a scrolled page, the top row lands (observer entries batched)", async ({ page }) => {
+  test.setTimeout(60_000);
+  await batchObservers(page);
+  await page.goto("/");
+  await page.waitForFunction(() => document.documentElement.dataset.transitions === "ready", null, { timeout: 20_000 });
+  await expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 15_000 });
+  await page.evaluate(() => window.scrollTo({ top: 2600, behavior: "instant" }));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.querySelector('[data-site-nav] a[href="/portfolio"]').click());
+  await expect(page).toHaveURL(/\/portfolio$/, { timeout: 15_000 });
+  await expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 15_000 });
+  // The order that lost the cards: mounted with the top row above the screen.
+  expect(await page.evaluate(() => window.__mountedAbove)).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  const first = cards(page).first();
+  await expect(first).toHaveAttribute("data-in", "", { timeout: 4000 });
+  await page.waitForTimeout(1600);
+  await expect(first.locator("[data-face]")).toHaveCSS("clip-path", "inset(0px)");
+});
+
+// The trace (as Home's arc cards, components/work/ArcScene.jsx): hovering or
+// focusing a card traces an electric outline round it, clockwise from the top
+// left, a small gap outside its edge; it traces in over 0.45 s and back out
+// over 0.25 s. Reduced motion: it shows at once.
+const trace = (card) => card.locator("[data-trace] rect");
+const dashOffset = (card) => trace(card).evaluate((el) => parseFloat(getComputedStyle(el).strokeDashoffset));
+async function risenFirst(page) {
+  await page.goto("/portfolio");
+  await ready(page);
+  const first = cards(page).first();
+  await expect(first).toHaveAttribute("data-in", "", { timeout: 15_000 });
+  await page.waitForTimeout(1600);
+  return first;
+}
+
+test("desktop: hovering a card traces its outline in, and leaving traces it back out", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is a desktop pointer");
+  const first = await risenFirst(page);
+  expect(await dashOffset(first)).toBe(1); // untraced at rest
+  await expect(trace(first)).toHaveCSS("transition-duration", "0.25s");
+  await first.locator("[data-face]").hover();
+  await expect(trace(first)).toHaveCSS("transition-duration", "0.45s");
+  await expect.poll(() => dashOffset(first), { timeout: 2000 }).toBe(0);
+  // It sits just outside the card (gap ~1.6% of the width), never clipped.
+  const geo = await first.evaluate((card) => {
+    const face = card.querySelector("[data-face]").getBoundingClientRect();
+    const svg = card.querySelector("[data-trace]");
+    const box = svg.querySelector("rect").getBoundingClientRect();
+    const clippers = [];
+    for (let el = svg.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (cs.overflowX === "visible" && cs.overflowY === "visible" && cs.clipPath === "none") continue;
+      const r = el.getBoundingClientRect();
+      if (box.left < r.left || box.right > r.right || box.top < r.top || box.bottom > r.bottom) clippers.push(el.tagName);
+    }
+    const sw = parseFloat(getComputedStyle(svg.querySelector("rect")).strokeWidth);
+    return { gap: (face.left - box.left) / face.width, width: sw / face.width, top: face.top - box.top, clippers, stroke: getComputedStyle(svg.querySelector("rect")).stroke };
+  });
+  expect(geo.gap).toBeGreaterThan(0.012);
+  expect(geo.gap).toBeLessThan(0.03);
+  expect(geo.width).toBeGreaterThan(0.004);
+  expect(geo.width).toBeLessThan(0.01);
+  expect(geo.top).toBeGreaterThan(0);
+  expect(geo.clippers).toEqual([]);
+  expect(geo.stroke).toMatch(/^rgb\(/);
+  await page.mouse.move(5, 5);
+  await expect.poll(() => dashOffset(first), { timeout: 2000 }).toBe(1);
+});
+
+test("keyboard focus traces the card's outline too", async ({ page }) => {
+  const first = await risenFirst(page);
+  await viewButton(page, "List").focus();
+  await page.keyboard.press("Tab");
+  await expect(first.locator("a")).toBeFocused();
+  await expect.poll(() => dashOffset(first), { timeout: 2000 }).toBe(0);
+  // The trace is the ring: the site's own outline turns transparent here.
+  await expect(first.locator("a")).toHaveCSS("outline-color", "rgba(0, 0, 0, 0)");
+});
+
+test("reduced motion: the trace shows at once", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is a desktop pointer");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/portfolio");
+  await ready(page);
+  const first = cards(page).first();
+  // The site's reduced-motion rule makes every transition near-instant.
+  const duration = await trace(first).evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
+  expect(duration).toBeLessThan(0.01);
+  await first.locator("[data-face]").hover();
+  await expect.poll(() => dashOffset(first), { timeout: 200 }).toBe(0);
+});
+
+// Damian, 2026-12-02: "there isn't a zoom btw in the portfolio page. zoom only
+// works on the 'other projects' section": More projects' shots scale up on
+// hover; /portfolio's didn't.
+test("desktop: hovering a card zooms its shot, as More projects' do", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is a desktop pointer");
+  const first = await risenFirst(page);
+  const img = first.locator("[data-face] img");
+  // Tailwind's scale-* sets the scale property, not transform.
+  await expect(img).toHaveCSS("scale", "none");
+  await first.locator("[data-face]").hover();
+  await expect(img).toHaveCSS("scale", "1.02", { timeout: 2000 });
+});
