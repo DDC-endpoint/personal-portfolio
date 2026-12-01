@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { ImageBitmapLoader, Matrix4, Raycaster, Texture, Vector2, Vector3 } from "three";
-import { ARC, arcPose, bendFor } from "@/lib/arc";
+import { ARC, ARC_VIEW, DECK_ARC, arcPose, bendFor } from "@/lib/arc";
 import { CARD, buildCards } from "./arcMaterial";
 
 // The arc shelf's 3D scene (docs/v5/design.md § 6.3), drawn by the one Stage
@@ -12,11 +12,10 @@ import { CARD, buildCards } from "./arcMaterial";
 // `shelf` is SelectedWork's shared state (a ref): it writes the target
 // rotation (from the pinned scroll on desktop, from the deck's swipe on
 // phones), the mode ("arc" or "deck"), the focused card, the resting pointer,
-// the card a zoom's DOM bridge stands in for (hidden: its plane isn't drawn)
-// and whether the shelf is coming back from a zoom (returning: the cards are
-// simply where they were); this writes back hooks (invalidate,
-// pick, rectOf, centreRect, drawn) and reports the hovered card (onHover) and
-// the end of the arrival (onArrived).
+// and the card a zoom's DOM bridge stands in for (hidden: its plane isn't
+// drawn); this writes back hooks (invalidate, pick, rectOf, centreRect,
+// drawn) and reports the hovered card (onHover) and the first drawn frame
+// (onArrived).
 //
 // - Layout: lib/arc.js. The arc on desktop; the phone deck is the same curve,
 //   tighter (DECK_ARC), framed so the centre card fills most of the width.
@@ -42,13 +41,12 @@ import { CARD, buildCards } from "./arcMaterial";
 // The curve per mode: desktop uses lib/arc.js's ARC as it is (tuned on the
 // real shelf at 1440×900, R6); the phone deck's is flatter, so the next card
 // peeks in at the edge, and overrides it.
-export const DECK_ARC = { radius: 6, stepDeg: 20 };
-const FOV = 30;
+const FOV = ARC_VIEW.fov;
 // How the camera frames the centre card: its share of the box's width, at
 // most this share of its height, and the camera's lift (in units of its
 // distance) so the arc reads as a curve.
 const FRAMING = {
-  arc: { width: 0.304, height: 0.52, lift: 0.1 },
+  arc: { width: ARC_VIEW.width, height: 0.52, lift: ARC_VIEW.lift },
   deck: { width: 0.74, height: 0.86, lift: 0, opts: DECK_ARC },
 };
 // How fast the shown rotation follows the target (1/s), per mode: the deck

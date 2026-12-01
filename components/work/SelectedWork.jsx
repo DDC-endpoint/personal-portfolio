@@ -127,7 +127,7 @@ const LAYOUT = {
     stage: "relative",
     scene: "",
     list: "flex snap-x snap-mandatory gap-6 overflow-x-auto px-6 pb-6 md:px-10",
-    item: "w-[min(78vw,420px)] flex-none snap-center md:w-[min(30.4vw,438px)]",
+    item: "w-[min(78vw,420px)] flex-none snap-center md:w-[30.4vw]",
     foot: "hidden",
   },
   arc: {
@@ -136,7 +136,7 @@ const LAYOUT = {
     stage: "absolute inset-0",
     scene: "h-full w-full",
     list: "absolute inset-0 flex items-center gap-[1.4vw]",
-    item: "w-[min(30.4vw,438px)] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
+    item: "w-[30.4vw] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
     foot: "pointer-events-none absolute inset-x-6 bottom-28 flex items-end justify-between gap-8 md:inset-x-10",
   },
   deck: {
@@ -179,7 +179,6 @@ export default function SelectedWork() {
     focus: null,
     pointer: null,
     hidden: back?.rect ? back.i : null,
-    returning: Boolean(back),
     invalidate: null,
     pick: null,
     rectOf: null,
@@ -280,7 +279,6 @@ export default function SelectedWork() {
       off();
       cancelAnimationFrame(raf);
       s.hidden = null;
-      s.returning = false;
       s.invalidate?.();
       raf = requestAnimationFrame(() => (raf = requestAnimationFrame(() => setBridge(null))));
     };

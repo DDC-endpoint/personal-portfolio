@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARC, BEND_GAIN, DWELL, arcPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
+import { ARC, ARC_VIEW, DECK_ARC, BEND_GAIN, DWELL, arcPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
 import { CARD } from "../../components/work/arcMaterial.js";
 
 describe("arcPose", () => {
@@ -192,5 +192,53 @@ describe("the card shape and spacing (revisions R6)", () => {
     const gap = arcPose(1, 0).x - arcPose(0, 0).x;
     const halves = ((ARC.centreScale + ARC.sideScale) * CARD.w) / 2;
     expect(gap).toBeGreaterThan(halves);
+  });
+});
+
+// Q4: the centre card at 85% of the pre-R6 width, neighbours shoulder to
+// shoulder. Projects each card's corners through the ArcScene camera (a box
+// of the given aspect, the camera framing ARC_VIEW) and measures the spans.
+function spans(aspect, W = 1000) {
+  const tan = Math.tan(((ARC_VIEW.fov / 2) * Math.PI) / 180);
+  const H = W / aspect;
+  const dist = (CARD.w * ARC.centreScale) / ARC_VIEW.width / (2 * tan * aspect);
+  const cam = [0, ARC_VIEW.lift * dist, ARC.radius + dist];
+  const norm = (v) => v.map((a) => a / Math.hypot(...v));
+  const f = norm([-cam[0], -cam[1], -dist]);
+  const r = norm([-f[2], 0, f[0]]);
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const px = (p) => {
+    const d = p.map((a, i) => a - cam[i]);
+    const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+    return W / 2 + ((d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / z / (tan * aspect)) * (W / 2);
+  };
+  return [-2, -1, 0, 1, 2].map((i) => {
+    const p = arcPose(i, 0);
+    const xs = [];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const lx = (sx * CARD.w * p.scale) / 2;
+      const ly = (sy * CARD.h * p.scale) / 2;
+      xs.push(px([p.x + lx * Math.cos(p.rotY), ly, p.z - lx * Math.sin(p.rotY)]));
+    }
+    return [Math.min(...xs), Math.max(...xs)];
+  });
+}
+describe("Q4 tuning", () => {
+  for (const aspect of [1.6, 16 / 9]) {
+    it(`centre card is 85% of the pre-R6 width, neighbours gap 0-6% of it (aspect ${aspect.toFixed(2)})`, () => {
+      const s = spans(aspect);
+      const w = s[2][1] - s[2][0];
+      // pre-R6 centre card: 515.7 / 1440 of the width
+      expect(w / ((515.7 / 1440) * 1000) / 0.85).toBeGreaterThan(0.97);
+      expect(w / ((515.7 / 1440) * 1000) / 0.85).toBeLessThan(1.03);
+      for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 4]]) {
+        const gap = s[b][0] - s[a][1];
+        expect(gap).toBeGreaterThan(0);
+        expect(gap).toBeLessThan(0.06 * w);
+      }
+    });
+  }
+  it("the phone deck keeps the pre-Q4 neighbour scale", () => {
+    expect(DECK_ARC).toEqual({ radius: 6, stepDeg: 20, sideScale: 1.15 });
   });
 });

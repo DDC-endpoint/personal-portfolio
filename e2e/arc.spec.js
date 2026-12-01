@@ -111,7 +111,8 @@ test.describe("desktop", () => {
     await expect.poll(() => page.locator("#work [data-arc-frame]").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
   });
 
-  test("Q4: the arc's cards are 16:10, the centre one 85% of its pre-R6 width, shoulder to shoulder with no overlap", async ({ page }) => {
+  for (const [vw0, vh0] of [[1280, 720], [1440, 900], [1920, 1080]]) test(`Q4: the arc's cards are 16:10, the centre one 85% of its pre-R6 width, shoulder to shoulder with no overlap (${vw0}×${vh0})`, async ({ page }) => {
+    await page.setViewportSize({ width: vw0, height: vh0 });
     await page.goto("/?tier=full");
     await settle(page);
     await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
@@ -126,9 +127,9 @@ test.describe("desktop", () => {
     // The centre card faces the camera: its box is the card's 16:10 (a touch of perspective).
     expect(Math.abs(centre[2] / centre[3] - 1.6)).toBeLessThanOrEqual(0.03);
     // 85% ±3% of the pre-R6 width. Scaled to the viewport: 515.7 px is at 1440.
-    const share = centre[2] / ((OLD_CENTRE_W * vw) / 1440);
-    expect(share).toBeGreaterThanOrEqual(0.82);
-    expect(share).toBeLessThanOrEqual(0.88);
+    const ratio = centre[2] / ((OLD_CENTRE_W * vw) / 1440);
+    expect(ratio).toBeGreaterThanOrEqual(0.82);
+    expect(ratio).toBeLessThanOrEqual(0.88);
     // Neighbours (visible, not edge-on) don't overlap, and the gap between
     // them is under 6% of the card's width.
     for (const [a, b] of [[1, 2], [2, 3], [3, 4]]) {
@@ -139,11 +140,15 @@ test.describe("desktop", () => {
       expect(gap).toBeGreaterThan(0);
       expect(gap).toBeLessThan(0.06 * centre[2]);
     }
-    // The centre card and its neighbours are at least partly on screen.
-    const inView = rects
-      .filter((q) => q && q[2] >= 0.4 * centre[2])
-      .reduce((n, [x, , w]) => n + Math.max(0, Math.min(x + w, vw) - Math.max(x, 0)) / w, 0);
-    expect(inView).toBeGreaterThanOrEqual(2.5);
+    // Five cards show: the centre and its two neighbours whole, and a part of each card past them.
+    const share = (q) => Math.max(0, Math.min(q[0] + q[2], vw) - Math.max(q[0], 0)) / q[2];
+    expect(share(rects[1])).toBeGreaterThan(0.95);
+    expect(share(rects[3])).toBeGreaterThan(0.95);
+    expect(share(rects[0])).toBeGreaterThan(0.05);
+    expect(share(rects[4])).toBeGreaterThan(0.05);
+    const inView = rects.filter(Boolean).reduce((n, q) => n + share(q), 0);
+    expect(inView).toBeGreaterThanOrEqual(3.3);
+    expect(inView).toBeLessThanOrEqual(5);
   });
 
   test("Q4: no spread-in: the cards are in place from the first live frames", async ({ page }) => {
@@ -154,7 +159,7 @@ test.describe("desktop", () => {
       const tick = () => {
         const w = document.querySelector("#work");
         const stage = w && [...w.querySelectorAll("*")].find((el) => el.__arcRects);
-        if (stage || window.__samples.length) {
+        if (window.__sampling && (stage || window.__samples.length)) {
           if (window.__samples.length < 30) window.__samples.push(stage ? stage.__arcRects() : null);
           if (window.__samples.length >= 30) return;
         }
@@ -164,7 +169,9 @@ test.describe("desktop", () => {
     });
     await page.goto("/?tier=full");
     await settle(page);
+    // Sampling starts once the scroll has put card 2 in the centre, so a scene that mounted earlier can't skew it.
     await scrollToProgress(page, 2 / (COUNT - 1));
+    await page.evaluate(() => (window.__sampling = true));
     await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
     await expect.poll(() => page.evaluate(() => window.__samples.length), { timeout: 8000 }).toBeGreaterThanOrEqual(30);
     const settled = await settledRects(page);
