@@ -205,7 +205,7 @@ These strings are new in R1-R11. Say "ok" or give new wording, like the rest.
 
 ### New from the revisions (your approval)
 
-- **The signature.** Replaced in round 2 (Q2, Q3). The round-1 "Damian" script on the About square is gone. See "Round 2 (for your gate)" below for the "DDC" signature.
+- **The signature.** Settled (2026-12-02): the About card has no signature. The round-1 script, the round-2 "DDC" and the later real-signature trace are all gone.
 - **The removed Home Contact.** Home § 08 "Got something in mind?" is gone. The footer card carries the email and WhatsApp, and every "Let's talk" scrolls to it. Is that enough, or should Home keep its own contact block?
 - **The new hero crop.** Head and shoulders, cut at the chest, headset about 1.4× bigger, clean cut-out edge (a short fade only at the bottom). On desktop the name row sits beside the face because the shoulders are narrower at this crop. On phones there is about 120 px of headroom above the head, and a short straight cut at the bottom corners inside the fade. Keep, or adjust the crop?
 - **Dark theme.** The page is `#06142A` with raised surfaces one step lighter. The dark footer card's links hover to electric `#3B82F6` on mist at 3.78:1 (hover only). Accept, or change the hover colour?
@@ -236,11 +236,11 @@ Built 2026-12-01, Q1–Q9. Screenshots of each task are in the build scratchpad 
 
 - At the stage edge there is a faint dip of 0 to 2 levels where the 2D cursor mist meets the 3D mist's fade. Look at the cursor near the hero's edge. If you notice it, the fix is to let the 2D mist stamp inside the feather band at a complementary strength. Do you see it?
 
-**Q2 and Q3, the "DDC" signature and the minimised hero.**
+**Q2 and Q3, the signature and the minimised hero.**
 
-- **The mark.** It is designed, not yours: the letters D, D, C, drawn from EMS Allure (OFL). Your real signature was never opened, copied or traced. The first D overshoots to the left of its stem. Its foot loop is a thin teardrop. There is one pen lift, after the tall D. Approve it, or want a different hand?
-- **Where it sits.** On the hoodie. It is not across the face, as on Lando's site. Keep it on the hoodie?
-- **The hero's exit.** The hero shrinks to a centred card, and the signature draws itself on it as you scroll. Does the hand-off feel right?
+- **The mark.** Settled (2026-12-02): removed. The About card has no signature.
+
+- **The hero's exit.** The hero shrinks to a centred card as you scroll. Does the hand-off feel right?
 - **The big lines** behind the card are a draft (Part 1): "Creative / technologist / web designer / in Colombo." About holds for about 1.5 screens on desktop while they pass. Too long? The gaps (`gap-y-[12svh]`) and the end padding (`pb-[45svh]`) can be shortened.
 
 **Q4 and Q4b, Selected Work.**
@@ -266,11 +266,7 @@ Built 2026-12-01, Q1–Q9. Screenshots of each task are in the build scratchpad 
 - The footer's social links are pills with brand marks from Simple Icons (CC0). LinkedIn's mark comes from simple-icons 13.21.0, because the brand asked for it to be dropped from v16. The marks are named in `CREDITS.md`. Fine?
 - Body text never decodes. FAQ answers rise in instead. This reverses ruling 56. Confirm?
 
-**Q8, the theme splash.**
-
-- The flood's edge now has scanlines and a split of 1.75 px, red on one side and electric on the other. It fades over 650 ms. The red is `--splash-red: #D6334B`, used only here. It is a new hue, so it is your pick: keep `#D6334B`, change it, or drop the red?
-
-**One check from Q8.** In one splash frame the hero name looked cut off at its bottom edge. I checked the resting hero (after arrival) at 1440×900 and 390×844, in light and dark. "DAMIAN DE CRUZ." is whole in all four, and its box is not clipped. The cut-off was only mid-arrival. Nothing to fix.
+**Q8, the theme switch.** Settled (2026-12-02): the splash is replaced by a CRT "channel flick" in blue and white only (the page squashes to a bright line, a burst of static, then the new theme springs open, 450 ms). `--splash-red` is gone.
 
 ### Hero
 
