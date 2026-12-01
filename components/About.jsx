@@ -2,7 +2,6 @@
 import Reveal from "./Reveal";
 import WipeLines from "./WipeLines";
 import { DecodeLabel } from "./Scramble";
-import Signature, { SIGN_BOX } from "./hero/Signature";
 import { HERO_PHOTO } from "@/lib/heroPhoto";
 
 // § 01 About (docs/v5/design.md § 6.2; round 2 spec § 1). It opens on a
@@ -14,14 +13,12 @@ import { HERO_PHOTO } from "@/lib/heroPhoto";
 // the manifesto follows, centred, then About's two columns.
 //
 // The card ([data-about-card]) is that end state, whole, in the server HTML:
-// no-JS and reduced motion see it as it is, with the whole signature. With JS
-// and motion allowed it holds its place invisible until the hero's own photo
-// has shrunk onto it (components/hero/useHeroExit.js sets data-landed, and
-// hides the hero's layer in the same frame): one photo on screen, never two.
-// The signature then draws itself (data-sign: drawing, done; globals.css
-// holds it undrawn until then). Its photo has its own alt, as every image on
-// the site does; the signature over it is decorative (aria-hidden). The big
-// lines repeat the manifesto's words, so they're aria-hidden too.
+// no-JS and reduced motion see it as it is. With JS and motion allowed it
+// holds its place invisible until the hero's own photo has shrunk onto it
+// (components/hero/useHeroExit.js sets data-landed, and hides the hero's
+// layer in the same frame): one photo on screen, never two. Its photo has its
+// own alt, as every image on the site does. The big lines repeat the
+// manifesto's words, so they're aria-hidden.
 function AboutCard() {
   return (
     <figure
@@ -35,12 +32,11 @@ function AboutCard() {
         sizes={HERO_PHOTO.sizes}
         width={HERO_PHOTO.width}
         height={HERO_PHOTO.height}
-        alt="Damian De Cruz, with a drawn signature"
+        alt="Damian De Cruz"
         decoding="async"
         draggable={false}
         className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
       />
-      <Signature data-about-sign="" className={SIGN_BOX} />
     </figure>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CARD_RADIUS, EXIT, SINK, nameSink, SIGN_CLEAR, SIGN_MS, exitAt, exitEndOffset, exitProgress, isLanded, layerAt, layerFrame, strokeTimes } from "../../lib/heroExit.js";
+import { CARD_RADIUS, EXIT, SINK, nameSink, exitAt, exitEndOffset, exitProgress, isLanded, layerAt, layerFrame } from "../../lib/heroExit.js";
 
 describe("exitAt", () => {
   it("is the hero at rest at p 0", () => {
@@ -141,27 +141,5 @@ describe("layerAt", () => {
   it("gives the card's corner radius on screen at the end (local px over the scale)", () => {
     const l = layerAt(geo, 1);
     expect(l.radius * l.scale).toBeCloseTo(CARD_RADIUS);
-  });
-});
-
-describe("strokeTimes", () => {
-  const lens = [100, 300, 100];
-  it("draws the strokes one after another, each for its share of the length, in SIGN_MS", () => {
-    const t = strokeTimes(lens);
-    expect(t).toEqual([
-      { delay: 0, duration: SIGN_MS * 0.2 },
-      { delay: SIGN_MS * 0.2, duration: SIGN_MS * 0.6 },
-      { delay: SIGN_MS * 0.8, duration: SIGN_MS * 0.2 },
-    ]);
-    const last = t.at(-1);
-    expect(last.delay + last.duration).toBeCloseTo(SIGN_MS);
-  });
-  it("takes about 1.2 s in all", () => {
-    expect(SIGN_MS).toBe(1200);
-    expect(strokeTimes([5, 7], 1000).reduce((a, s) => a + s.duration, 0)).toBeCloseTo(1000);
-  });
-  it("clears below half way back up the exit", () => {
-    expect(SIGN_CLEAR).toBeGreaterThan(0);
-    expect(SIGN_CLEAR).toBeLessThan(1);
   });
 });

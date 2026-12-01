@@ -936,8 +936,7 @@ test.describe("the headset", () => {
 // hero, the photo is held on screen and shrinks, its own 4:5, into a small
 // card in the centre of the screen (About's card). A pin holds the card there
 // while About's big serif lines pass behind it, then it scrolls away and the
-// manifesto follows, centred. Once the card lands its signature draws itself
-// in about 1.2 s, with no further scroll; back up in the hero it clears.
+// manifesto follows, centred.
 test.describe("the exit", () => {
   // Scrolls to `p` of the way from the top to the landing (About under the
   // nav, where its pin starts to hold the card), and waits three frames
@@ -956,32 +955,19 @@ test.describe("the exit", () => {
   const opacity = (page) => hud(page).evaluate((el) => Number(getComputedStyle(el).opacity));
   const layer = (page) => page.locator("[data-hero-exit]");
   const aboutCard = (page) => page.locator("#about [data-about-card]");
-  // The share of the card's signature drawn, by length (each stroke's
-  // pathLength is 1: its drawn share is 1 - its dash offset).
-  const drawn = (page) =>
-    page.locator("#about [data-about-card] [data-sign-ink]").evaluate((g) => {
-      let done = 0, total = 0;
-      for (const p of g.querySelectorAll("path")) {
-        const len = Number(p.dataset.len);
-        const share = Math.min(1, Math.max(0, 1 - parseFloat(getComputedStyle(p).strokeDashoffset || "0")));
-        done += len * share;
-        total += len;
-      }
-      return done / total;
-    });
   const near = (a, b, px = 2) => {
     for (const k of ["left", "top", "width", "height"]) expect(Math.abs(a[k] - b[k]), k).toBeLessThanOrEqual(px);
   };
   // The screen's width less the scrollbar's gutter (html keeps it: scrollbar-gutter stable).
   const viewport = (page) => page.evaluate(() => ({ w: document.body.clientWidth, h: innerHeight }));
 
-  test("the server HTML has About's centred 4:5 card with the whole signature, the big lines, and no hero copy of it", async ({ request }) => {
+  test("the server HTML has About's centred 4:5 card (photo only, no signature), the big lines, and no hero copy of it", async ({ request }) => {
     const html = await (await request.get("/")).text();
     const about = html.match(/<section[^>]*id="about"[^>]*>[\s\S]*?<\/section>/)[0];
     const cardHtml = about.match(/<figure[^>]*data-about-card[^>]*>[\s\S]*?<\/figure>/)?.[0];
     expect(cardHtml).toBeTruthy();
     expect(cardHtml).toMatch(/<img[^>]*hoodie@800\.webp/);
-    expect((cardHtml.match(/<path /g) ?? []).length).toBe(5);
+    expect(cardHtml).not.toMatch(/<svg|<path |signature/);
     expect(about).toContain("data-about-pin");
     expect((about.match(/data-about-line=/g) ?? []).length).toBeGreaterThanOrEqual(3);
     expect(html).not.toContain("data-hero-sign");
@@ -1125,65 +1111,6 @@ test.describe("the exit", () => {
     await expect(manifesto).toBeInViewport();
   });
 
-  test("the signature waits while the card moves, draws itself once it lands, whole within about 1.4 s with no further scroll", async ({ page }) => {
-    await page.goto("/");
-    await arrived(page);
-    await expect(page.locator("[data-hero-sign]")).toHaveCount(0);
-    for (const p of [0.3, 0.6, 0.9, 0.99]) {
-      await scrollToP(page, p);
-      await expect(aboutCard(page)).toHaveCSS("visibility", "hidden");
-      expect(await drawn(page)).toBe(0);
-    }
-    // Land, then only watch.
-    const r = await page.evaluate(async () => {
-      const paths = [...document.querySelectorAll("#about [data-about-card] [data-sign-ink] path")];
-      const share = () => {
-        let done = 0, total = 0;
-        for (const p of paths) {
-          const len = Number(p.dataset.len);
-          done += len * Math.min(1, Math.max(0, 1 - parseFloat(getComputedStyle(p).strokeDashoffset || "0")));
-          total += len;
-        }
-        return done / total;
-      };
-      const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
-      scrollTo({ top: Math.round(end), behavior: "instant" });
-      const t0 = performance.now();
-      const samples = [];
-      while (performance.now() - t0 < 3000) {
-        await new Promise((res) => requestAnimationFrame(res));
-        const s = share();
-        samples.push(s);
-        if (s >= 0.999) return { done: performance.now() - t0, samples };
-      }
-      return { done: null, samples };
-    });
-    expect(r.done).not.toBeNull();
-    expect(r.done).toBeLessThanOrEqual(1400);
-    // Drawn over time, not all at once.
-    expect(r.samples[0]).toBeLessThan(0.5);
-    expect(r.samples.some((s) => s > 0.2 && s < 0.8)).toBe(true);
-    // Electric, in the theme's own electric.
-    const stroke = await aboutCard(page).locator("[data-sign-ink] path").first().evaluate((p) => getComputedStyle(p).stroke);
-    expect(stroke).toBe("rgb(37, 99, 235)");
-    // One line: no second colour under it.
-    expect(await aboutCard(page).locator("[data-about-sign] g").count()).toBe(1);
-  });
-
-  test("scrolling back up to the hero clears the signature, and it draws again on the next landing", async ({ page }) => {
-    await page.goto("/");
-    await arrived(page);
-    await glide(page, [0.5, 0.9, 1]);
-    await expect.poll(() => drawn(page), { timeout: 3000 }).toBeCloseTo(1, 3);
-    await glide(page, [0.7, 0.3, 0]);
-    expect(await drawn(page)).toBe(0);
-    await glide(page, [0.5, 0.9, 1]);
-    // It draws again: part way first, then whole.
-    await expect.poll(() => drawn(page), { timeout: 3000 }).toBeCloseTo(1, 3);
-    const again = await page.evaluate(() => document.querySelector("#about [data-about-card]").dataset.sign);
-    expect(again).toBe("done");
-  });
-
   test("the exit moves only transforms, clips and opacity on scroll", async ({ page }) => {
     await page.goto("/");
     await arrived(page);
@@ -1202,10 +1129,9 @@ test.describe("the exit", () => {
     }
   });
 
-  // Lands on the finished state: the card in the centre, the whole signature
-  // with no draw, the hero's layer away.
+  // Lands on the finished state: the card in the centre, the hero's layer away.
   const finished = async (page) => {
-    await expect.poll(() => drawn(page), { timeout: 15_000 }).toBeCloseTo(1, 3);
+    await expect(hero(page)).toHaveAttribute("data-exit", "landed", { timeout: 15_000 });
     await expect(aboutCard(page)).toHaveCSS("visibility", "visible");
     await expect(layer(page)).toHaveCSS("visibility", "hidden");
     const vp = await viewport(page);
@@ -1213,18 +1139,11 @@ test.describe("the exit", () => {
     expect(Math.abs(c.left + c.width / 2 - vp.w / 2)).toBeLessThanOrEqual(2);
   };
 
-  test("a /#about load lands on the finished card with the whole signature", async ({ page }) => {
+  test("a /#about load lands on the finished card", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.addInitScript(() => {
-      window.__drawing = 0;
-      new MutationObserver(() => {
-        if (document.querySelector("#about [data-about-card]")?.dataset.sign === "drawing") window.__drawing++;
-      }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-sign"] });
-    });
     await page.goto("/#about");
     await expect.poll(async () => Math.round((await box(page.locator("#about"))).top), { timeout: 15_000 }).toBeLessThanOrEqual(100);
     await finished(page);
-    expect(await page.evaluate(() => window.__drawing)).toBe(0);
     expect(errors).toEqual([]);
   });
 
@@ -1249,7 +1168,6 @@ test.describe("the exit", () => {
     await expect(page).toHaveURL(/\/$/);
     // Back where the link was (below the card), with the exit finished.
     await expect.poll(() => page.evaluate(() => document.querySelector("#top[data-hero]").dataset.exit), { timeout: 15_000 }).toBe("landed");
-    await expect.poll(() => drawn(page), { timeout: 15_000 }).toBeCloseTo(1, 3);
     await expect(layer(page)).toHaveCSS("visibility", "hidden");
   });
 
@@ -1257,8 +1175,7 @@ test.describe("the exit", () => {
     const errors = trackErrors(page);
     await page.goto("/#work");
     await expect.poll(async () => Math.round((await box(page.locator("#work"))).top), { timeout: 15_000 }).toBeLessThanOrEqual(100);
-    await expect.poll(() => drawn(page), { timeout: 10_000 }).toBeCloseTo(1, 3);
-    await expect(hero(page)).toHaveAttribute("data-exit", "landed");
+    await expect(hero(page)).toHaveAttribute("data-exit", "landed", { timeout: 10_000 });
     await expect(layer(page)).toHaveCSS("visibility", "hidden");
     expect(errors).toEqual([]);
   });
@@ -1299,7 +1216,6 @@ test.describe("the exit", () => {
     await expect(aboutCard(page).locator("img")).toBeVisible();
     await expect(hero(page)).not.toHaveAttribute("data-exit", /.*/);
     await expect(layer(page)).toHaveCSS("transform", "none");
-    expect(await drawn(page)).toBe(1);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(aboutCard(page)).toHaveCSS("visibility", "hidden");
     await glide(page, [0.9, 1]);
@@ -1332,8 +1248,6 @@ test.describe("the exit", () => {
     expect(r.arrival).toBe("playing");
     expect(r.transform).not.toBe("none");
     expect(r.exit).toBe("out");
-    // Still moving: no signature yet.
-    expect(await drawn(page)).toBe(0);
     // And it lands where it should once the arrival is over.
     await arrived(page);
     await glide(page, [0.9, 1]);
@@ -1376,7 +1290,7 @@ test.describe("the exit", () => {
     await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /matrix/);
   });
 
-  test("reduced motion: the hero rests, then the centred 4:5 card with the whole signature, then the manifesto", async ({ browser }, info) => {
+  test("reduced motion: the hero rests, then the centred 4:5 card, then the manifesto", async ({ browser }, info) => {
     const vp = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: vp });
     const page = await ctx.newPage();
@@ -1386,10 +1300,6 @@ test.describe("the exit", () => {
     await scrollToP(page, 0.6);
     expect(await opacity(page)).toBe(1);
     await expect(layer(page)).toHaveCSS("transform", "none");
-    // The card's signature is whole: no dash on any stroke.
-    const dashes = await aboutCard(page).locator("path").evaluateAll((ps) => ps.map((p) => getComputedStyle(p).strokeDasharray));
-    expect(dashes.length).toBe(5);
-    for (const d of dashes) expect(d).toBe("none");
     await scrollToP(page, 1);
     const b = await box(aboutCard(page));
     const w = await page.evaluate(() => document.body.clientWidth);
@@ -1404,16 +1314,13 @@ test.describe("the exit", () => {
 
   test.describe("no JS", () => {
     test.use({ javaScriptEnabled: false });
-    test("the hero is as at rest, then the centred card with the whole signature, then the manifesto", async ({ page }) => {
+    test("the hero is as at rest, then the centred card, then the manifesto", async ({ page }) => {
       await page.goto("/");
       await expect(photo(page)).toBeVisible();
       const card = aboutCard(page);
       await card.scrollIntoViewIfNeeded();
       await expect(card).toBeVisible();
       await expect(card.locator("img")).toBeVisible();
-      await expect(card.locator("path").first()).toBeVisible();
-      const dashes = await card.locator("path").evaluateAll((ps) => ps.map((p) => getComputedStyle(p).strokeDasharray));
-      for (const d of dashes) expect(d).toBe("none");
       const b = await box(card);
       const w = await page.evaluate(() => document.body.clientWidth);
       expect(Math.abs(b.width / b.height - 0.8)).toBeLessThanOrEqual(0.02);
@@ -1451,5 +1358,28 @@ test.describe("the exit", () => {
     // Back at the top it draws whole again.
     await scrollToP(page, 0);
     await expect.poll(canvasPixels, { timeout: 8000 }).toBeGreaterThan(full * 0.6);
+  });
+
+  // A frame in which no scene draws anything never reaches the screen unless
+  // the Stage clears it (StageCanvas.jsx → FrameStart): without that, the
+  // last frame drawn while the ghost lit the in-game headset stayed on the
+  // canvas, a dark headband arc over About's card.
+  test("once landed, nothing of the headset stays on the canvas, however long the ghost would lap", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await arrived(page);
+    await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
+    // The ghost has lit part of the in-game headset by now.
+    await page.waitForTimeout(1500);
+    await glide(page, [0.05, 0.1, 0.16, 0.5, 0.9, 1]);
+    await expect(hero(page)).toHaveAttribute("data-exit", "landed");
+    await page.waitForTimeout(3000);
+    const shot = async (on) => {
+      await page.locator("[data-stage]").evaluate((el, on) => (el.style.visibility = on ? "" : "hidden"), on);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      return raw(await page.screenshot({ animations: "disabled" }));
+    };
+    const a = await shot(true), b = await shot(false);
+    await page.locator("[data-stage]").evaluate((el) => (el.style.visibility = ""));
+    expect(changedPixels(a, b)).toBeLessThan(50);
   });
 });

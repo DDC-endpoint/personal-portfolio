@@ -680,16 +680,11 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 #about { --about-card-w: min(32svh, 54vw); }
 /* One photo at a time, with JS and motion allowed: About's card waits
    invisible until the hero's photo has landed on it (data-landed), and the
-   hero's layer goes in that frame. The card's signature is undrawn (each
-   path's pathLength is 1: a dash of 1 in a period of 3, offset past the
-   path's start, so not even a round cap shows) until the exit's draw takes
-   it, stroke by stroke, and stays drawn once done. Without JS or with
-   reduced motion the card shows with its whole signature. */
+   hero's layer goes in that frame. Without JS or with reduced motion the
+   card shows as it is. */
 @media (prefers-reduced-motion: no-preference) {
   .js [data-about-card]:not([data-landed]) { visibility: hidden; }
   .js [data-hero][data-exit="landed"] [data-hero-exit] { visibility: hidden; }
-  .js [data-about-sign] path { stroke-dasharray: 1 2; stroke-dashoffset: 1.01; }
-  .js [data-about-card][data-sign="done"] [data-about-sign] path { stroke-dashoffset: 0; }
 }
 /* TAP TO PLAY, at the stage's bottom right, never outside the HUD's gutter. */
 [data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 36px); right: max(var(--hud-x), calc(50% - var(--stage-w) / 2 + 12px)); }
