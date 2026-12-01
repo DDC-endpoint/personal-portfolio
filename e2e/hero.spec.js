@@ -734,146 +734,220 @@ test.describe("the headset", () => {
   });
 });
 
-// The exit (plan Task 15): scrolling past the hero hides the HUD, covers the
-// photo with a block wipe and hands off to About ("ddc:handoff").
+// The exit (revisions 2026-12-01 § 3 → Exit): scrolling from the hero to
+// About eases the photo back into a square card beside About's text, and a
+// signature draws over it in electric blue, tied to the scroll. Scrolling back
+// up undraws it and the photo grows back. No electric block flies.
 test.describe("the exit", () => {
-  const countHandoffs = (page) =>
-    page.addInitScript(() => {
+  // Scrolls to `p` of the way from the top to the exit's end, and waits
+  // three frames (Lenis follows the instant jump on its next ticks).
+  const scrollToP = async (page, p) => {
+    await page.evaluate(async (p) => {
+      const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
+      scrollTo({ top: Math.round(end * p), behavior: "instant" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+    }, p);
+  };
+  const opacity = (page) => hud(page).evaluate((el) => Number(getComputedStyle(el).opacity));
+  // The photo's visible square (the travelling layer's square window), and
+  // About's card, in viewport px.
+  const square = (page) => box(page.locator("[data-hero-square]"));
+  const card = (page) => box(page.locator("#about [data-about-card]"));
+  // The share of the hero signature drawn, by length (each stroke's
+  // pathLength is 1: its drawn share is 1 - its dash offset).
+  const drawn = (page) =>
+    page.locator("[data-hero-sign] [data-sign-ink]").evaluate((g) => {
+      let done = 0, total = 0;
+      for (const p of g.querySelectorAll("path")) {
+        const len = Number(p.dataset.len);
+        const cs = getComputedStyle(p);
+        const share = cs.visibility === "hidden" ? 0 : 1 - parseFloat(cs.strokeDashoffset);
+        done += len * share;
+        total += len;
+      }
+      return done / total;
+    });
+  const near = (a, b, px = 2) => {
+    for (const k of ["left", "top", "width", "height"]) expect(Math.abs(a[k] - b[k]), k).toBeLessThanOrEqual(px);
+  };
+
+  test("the server HTML has About's square card with the whole signature, and no flying block", async ({ request }) => {
+    const html = await (await request.get("/")).text();
+    const about = html.match(/<section[^>]*id="about"[^>]*>[\s\S]*?<\/section>/)[0];
+    const cardHtml = about.match(/<figure[^>]*data-about-card[^>]*>[\s\S]*?<\/figure>/)?.[0];
+    expect(cardHtml).toBeTruthy();
+    expect(cardHtml).toMatch(/<img[^>]*hoodie@800\.webp/);
+    expect((cardHtml.match(/<path /g) ?? []).length).toBeGreaterThanOrEqual(8);
+    expect(html).not.toContain("data-hero-block");
+    expect(html).not.toContain("data-hero-bar");
+    expect(html).not.toContain("data-handoff-target");
+  });
+
+  test("the HUD fades and the name sinks; back at the top the hero is whole again", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await arrived(page);
+    const rest = await square(page);
+    expect(await opacity(page)).toBe(1);
+    await scrollToP(page, 0.5);
+    expect(await opacity(page)).toBeLessThan(0.05);
+    const line = await page.locator("[data-hero-line]").first().evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
+    expect(line).toBeGreaterThan(1);
+    await scrollToP(page, 0);
+    expect(await opacity(page)).toBe(1);
+    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+    await expect(page.locator("[data-hero-exit]")).toHaveCSS("transform", "none");
+    await expect(page.locator("[data-hero-exit]")).toHaveCSS("clip-path", "none");
+    near(await square(page), rest, 1);
+    expect(await drawn(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("scrolling to About eases the photo into a square card on About's card, and back", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto("/");
+    await arrived(page);
+    const stage = await box(page.locator("[data-hero-stage]"));
+    // At rest the photo is the whole 4:5 stage.
+    const full = await box(page.locator("[data-hero-exit]"));
+    near(full, stage, 1);
+    // Midway it is smaller than the stage and on its way down the page.
+    await scrollToP(page, 0.55);
+    const mid = await square(page);
+    const target = await card(page);
+    expect(mid.width).toBeLessThan(stage.width);
+    expect(mid.width).toBeGreaterThan(target.width - 1);
+    // At the end it is a square (1:1 ±0.02) exactly on About's card.
+    await scrollToP(page, 1);
+    const end = await square(page);
+    expect(Math.abs(end.width / end.height - 1)).toBeLessThanOrEqual(0.02);
+    near(end, await card(page));
+    // The card sits beside the manifesto on desktop, between the label and
+    // the manifesto on phones; either way inside About.
+    const about = await box(page.locator("#about"));
+    expect(end.top).toBeGreaterThan(about.top);
+    // Past the end it stays on the card as the page moves on.
+    await scrollToP(page, 1.3);
+    near(await square(page), await card(page));
+    // And back up, the photo grows back into the stage.
+    await scrollToP(page, 0);
+    near(await box(page.locator("[data-hero-exit]")), stage, 1);
+    expect(errors).toEqual([]);
+  });
+
+  test("the signature's draw follows the scroll and reverses on the way back up", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    expect(await drawn(page)).toBe(0);
+    await scrollToP(page, 0.4);
+    expect(await drawn(page)).toBe(0);
+    await scrollToP(page, 0.72);
+    const half = await drawn(page);
+    expect(half).toBeGreaterThan(0.3);
+    expect(half).toBeLessThan(0.7);
+    await scrollToP(page, 1);
+    expect(await drawn(page)).toBeCloseTo(1, 3);
+    // Electric, in the theme's own electric.
+    const stroke = await page.locator("[data-hero-sign] [data-sign-ink] path").first().evaluate((p) => getComputedStyle(p).stroke);
+    expect(stroke).toBe("rgb(37, 99, 235)");
+    await scrollToP(page, 0.8);
+    const back = await drawn(page);
+    expect(back).toBeLessThan(1);
+    expect(back).toBeGreaterThan(0);
+    await scrollToP(page, 0.3);
+    expect(await drawn(page)).toBe(0);
+  });
+
+  test("no electric block flies, and nothing waits on a handoff", async ({ page }) => {
+    await page.addInitScript(() => {
       window.__handoffs = 0;
       addEventListener("ddc:handoff", () => window.__handoffs++);
     });
-  const handoffs = (page) => page.evaluate(() => window.__handoffs);
-  // Scrolls so that `share` of the hero has gone past, and waits two frames
-  // (Lenis follows the instant jump on its next ticks).
-  const scrollToShare = async (page, share) => {
-    await page.evaluate(async (share) => {
-      const h = document.querySelector("#top[data-hero]").offsetHeight;
-      scrollTo({ top: h * share, behavior: "instant" });
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
-    }, share);
-  };
-  const opacity = (page) => hud(page).evaluate((el) => Number(getComputedStyle(el).opacity));
-  const coverScale = (page) => page.locator("[data-hero-cover]").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    await page.goto("/");
+    await arrived(page);
+    await expect(page.locator("[data-hero-block], [data-hero-bar], [data-handoff-target]")).toHaveCount(0);
+    for (const p of [0.3, 0.6, 0.9, 1.1]) {
+      await scrollToP(page, p);
+      // The stage's own cover (the arrival's) stays off the whole way.
+      expect(await page.locator("[data-hero-cover]").evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)).toBe(0);
+    }
+    expect(await page.evaluate(() => window.__handoffs)).toBe(0);
+  });
 
-  test("the HUD is gone by half the hero, and the photo is uncovered back at the top", async ({ page }) => {
+  test("the exit moves only transforms, clips, opacity and the signature's dash", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    // The inline styles the exit adds over the server's own (the card's
+    // surface and the square carry a static top and bottom).
+    const styled = () =>
+      hero(page).evaluate((el) =>
+        [...el.querySelectorAll("[data-hud], [data-hero-line], [data-hero-exit], [data-hero-card], [data-hero-headset], [data-hero-sign] path")].map((n) => [...n.style])
+      );
+    const rest = await styled();
+    for (const p of [0.3, 0.7, 1]) {
+      await scrollToP(page, p);
+      const now = await styled();
+      const added = now.flatMap((props, i) => props.filter((prop) => !rest[i].includes(prop)));
+      expect(added.length).toBeGreaterThan(0);
+      for (const prop of new Set(added)) expect(["transform", "opacity", "clip-path", "stroke-dashoffset", "visibility"]).toContain(prop);
+    }
+  });
+
+  test("a /#about load lands with the photo on the card and the whole signature", async ({ page }) => {
     const errors = trackErrors(page);
-    await page.goto("/");
-    await arrived(page);
-    expect(await opacity(page)).toBe(1);
-    await scrollToShare(page, 0.5);
-    expect(await opacity(page)).toBeLessThan(0.05);
-    // The cover has grown over the photo (from the left), the name has sunk.
-    const c = await coverScale(page);
-    expect(c).toBeGreaterThan(0.3);
-    expect(c).toBeLessThan(0.9);
-    const line = await page.locator("[data-hero-line]").first().evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m42);
-    expect(line).toBeGreaterThan(1);
-    await scrollToShare(page, 0.95);
-    expect(await coverScale(page)).toBeCloseTo(1, 2);
-    await scrollToShare(page, 0);
-    expect(await opacity(page)).toBe(1);
-    expect(await coverScale(page)).toBe(0);
-    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    expect(errors).toEqual([]);
-  });
-
-  test("the exit moves only transforms and opacity, and the block flies to About's first heading", async ({ page }) => {
-    await page.goto("/");
-    await arrived(page);
-    await scrollToShare(page, 0.9);
-    const styled = await hero(page).evaluate((el) => [...el.querySelectorAll("[data-hud], [data-hero-line], [data-hero-cover], [data-hero-block], [data-hero-bar]")].flatMap((n) => [...n.style]));
-    for (const prop of new Set(styled)) expect(["transform", "opacity", "transform-origin"]).toContain(prop);
-    // Nearly landed: the bar sits over the heading's start.
-    await scrollToShare(page, 0.95);
-    const { bar, target } = await page.evaluate(() => {
-      const b = document.querySelector("[data-hero-bar]").getBoundingClientRect();
-      const t = (document.querySelector("#about [data-handoff-target]") ?? document.querySelector("#about :is(h1, h2, h3)")).getBoundingClientRect();
-      return { bar: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, target: { x: t.x, y: t.y, h: t.height } };
-    });
-    expect(Math.abs(bar.x - (target.x + 10))).toBeLessThan(40);
-    expect(Math.abs(bar.y - target.y)).toBeLessThan(target.h + 40);
-  });
-
-  test('"ddc:handoff" fires once past 0.85, again after back up and down, and after mount for a deep link', async ({ page }) => {
-    const errors = trackErrors(page);
-    await countHandoffs(page);
-    await page.goto("/");
-    await arrived(page);
-    await scrollToShare(page, 0.5);
-    expect(await handoffs(page)).toBe(0);
-    await scrollToShare(page, 0.9);
-    expect(await handoffs(page)).toBe(1);
-    await scrollToShare(page, 1.2);
-    expect(await handoffs(page)).toBe(1);
-    // About has no finished wipe, so it may start again on a later crossing.
-    expect(await page.locator('#about [data-wipe="done"]').count()).toBe(0);
-    await scrollToShare(page, 0.2);
-    await scrollToShare(page, 0.9);
-    expect(await handoffs(page)).toBe(2);
-    expect(errors).toEqual([]);
-  });
-
-  // The landing: at the handoff the hero's electric block sits where
-  // WipeLines' own block starts on the manifesto's first line (its left edge
-  // on the line's start, its bottom on the baseline), so the wipe takes over
-  // with nothing jumping. Both rects are read in the same frame.
-  test("the hero block lands on the manifesto's wipe block, within 1px", async ({ page }) => {
-    await page.goto("/");
-    await arrived(page);
-    await scrollToShare(page, 0.9);
-    await page.evaluate(() => scrollTo({ top: document.querySelector("#top[data-hero]").offsetHeight * 0.94, behavior: "instant" }));
-    const pose = await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          const target = document.querySelector("#about [data-handoff-target]");
-          const bar = document.querySelector("[data-hero-bar]");
-          const t0 = performance.now();
-          const tick = () => {
-            const wipe = target.querySelector("[data-wipe-block]");
-            if (wipe && getComputedStyle(wipe).visibility === "visible") {
-              const w = wipe.getBoundingClientRect();
-              const h = bar.getBoundingClientRect();
-              return resolve({ barLeft: h.left, barBottom: h.bottom, lineLeft: target.getBoundingClientRect().left, wipeBottom: w.bottom, wipeW: w.width, barW: h.width });
-            }
-            if (performance.now() - t0 > 8000) return resolve(null);
-            requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        })
-    );
-    expect(pose).not.toBeNull();
-    expect(Math.abs(pose.barLeft - pose.lineLeft)).toBeLessThanOrEqual(1);
-    expect(Math.abs(pose.barBottom - pose.wipeBottom)).toBeLessThanOrEqual(1);
-    expect(Math.abs(pose.barW - pose.wipeW)).toBeLessThanOrEqual(1);
-  });
-
-  test("a /#about load fires the handoff after mount", async ({ page }) => {
-    await countHandoffs(page);
     await page.goto("/#about");
-    await expect.poll(() => handoffs(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-    expect(await handoffs(page)).toBe(1);
+    await expect.poll(async () => Math.round((await box(page.locator("#about"))).top), { timeout: 15_000 }).toBeLessThanOrEqual(100);
+    await expect.poll(() => drawn(page), { timeout: 10_000 }).toBeCloseTo(1, 3);
+    near(await square(page), await card(page));
+    expect(errors).toEqual([]);
   });
 
-  test("reduced motion: no exit animation, the hero rests, and no handoff is needed", async ({ browser }, info) => {
+  test("a reload on About comes back with the photo on the card", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    await scrollToP(page, 1);
+    await page.waitForTimeout(600);
+    await page.reload();
+    await expect.poll(() => drawn(page), { timeout: 15_000 }).toBeCloseTo(1, 3);
+    near(await square(page), await card(page));
+  });
+
+  test("reduced motion: the hero rests, and About shows the square with the whole signature", async ({ browser }, info) => {
     const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport });
     const page = await ctx.newPage();
-    await countHandoffs(page);
     await page.goto("/");
     await arrived(page);
-    await scrollToShare(page, 0.5);
+    const aboutCard = page.locator("#about [data-about-card]");
+    await expect(aboutCard).toBeVisible();
+    await expect(page.locator("[data-hero-sign] path").first()).toBeHidden();
+    await scrollToP(page, 0.6);
     expect(await opacity(page)).toBe(1);
-    expect(await coverScale(page)).toBe(0);
-    // About's manifesto is a finished WipeLines from the start under reduced
-    // motion (Task 16), and the handoff doesn't fire once About's wipe is
-    // done, so nothing is waiting for it.
-    await expect(page.locator("#about [data-wipe]").first()).toHaveAttribute("data-wipe", "done");
-    await scrollToShare(page, 0.9);
-    expect(await handoffs(page)).toBe(0);
+    await expect(page.locator("[data-hero-exit]")).toHaveCSS("transform", "none");
+    // The card's signature is whole: no dash on any stroke.
+    const dashes = await aboutCard.locator("path").evaluateAll((ps) => ps.map((p) => getComputedStyle(p).strokeDasharray));
+    expect(dashes.length).toBeGreaterThanOrEqual(8);
+    for (const d of dashes) expect(d).toBe("none");
+    const b = await box(aboutCard);
+    expect(Math.abs(b.width / b.height - 1)).toBeLessThanOrEqual(0.02);
     await ctx.close();
   });
 
-  test("the headset's lines are drawn down by half the hero (stage canvas)", async ({ page }) => {
+  test.describe("no JS", () => {
+    test.use({ javaScriptEnabled: false });
+    test("the hero is as at rest, and About shows the square with the whole signature", async ({ page }) => {
+      await page.goto("/");
+      await expect(photo(page)).toBeVisible();
+      await expect(page.locator("[data-hero-sign] path").first()).toBeHidden();
+      const aboutCard = page.locator("#about [data-about-card]");
+      await aboutCard.scrollIntoViewIfNeeded();
+      await expect(aboutCard).toBeVisible();
+      await expect(aboutCard.locator("img")).toBeVisible();
+      await expect(aboutCard.locator("path").first()).toBeVisible();
+    });
+  });
+
+  test("the headset's lines are drawn down before the photo moves (stage canvas)", async ({ page }) => {
     await page.goto("/?tier=full");
     await arrived(page);
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
@@ -895,12 +969,12 @@ test.describe("the exit", () => {
     };
     const full = await canvasPixels();
     expect(full).toBeGreaterThan(500);
-    await scrollToShare(page, 0.2);
+    await scrollToP(page, 0.07);
     await expect.poll(canvasPixels, { timeout: 8000 }).toBeLessThan(full);
-    await scrollToShare(page, 0.4);
+    await scrollToP(page, 0.16);
     await expect.poll(canvasPixels, { timeout: 8000 }).toBeLessThan(50);
     // Back at the top it draws whole again.
-    await scrollToShare(page, 0);
+    await scrollToP(page, 0);
     await expect.poll(canvasPixels, { timeout: 8000 }).toBeGreaterThan(full * 0.6);
   });
 });

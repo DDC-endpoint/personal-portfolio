@@ -195,8 +195,10 @@ export default function HeadsetScene({ stageRef, exit }) {
     u.uDraw.value = c.base * (exit?.current.draw ?? 1);
 
     // The trail: the pointer, the ghost (once the light is baked) and taps.
+    // Never while the exit has drawn the headset away: the photo is on its
+    // way to About's card then, and the in-game layer must not ride along.
     if (trail.texture) {
-      const lit = trail.step(now, { onScreen: c.onScreen, ghostOk: stage.hasAttribute("data-headset-warm") });
+      const lit = trail.step(now, { onScreen: c.onScreen, ghostOk: stage.hasAttribute("data-headset-warm") }) && (exit?.current.draw ?? 1) > 0;
       if (lit !== c.game) {
         c.game = lit;
         headset.showGame(lit);

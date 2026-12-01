@@ -616,16 +616,23 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    build ever sets data-still (lib/headsetFit.js → sceneFlags). */
 [data-hero][data-still] :is([data-hero-photo], .hero-glow, [data-hud]) { visibility: hidden; }
 
-/* The exit wipe's parts and the XP fill, at rest (and without JS): the
-   cover and the block are gone, the bar is filled. */
+/* The arrival's cover and the XP fill, at rest (and without JS): the cover
+   is gone, the bar is filled. */
 [data-hero-cover] { transform: scaleX(0); transform-origin: right; }
-[data-hero-bar] { transform: scaleX(0); }
 [data-hud-fill] { transform: scaleX(var(--xp, 1)); }
-/* The scroll exit's block flies on to About (components/hero/useHeroExit.js):
-   while it does, the hero and the wipe's clip let it show past their edges
-   (sideways stays clipped). */
-[data-hero][data-exit="fly"] { overflow-x: clip; overflow-y: visible; }
-[data-hero][data-exit="fly"] [data-hero-clip] { overflow: visible; }
+/* The scroll exit (components/hero/useHeroExit.js): the travelling layer
+   scales from its top left, and the card's surface behind the photo is off
+   at rest. While the photo is out on its way to About's card, the hero lets
+   it show below its own box (sideways stays clipped). */
+[data-hero-exit] { transform-origin: 0 0; }
+[data-hero-card] { opacity: 0; }
+[data-hero][data-exit="out"] { overflow-x: clip; overflow-y: visible; }
+[data-hero][data-exit="out"] [data-hero-exit] { will-change: transform; }
+/* The hero's copy of the signature is drawn only by the exit, stroke by
+   stroke with its dash (each path's pathLength is 1): undrawn at rest, so
+   without JS or with reduced motion it never shows on the hero (About's card
+   has it whole). */
+[data-hero-sign] path { stroke-dasharray: 1 2; stroke-dashoffset: 1; visibility: hidden; }
 /* TAP TO PLAY, at the stage's bottom right, never outside the HUD's gutter. */
 [data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 36px); right: max(var(--hud-x), calc(50% - var(--stage-w) / 2 + 12px)); }
 @media (min-width: 64rem) { [data-hud-hint] { top: auto; bottom: 16px; } }

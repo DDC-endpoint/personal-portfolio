@@ -23,9 +23,8 @@ import { WordSpan } from "./SplitLines";
 // - startFailsafeMs (default 6000): a heading in view and revealed that is
 //   still waiting for its startEvent after this long plays anyway, so its
 //   text can't stay invisible forever if the event never comes. A caller
-//   whose event producer is mounted alongside it (About, with the Hero's
-//   "ddc:handoff") passes null to disable it: a visitor resting mid-scroll
-//   with the heading in view must not see it wipe before the handoff.
+//   whose event producer is mounted alongside it, and that must not play
+//   before the event even while it's in view, passes null to disable it.
 // - At the start the text is measured into its real wrapped lines (as
 //   SplitLines does, after the display font). Each line keeps an invisible
 //   copy of its real text for the layout; an overlay on top holds the text

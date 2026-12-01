@@ -9,12 +9,16 @@ import { asset } from "@/lib/assets";
 import { sceneFlags } from "@/lib/headsetFit";
 import { FADE_S } from "@/lib/heroArrival";
 import { HERO_PHOTO } from "@/lib/heroPhoto";
+import { CARD_CROP } from "@/lib/heroExit";
+import Signature, { SIGN_BOX } from "./hero/Signature";
 
 // The headset's scene is 3D code: its chunk loads only once the stage is
 // ready (SceneView renders it then). React.lazy, not next/dynamic, so it
 // suspends into SceneView's own boundary and the still stays until it draws.
 const HeadsetScene = lazy(() => import("./hero/HeadsetScene"));
 const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the photo";
+// About's square card's window on the 4:5 stage (lib/heroExit.js → CARD_CROP).
+const SQUARE = { top: `${CARD_CROP.top * 100}%`, bottom: `${CARD_CROP.bottom * 100}%` };
 
 // The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
 // a light game HUD, and nothing else (the anti-goal is clutter).
@@ -27,9 +31,11 @@ const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the p
 //     the width on one row behind the shoulders, so the photo overlaps it.
 //
 // Hooks for the headset (plan Task 13), the trail (Task 14) and the scroll
-// handoff (Task 15, components/hero/useHeroExit.js): #top[data-hero], [data-hero-stage] (the headset's
-// SceneView mounts inside it), [data-hero-photo], [data-hero-name],
-// [data-hud] with [data-hud-xp], and the window event "ddc:hero-drawn"
+// exit (components/hero/useHeroExit.js): #top[data-hero], [data-hero-stage]
+// (the headset's SceneView mounts inside it), [data-hero-exit] (the layer
+// the exit carries to About's card) with [data-hero-square] and
+// [data-hero-sign], [data-hero-photo], [data-hero-name], [data-hud] with
+// [data-hud-xp], and the window event "ddc:hero-drawn"
 // (components/hero/useHeroArrival.js).
 //
 // The headset (plan Task 13) is a SceneView over the stage: the Stage canvas
@@ -95,60 +101,68 @@ export default function Hero() {
         data-headset-still={headsetStill ?? undefined}
         className="group/stage relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
       >
-        {/* What the arrival raises from below the screen, as one: the
-            glow, the photo and the headset. */}
-        <div data-hero-rise="" className="absolute inset-0">
-          {/* Dark theme only: a faint electric glow behind the shoulders, so
-              the navy hoodie doesn't sink into the navy page. */}
-          <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
-          <img
-            data-hero-photo=""
-            src={HERO_PHOTO.src}
-            srcSet={HERO_PHOTO.srcSet}
-            sizes={HERO_PHOTO.sizes}
-            width={HERO_PHOTO.width}
-            height={HERO_PHOTO.height}
-            fetchPriority="high"
-            alt="Damian De Cruz in a navy hoodie"
-            draggable={false}
-            className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
-          />
-          {/* The headset: live 3D, or the still (lines only, so the dark
-              theme lifts it to its own ink-faint). */}
-          <div className="absolute inset-0">
-            <SceneView
-              className="h-full w-full"
-              label={HEADSET_LABEL}
-              fallback={
-                <img
-                  src={asset("/hero/headset-still.webp")}
-                  width={1000}
-                  height={1250}
-                  alt={HEADSET_LABEL}
-                  // Low, so the photo (same box, preloaded high) paints first
-                  // and stays the LCP element.
-                  fetchPriority="low"
-                  decoding="async"
-                  draggable={false}
-                  style={{ transition: `opacity ${FADE_S}s linear` }}
-                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
-                />
-              }
-            >
-              <HeadsetScene stageRef={stageRef} exit={exit} />
-            </SceneView>
+        {/* The travelling layer (components/hero/useHeroExit.js): on the
+            way down to About it carries the photo onto About's square card,
+            clipped to the square, with the card's surface fading in behind
+            it and the signature drawing over it. At rest it is the stage. */}
+        <div data-hero-exit="" className="absolute inset-0">
+          <div data-hero-card="" aria-hidden="true" className="absolute inset-x-0 bg-mist" style={SQUARE} />
+          {/* What the arrival raises from below the screen, as one: the
+              glow, the photo and the headset. */}
+          <div data-hero-rise="" className="absolute inset-0">
+            {/* Dark theme only: a faint electric glow behind the shoulders, so
+                the navy hoodie doesn't sink into the navy page. */}
+            <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
+            <img
+              data-hero-photo=""
+              src={HERO_PHOTO.src}
+              srcSet={HERO_PHOTO.srcSet}
+              sizes={HERO_PHOTO.sizes}
+              width={HERO_PHOTO.width}
+              height={HERO_PHOTO.height}
+              fetchPriority="high"
+              alt="Damian De Cruz in a navy hoodie"
+              draggable={false}
+              className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            />
+            {/* The headset: live 3D, or the still (lines only, so the dark
+                theme lifts it to its own ink-faint). The exit fades it out
+                before the photo moves. */}
+            <div data-hero-headset="" className="absolute inset-0">
+              <SceneView
+                className="h-full w-full"
+                label={HEADSET_LABEL}
+                fallback={
+                  <img
+                    src={asset("/hero/headset-still.webp")}
+                    width={1000}
+                    height={1250}
+                    alt={HEADSET_LABEL}
+                    // Low, so the photo (same box, preloaded high) paints first
+                    // and stays the LCP element.
+                    fetchPriority="low"
+                    decoding="async"
+                    draggable={false}
+                    style={{ transition: `opacity ${FADE_S}s linear` }}
+                    className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
+                  />
+                }
+              >
+                <HeadsetScene stageRef={stageRef} exit={exit} />
+              </SceneView>
+            </div>
+          </div>
+          {/* The card's square window on the stage, and the signature on it
+              (undrawn until the exit draws it: globals.css). */}
+          <div data-hero-square="" aria-hidden="true" className="pointer-events-none absolute inset-x-0" style={SQUARE}>
+            <Signature data-hero-sign="" className={SIGN_BOX} />
           </div>
         </div>
-        {/* The cover: page-coloured, over the photo until the arrival
-            starts (globals.css → hero-hold-cover); and the scroll exit's
-            wipe (components/hero/useHeroExit.js), grown over the photo as
-            an electric block rides its edge. Both transforms; both off at
-            rest and in the server HTML (globals.css). */}
+        {/* The cover: page-coloured, over the photo until the arrival starts
+            (globals.css → hero-hold-cover), so the photo paints in place (the
+            LCP element) before it rises. Off at rest and in the server HTML. */}
         <div aria-hidden="true" data-hero-clip="" className="pointer-events-none absolute inset-0 overflow-hidden">
           <div data-hero-cover="" className="absolute inset-0 bg-ivory" />
-          <div data-hero-block="" className="absolute inset-0">
-            <span data-hero-bar="" className="absolute inset-y-0 left-0 w-[6%] -translate-x-1/2 bg-electric" />
-          </div>
         </div>
       </div>
 

@@ -82,29 +82,24 @@ test("the footer is the page's contentinfo landmark, outside <main>", async ({ p
   }
 });
 
-// About's manifesto is one WipeLines that waits for the hero's "ddc:handoff"
-// (Task 15), with no failsafe: a reader resting mid-hero-exit has its first
-// line in view, and it must not wipe before the handoff.
-const manifesto = (page) => page.locator("#about [data-handoff-target]");
+// About's manifesto is one WipeLines beside the square card the hero's photo
+// eases into (revisions 2026-12-01 § 3 → Exit). Nothing hands off to it any
+// more: it wipes like any heading, once it's in view.
+const manifesto = (page) => page.locator("#about [data-about-manifesto]");
 const settled = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
 
-test("the manifesto is the handoff target, in the server HTML", async ({ request }) => {
+test("the manifesto is in the server HTML, with no handoff target", async ({ request }) => {
   const html = await (await request.get("/")).text();
-  expect(html).toMatch(/<p[^>]*data-handoff-target[^>]*data-wipe="idle"|<p[^>]*data-wipe="idle"[^>]*data-handoff-target/);
+  expect(html).toMatch(/<p[^>]*data-about-manifesto[^>]*data-wipe="idle"|<p[^>]*data-wipe="idle"[^>]*data-about-manifesto/);
+  expect(html).not.toContain("data-handoff-target");
 });
 
-test("the manifesto stays idle until ddc:handoff, even in view past the 6 s failsafe", async ({ page }) => {
+test("the manifesto wipes once it's in view, mid hero-exit, with no handoff", async ({ page }) => {
   await page.goto("/");
   await settled(page);
-  // Mid hero-exit (p 0.6): About's first line is in view, the handoff point (0.85) is not reached.
-  const y = await page.evaluate(() => Math.round(document.getElementById("top").offsetHeight * 0.6));
+  const y = await page.evaluate(() => Math.round((document.getElementById("about").getBoundingClientRect().top + scrollY - 80) * 0.7));
   await page.evaluate((y) => window.scrollTo(0, y), y);
   await expect(manifesto(page)).toBeInViewport();
-  await page.waitForTimeout(7500);
-  await expect(manifesto(page)).toHaveAttribute("data-wipe", "idle");
-  // The handoff plays it.
-  await page.evaluate(() => window.scrollTo(0, Math.round(document.getElementById("top").offsetHeight * 0.9)));
-  await expect(manifesto(page)).toHaveAttribute("data-wipe", /running|done/, { timeout: 5000 });
   await expect(manifesto(page)).toHaveAttribute("data-wipe", "done", { timeout: 15_000 });
 });
 

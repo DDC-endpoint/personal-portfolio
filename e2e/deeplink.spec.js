@@ -35,7 +35,7 @@ async function scrollToSection(page, id) {
   return topOf(page, id);
 }
 
-for (const id of ["timeline"]) {
+for (const id of ["about", "timeline"]) {
   test(`a first load of /#${id} lands on it`, async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto(`/#${id}`);
@@ -45,7 +45,7 @@ for (const id of ["timeline"]) {
   });
 }
 
-for (const id of ["lens"]) {
+for (const id of ["about", "lens"]) {
   test(`a reload at #${id} comes back to it`, async ({ page }) => {
     await page.goto("/");
     await layoutSettled(page);

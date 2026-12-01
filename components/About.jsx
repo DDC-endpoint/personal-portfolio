@@ -2,19 +2,50 @@
 import Reveal from "./Reveal";
 import WipeLines from "./WipeLines";
 import { DecodeLabel } from "./Scramble";
+import Signature, { SIGN_BOX } from "./hero/Signature";
+import { CARD_CROP } from "@/lib/heroExit";
+import { HERO_PHOTO } from "@/lib/heroPhoto";
 
-// § 01 About (docs/v5/design.md § 6.2). The manifesto is one WipeLines, full
-// width, and it is where the hero hands over: the hero's electric block flies
-// to it and lands over the left edge of its first line (components/hero/
-// useHeroExit.js finds it by data-handoff-target), and the wipe takes over
-// from there.
-// - startEvent="ddc:handoff": it waits for the hero's handoff (or, on a page
-//   that lands here, for the hook's own post-mount dispatch).
-// - startFailsafeMs={null}: no 6 s fallback. A reader resting mid-hero-exit
-//   has the first line in view from about p 0.2, and it must not wipe before
-//   the handoff.
-// - data-handoff-target is on the root in the server HTML, so it is there at
-//   mount.
+// § 01 About (docs/v5/design.md § 6.2; revisions 2026-12-01 § 3 → Exit). The
+// manifesto is one WipeLines, and beside it (under the label on phones and
+// tablets, to its right on desktop) is the square card the hero's photo eases
+// into on the way down, with the designed signature drawn over it.
+//
+// The card ([data-about-card]) is that end state, whole, in the server HTML:
+// no-JS and reduced motion see it as it is. With JS and motion allowed it
+// holds its place invisible, and the hero's own photo travels onto it
+// (components/hero/useHeroExit.js measures it as the landing): one photo on
+// screen, never two. The card's photo is the hero's 4:5 cut-out at the card's
+// width, its top CARD_CROP.top above the card, so the square shows the same
+// window the travelling photo is clipped to (lib/heroExit.js → CARD_CROP).
+// Its photo has its own alt, as every image on the site does; the signature
+// over it is decorative (aria-hidden).
+function AboutCard({ className = "" }) {
+  const photoBox = { top: `${-CARD_CROP.top * 125}%`, height: "125%" };
+  return (
+    <figure
+      data-about-card=""
+      className={`relative m-0 aspect-square overflow-hidden rounded-md bg-mist js:motion-safe:invisible ${className}`}
+    >
+      <div aria-hidden="true" className="hero-glow absolute inset-x-0 hidden dark:block" style={photoBox} />
+      <img
+        src={HERO_PHOTO.src}
+        srcSet={HERO_PHOTO.srcSet}
+        sizes={HERO_PHOTO.sizes}
+        width={HERO_PHOTO.width}
+        height={HERO_PHOTO.height}
+        alt="Damian De Cruz, with a drawn signature"
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        style={photoBox}
+        className="hero-photo absolute inset-x-0 w-full max-w-none select-none object-contain object-bottom"
+      />
+      <Signature className={SIGN_BOX} />
+    </figure>
+  );
+}
+
 export default function About() {
   return (
     <section id="about" className="relative px-6 md:px-10 py-32 md:py-48">
@@ -28,20 +59,21 @@ export default function About() {
       </Reveal>
 
       <div className="mt-10 md:mt-16">
-        {/* COPY DRAFT — Damian approves */}
-        <WipeLines
-          as="p"
-          startEvent="ddc:handoff"
-          startFailsafeMs={null}
-          data-handoff-target=""
-          className="font-display text-4xl md:text-7xl leading-[1.1] tracking-tight text-ink"
-        >
-          I&rsquo;m Damian, a{" "}
-          <span className="italic text-electric">creative technologist</span> and freelance
-          web designer in Colombo, in my second year of{" "}
-          <span className="italic">BSc (Hons) Computer Science</span>{" "}
-          at the <span className="italic">Informatics Institute of Technology</span>.
-        </WipeLines>
+        <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-6">
+          <AboutCard className="mb-10 ml-auto w-[min(60%,300px)] md:mb-14 lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:m-0 lg:w-full" />
+          {/* COPY DRAFT — Damian approves */}
+          <WipeLines
+            as="p"
+            data-about-manifesto=""
+            className="font-display text-4xl md:text-7xl lg:col-span-8 lg:row-start-1 lg:text-6xl xl:text-7xl leading-[1.1] tracking-tight text-ink"
+          >
+            I&rsquo;m Damian, a{" "}
+            <span className="italic text-electric">creative technologist</span> and freelance
+            web designer in Colombo, in my second year of{" "}
+            <span className="italic">BSc (Hons) Computer Science</span>{" "}
+            at the <span className="italic">Informatics Institute of Technology</span>.
+          </WipeLines>
+        </div>
 
         {/* The columns sit on the 12-column grid, from column 4, in line with the page's other text columns. */}
         <div className="grid grid-cols-12 gap-6">
