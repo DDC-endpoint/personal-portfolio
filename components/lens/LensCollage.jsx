@@ -97,8 +97,10 @@ export default function LensCollage({ curve, sectionRef, onOpen, restoring }) {
           btn.style.transform = `translate3d(${r.left.toFixed(1)}px, ${r.top.toFixed(1)}px, 0)`;
           btn.style.width = `${r.width.toFixed(1)}px`;
           btn.style.height = `${r.height.toFixed(1)}px`;
-          btn.style.opacity = String(1 - FLAT_FADE * focusMix(fr.s));
-          btn.style.pointerEvents = "";
+          // A frame turning away from the camera fades out (r.fade); past
+          // half faded it no longer takes the pointer.
+          btn.style.opacity = String(r.fade * (1 - FLAT_FADE * focusMix(fr.s)));
+          btn.style.pointerEvents = r.fade > 0.5 ? "" : "none";
           photo.setAttribute("data-photo", "");
           // The caption sits under its frame's bottom-left corner and goes
           // with it; it's never clamped away from it, onto another photo. It
@@ -111,7 +113,7 @@ export default function LensCollage({ curve, sectionRef, onOpen, restoring }) {
           const y = r.top + r.height + 10;
           const shown = (Math.min(box.width, r.left + r.width) - Math.max(0, r.left)) / r.width;
           const capShown = cw > 0 ? (Math.min(box.width, x + cw) - x) / cw : 1;
-          let k = smoothstep(CAPTION_FROM, CAPTION_FULL, Math.abs(fr.s)) * smoothstep(0.5, 0.75, shown) * smoothstep(0.7, 1, capShown);
+          let k = r.fade * smoothstep(CAPTION_FROM, CAPTION_FULL, Math.abs(fr.s)) * smoothstep(0.5, 0.75, shown) * smoothstep(0.7, 1, capShown);
           for (let j = 0; j < rects.length && k > 0; j++) {
             const n = rects[j];
             if (j === i || !n.visible) continue;
@@ -266,7 +268,15 @@ export default function LensCollage({ curve, sectionRef, onOpen, restoring }) {
     window.addEventListener("resize", onResize);
     measure();
     read(true);
+    // The captions' sizes change once the web fonts are in.
+    let gone = false;
+    document.fonts?.ready.then(() => {
+      if (gone) return;
+      measure();
+      read(true);
+    });
     return () => {
+      gone = true;
       off?.();
       offLenis();
       ro.disconnect();

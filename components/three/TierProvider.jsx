@@ -23,7 +23,7 @@ const ControlContext = createContext(null);
 export const useTier = () => useContext(TierContext);
 
 // The tier the pinned sections' layout follows (Selected Work's arc or deck,
-// the Lens's collage or grid): the first "full" or "lite" decided in this
+// the Lens's curve or flat strip): the first "full" or "lite" decided in this
 // document, null until then (and for a visitor whose first decision is
 // "none"). It never changes after: a later drop (the frame probe, a lost
 // context) switches the 3D off but keeps the layout, so the page never

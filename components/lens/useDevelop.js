@@ -14,12 +14,47 @@ import { HALFTONE, dotRadius, developMix, levels, dotTone, scrollDevelop, dotGri
 //   halftone (0) ↔ developing ↔ developed (1)
 //   static (reduced motion: the photo shows in colour, nothing runs)
 // The canvas sits under the photo and draws an ivory field of electric dots
-// sized by tone; the photo fades in over it. Scroll work is coalesced to one
-// read per frame and only repaints when the tile's develop changes. The photo
+// sized by tone; the photo fades in over it. Scroll work is shared by every
+// tile: one rAF reads all their positions, then writes all their develops
+// (repainting only a tile whose develop changed), so a scrolled frame lays
+// the page out once however many tiles there are; tiles whose section is
+// more than a screen away sit it out. The photo
 // is hidden from JS, so without JS it simply shows. A photo that fails to load
 // leaves the bare mat.
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// The tiles on the page: { near, settle, read(), write(t) }.
+const tiles = new Set();
+let frame = 0;
+function run() {
+  frame = 0;
+  const due = [];
+  for (const tile of tiles) {
+    if (!tile.near && !tile.settle) continue;
+    tile.settle = false;
+    due.push(tile, tile.read()); // every read first…
+  }
+  for (let i = 0; i < due.length; i += 2) due[i].write(due[i + 1]); // …then every write
+}
+const schedule = () => {
+  if (!frame) frame = requestAnimationFrame(run);
+};
+function join(tile) {
+  if (!tiles.size) {
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+  }
+  tiles.add(tile);
+}
+function leave(tile) {
+  tiles.delete(tile);
+  if (tiles.size) return;
+  window.removeEventListener("scroll", schedule);
+  window.removeEventListener("resize", schedule);
+  cancelAnimationFrame(frame);
+  frame = 0;
+}
 const RESAMPLE_MS = 150; // resizes settle before the photo is sampled again
 
 export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
@@ -33,7 +68,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     const ctx = canvas.getContext("2d");
     const { CELL } = HALFTONE;
     let W = 0, H = 0, cols = 0, rows = 0, lum = null, colours = null;
-    let t = -1, raf = 0, failed = false, disposed = false, sampleRun = 0, resample = 0;
+    let t = -1, failed = false, disposed = false, sampleRun = 0, resample = 0;
 
     const readColours = () => {
       // The tone follows the tokens: dark when the page colour is dark (the
@@ -79,18 +114,19 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
       else paint(mix);
     }
 
-    function update() {
-      raf = 0;
+    // The develop for where the tile is now (a layout read)…
+    const read = () => {
       const r = root.getBoundingClientRect();
-      const next = axis === "x" ? scrollDevelop(r.left, r.width, window.innerWidth) : scrollDevelop(r.top, r.height, window.innerHeight);
+      return axis === "x" ? scrollDevelop(r.left, r.width, window.innerWidth) : scrollDevelop(r.top, r.height, window.innerHeight);
+    };
+    // …and showing it (writes only).
+    const write = (next) => {
       if (next === t) return;
       t = next;
       root.dataset.develop = t === 0 ? "halftone" : t === 1 ? "developed" : "developing";
       draw();
-    }
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(update);
     };
+    const tile = { near: true, settle: false, read, write };
 
     function fail() {
       failed = true;
@@ -166,9 +202,19 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
     readColours();
-    update();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+    write(read());
+    join(tile);
+    // Near: the tile's section within a screen of the view. Leaving, it
+    // settles once more where it ended up.
+    const io = new IntersectionObserver(
+      ([e]) => {
+        tile.near = e.isIntersecting;
+        tile.settle = true;
+        schedule();
+      },
+      { rootMargin: "100% 0px 100% 0px" }
+    );
+    io.observe(root.closest("section") ?? root);
     img.addEventListener("load", sample);
     img.addEventListener("error", fail);
     if (img.complete && img.naturalWidth === 0 && img.currentSrc) fail();
@@ -176,11 +222,10 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     return () => {
       disposed = true;
       clearTimeout(resample);
-      cancelAnimationFrame(raf);
+      leave(tile);
+      io.disconnect();
       ro.disconnect();
       mo.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
       img.removeEventListener("load", sample);
       img.removeEventListener("error", fail);
     };

@@ -6,7 +6,7 @@ import { tokenRgb } from "../work/arcMaterial";
 // The Lens strip's frames (revisions R7: a row on a shallow curve), built
 // for components/lens/CollageScene.jsx. Pure three.js, no React.
 //
-// Each frame is one plane the size of the grid's tiles: an ivory mat with a
+// Each frame is one plane, drawn like the DOM strip's tiles: an ivory mat with a
 // hairline rule round it and the photo inside. One unit geometry for all of
 // them, one material each (their uniforms differ).
 //
@@ -33,7 +33,8 @@ import { tokenRgb } from "../work/arcMaterial";
 //   uDots, uPhoto, uGrow  developMix(t) for the frame's develop;
 //   uFocus   0..1, focusMix: the blurred copy's share;
 //   uTrace   0..1, the hover/focus outline traced clockwise from the top-left;
-//   uFade    0..1, the photo fading in over the plain mat once loaded.
+//   uFade    0..1, the photo fading in over the plain mat once loaded;
+//   uAlpha   0..1, the whole frame fading out as it turns away (turnFade).
 // Per frame: uMap, uBlur, uLevels (the auto-levels' low and high), uHasMap.
 // Shared tokens: uIvory (the mat and the print's field), uMist (the photo's
 // place until it loads), uRule, uElectric, uDark (a dark page: the print is a
@@ -61,6 +62,7 @@ uniform sampler2D uMap;
 uniform sampler2D uBlur;
 uniform float uHasMap;
 uniform float uFade;
+uniform float uAlpha;
 uniform vec2 uLevels;
 uniform vec2 uFrame;
 uniform float uMat;
@@ -127,7 +129,7 @@ void main() {
   }
 
   vec3 col = mix(uIvory, photo, inPhoto);
-  // The hairline rule just inside the edge, as the grid tiles' border.
+  // The hairline rule just inside the edge, as the DOM tiles' border.
   float rule = 1.0 - smoothstep(${RULE_PX.toFixed(1)} * px - 0.5 * px, ${RULE_PX.toFixed(1)} * px + 0.5 * px, -d);
   col = mix(col, uRule, rule);
 
@@ -142,7 +144,7 @@ void main() {
     col = mix(col, uElectric, band * traced);
   }
 
-  gl_FragColor = vec4(col, body);
+  gl_FragColor = vec4(col, body * uAlpha);
 }
 `;
 
@@ -176,6 +178,7 @@ export function buildFrames(layout) {
         uHasMap: { value: 0 },
         uLevels: { value: new Vector2(0, 1) },
         uFade: { value: 0 },
+        uAlpha: { value: 1 },
         uDots: { value: 1 },
         uPhoto: { value: 0 },
         uGrow: { value: 1 },

@@ -117,6 +117,31 @@ test("desktop: the centre frame is drawn largest, the frames toward the edges sm
   }
 });
 
+// A wide screen shows frames far enough round the curve to turn edge-on (the
+// scene draws front faces only): they fade and go, buttons and all, never a
+// sliver of a button over a frame nobody sees (R7 review).
+test("a wide screen: no frame button over a frame turned edge-on", async ({ page }, info) => {
+  desktopOnly(info);
+  await page.setViewportSize({ width: 1920, height: 955 });
+  await toStrip(page);
+  for (const p of [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]) {
+    await slideTo(page, p);
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const rects = document.querySelector("[data-lens-frame]").__lensRects?.() ?? [];
+      document.querySelectorAll("#lens [data-collage-frames] [data-frame]").forEach((b, i) => {
+        const r = b.getBoundingClientRect();
+        const takes = getComputedStyle(b).pointerEvents !== "none" && Number(getComputedStyle(b).opacity) > 0.01;
+        if (!takes) return;
+        if (r.width < 30) out.push(`${b.dataset.frame} ${r.width.toFixed(0)}px wide`);
+        if (!rects[i]) out.push(`${b.dataset.frame} has a button but no frame drawn`);
+      });
+      return out;
+    });
+    expect(bad, `progress ${p}`).toEqual([]);
+  }
+});
+
 test("the note follows the strip, in the page after the pin", async ({ page }, info) => {
   desktopOnly(info);
   await toStrip(page, { live: false });

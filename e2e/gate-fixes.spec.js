@@ -54,6 +54,33 @@ test.describe("the Lens viewer", () => {
   });
 });
 
+test("phones: closing on a photo whose tile is off the strip's screen leaves the page where it was", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "phone");
+  const frame = (n) => page.locator(`#lens [data-frame="${n}"]`);
+  const dialog = page.getByRole("dialog", { name: "Photo viewer" });
+  await page.goto("/?tier=lite");
+  await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "flat");
+  await expect(frame("03")).toHaveAttribute("data-develop", /.+/);
+  await showLensFrame(page, "03");
+  await page.waitForTimeout(400);
+  expect(await frame("06").evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(await page.evaluate(() => innerWidth));
+  await frame("03").tap();
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(500);
+  const caption = dialog.locator("[data-viewer-caption]");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(caption).toContainText("FRAME 06");
+  const y = await page.evaluate(() => scrollY);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
+  // Focus is back on that frame's tile, without sliding the strip to it.
+  expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("06");
+  expect(await frame("06").evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(await page.evaluate(() => innerWidth));
+});
+
 test.describe("the electric cards' buttons", () => {
   const bg = (loc) => loc.evaluate((a) => getComputedStyle(a).backgroundColor);
 

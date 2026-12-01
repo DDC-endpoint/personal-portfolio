@@ -160,7 +160,7 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
         />
       </div>
 
-      {/* Two lines, like the grid's tiles (Damian): the frame and month small
+      {/* Two lines, like the strip's captions (Damian): the frame and month small
           and faint, then the photo's name. */}
       <p
         data-viewer-caption

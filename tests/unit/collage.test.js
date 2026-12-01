@@ -10,6 +10,8 @@ import {
   progressForFrame,
   projectFrame,
   stripOffset,
+  turnFade,
+  viewCos,
 } from "../../lib/collage.js";
 
 // § 07 Lens, the strip on a curve (revisions R7): lib/collage.js.
@@ -171,4 +173,37 @@ describe("projectFrame", () => {
   it("returns a hidden frame for an empty view", () => {
     expect(projectFrame(curveLayout(FRAMES, 0)[0], { width: 0, height: 0 }).visible).toBe(false);
   });
+});
+
+// Frames turned past the point where the plane is seen edge-on, or from
+// behind (the scene draws front faces only), must not keep a box on screen:
+// visible from a screen aspect of about 1.8 up (R7 review).
+describe("frames turned away from the camera", () => {
+  const R = COLLAGE.radius;
+  it("viewCos is 1 facing the camera, and 0 exactly where (D + R)·cos(rotY) = R", () => {
+    const D = cameraDistance({ width: 1920, height: 955 });
+    expect(viewCos(0, D)).toBeCloseTo(1, 9);
+    expect(viewCos(Math.acos(R / (D + R)), D)).toBeCloseTo(0, 9);
+    expect(viewCos(Math.acos(R / (D + R)) + 0.05, D)).toBeLessThan(0);
+    expect(turnFade(0, D)).toBe(1);
+    expect(turnFade(Math.acos(R / (D + R)), D)).toBe(0);
+  });
+  for (const view of [{ width: 1920, height: 955 }, { width: 2560, height: 1080 }]) {
+    it(`never keeps a sliver at ${view.width}×${view.height}, anywhere along the strip`, () => {
+      const D = cameraDistance(view);
+      for (let p = 0; p <= 1.00001; p += 0.005) {
+        for (const f of curveLayout(FRAMES, stripOffset(p, FRAMES.length))) {
+          const r = projectFrame(f, view);
+          if (!r.visible) continue;
+          expect((D + R) * Math.cos(f.rotY), `${f.n} at ${p}`).toBeGreaterThan(R);
+          expect(viewCos(f.rotY, D)).toBeGreaterThan(COLLAGE.fadeTo);
+          expect(r.width, `${f.n} at ${p}`).toBeGreaterThan(30);
+          expect(r.fade).toBeGreaterThan(0);
+        }
+      }
+    });
+    it(`hides the frames the review found edge-on at ${view.width}×${view.height}`, () => {
+      for (const s of [4.2, 4.8, 5.4, 5.8]) expect(projectFrame({ ...curvePose(s), y: 0, w: 1 }, view).visible).toBe(false);
+    });
+  }
 });

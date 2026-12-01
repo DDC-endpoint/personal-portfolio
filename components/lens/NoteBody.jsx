@@ -1,7 +1,7 @@
 import { LENS_NOTE } from "@/lib/lens";
 
-// The note's words and link, in the grid's tile and the collage's card.
-export default function NoteBody({ onLinkFocus }) {
+// The note's words and link, in the card that follows the Lens strip.
+export default function NoteBody() {
   return (
     <>
       <div className="font-display text-4xl leading-none text-ink">
@@ -18,7 +18,6 @@ export default function NoteBody({ onLinkFocus }) {
           target="_blank"
           rel="noopener noreferrer"
           data-hover
-          onFocus={onLinkFocus}
           className="group mt-2 inline-flex items-center gap-2 font-display text-2xl italic text-ink"
         >
           <span className="link-line">{LENS_NOTE.handle}</span>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { ImageBitmapLoader, LinearFilter, Texture, Vector3 } from "three";
-import { COLLAGE, cameraDistance, curvePose, developAt, focusMix } from "@/lib/collage";
+import { COLLAGE, cameraDistance, curvePose, developAt, focusMix, turnFade } from "@/lib/collage";
 import { developMix } from "@/lib/halftone";
 import { buildFrames, levelRange } from "./collageMaterial";
 
@@ -20,7 +20,9 @@ import { buildFrames, levelRange } from "./collageMaterial";
 //   placed with the same projection, so the camera here is the same: fov
 //   COLLAGE.fov, at (0, 0, cameraDistance(box)), looking down -z. Each frame
 //   sits at curvePose(s), `s` its place along the strip from the centre,
-//   turned to lie along the curve; one turned past COLLAGE.maxTurn is hidden.
+//   turned to lie along the curve; one turning away from the camera fades
+//   out and is hidden before it's seen edge-on (lib/collage.js → turnFade,
+//   the DOM's rule too).
 // - Each frame develops from the halftone print into the photo as it slides
 //   in toward the centre from the right (developAt(s) → developMix) and stays
 //   developed once it has passed; it blends in its pre-blurred copy by
@@ -70,7 +72,7 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
   const invalidate = useThree((s) => s.invalidate);
   const camera = useRef(null);
   const [built, setBuilt] = useState(null);
-  const st = useRef({ last: 0, trace: [], fade: [], loaded: [], view: "" });
+  const st = useRef({ last: 0, trace: [], fade: [], loaded: [], view: "", D: 1 });
 
   // The frames: built in a commit, so a render React throws away never leaks
   // them; a layout effect, so they're in the scene before the first frame.
@@ -84,13 +86,21 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     return () => b.dispose();
   }, [layout]);
 
-  const onScreen = useCallback(() => {
-    const r = boxRef.current?.getBoundingClientRect();
-    return Boolean(r && r.width > 0 && r.bottom > 0 && r.top < window.innerHeight);
-  }, [boxRef]);
+  // Whether the box is on screen, kept by an observer: the strip asks for a
+  // frame from its scroll writes, so this never reads the layout there.
+  const shown = useRef(false);
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => {
+      shown.current = e.isIntersecting;
+      if (e.isIntersecting) invalidate();
+    });
+    io.observe(boxRef.current);
+    return () => io.disconnect();
+  }, [boxRef, invalidate]);
+  const onScreen = useCallback(() => shown.current, []);
   const kick = useCallback(() => {
-    if (onScreen()) invalidate();
-  }, [onScreen, invalidate]);
+    if (shown.current) invalidate();
+  }, [invalidate]);
 
   // The tokens, read where the section is, again whenever the
   // theme changes.
@@ -306,7 +316,8 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
       cam.aspect = box.width / box.height;
       cam.near = 0.05;
       cam.far = 40;
-      cam.position.set(0, 0, cameraDistance(box));
+      c.D = cameraDistance(box);
+      cam.position.set(0, 0, c.D);
       cam.updateProjectionMatrix();
     }
     const offset = Number.isFinite(s.offset) ? s.offset : 0;
@@ -316,8 +327,10 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
       const u = m.material.uniforms;
       const at = i * COLLAGE.pitch - offset; // along the strip from the centre
       const pose = curvePose(at);
-      m.visible = Math.abs(pose.rotY) <= COLLAGE.maxTurn;
+      const away = turnFade(pose.rotY, c.D);
+      m.visible = away > 0;
       if (!m.visible) return;
+      u.uAlpha.value = away;
       m.position.set(pose.x, 0, pose.z);
       m.rotation.set(0, pose.rotY, 0);
       const mix = developMix(developAt(at));
