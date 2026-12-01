@@ -77,9 +77,8 @@ export function useHeroExit(ref, exit) {
     const runway = about?.querySelector("[data-about-runway]");
     const pin = about?.querySelector("[data-about-pin]");
     const target = about?.querySelector("[data-about-card]");
-    // The card's signature: ink and halo, stroke by stroke, in pen order.
+    // The card's signature, stroke by stroke, in pen order.
     const ink = [...(target?.querySelectorAll("[data-sign-ink] path") ?? [])];
-    const halo = [...(target?.querySelectorAll("[data-sign-halo] path") ?? [])];
     const times = strokeTimes(ink.map((p) => Number(p.dataset.len) || 1));
 
     // Layout: where p starts and ends (page px), the stage's box (page px)
@@ -144,12 +143,11 @@ export function useHeroExit(ref, exit) {
       stopDraw();
       flag(target, "sign", "drawing");
       times.forEach(({ delay, duration }, i) => {
-        for (const path of [halo[i], ink[i]]) {
-          if (!path) continue;
-          anims.push(
-            path.animate([{ strokeDashoffset: "1.01" }, { strokeDashoffset: "0" }], { delay, duration, easing: PEN, fill: "both" })
-          );
-        }
+        const path = ink[i];
+        if (!path) return;
+        anims.push(
+          path.animate([{ strokeDashoffset: "1.01" }, { strokeDashoffset: "0" }], { delay, duration, easing: PEN, fill: "both" })
+        );
       });
       const all = anims;
       Promise.all(all.map((a) => a.finished)).then(

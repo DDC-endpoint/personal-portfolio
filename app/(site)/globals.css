@@ -597,7 +597,6 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    name's two lines take 1.76 × its size (2 × 0.84 line height, plus the
    masks' padding). */
 [data-hero] {
-  --photo-fade: 7%;
   --hud-x: 24px;
   --hud-top: 100px;
   --hud-bottom: 16px;
@@ -626,14 +625,8 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   }
 }
 
-/* The cut-out's own edge is the photo's edge: no fade on the sides. Only
-   the very bottom, where the frame cuts the body at the chest (and the
-   shoulders meet the frame's sides, in its last few percent), fades out,
-   short and tight (revisions 2026-12-01 § 3 → Crop). */
-.hero-photo {
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--photo-fade, 7%));
-  mask-image: linear-gradient(to top, transparent, #000 var(--photo-fade, 7%));
-}
+/* The cut-out's own edge is the photo's edge, on every side: no fade, not
+   even where the frame cuts the body at the chest (Damian, 2026-12-01). */
 /* Dark theme: a faint electric glow behind the shoulders. */
 .hero-glow { background: radial-gradient(55% 40% at 50% 68%, rgb(var(--c-electric) / 0.16), transparent 72%); }
 /* ?still=1 (scripts/render-headset-still.mjs) leaves the headset alone on the

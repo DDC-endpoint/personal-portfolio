@@ -53,6 +53,24 @@ const LINES = [
   { text: "in Colombo.", align: "self-end" },
 ];
 
+// The big lines behind the card; as outlines (no fill), the copy over it.
+function BigLines({ outline = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`flex flex-col gap-y-[12svh] pt-[calc(100svh-15rem)] font-display text-[15vw] leading-[0.9] tracking-tight whitespace-nowrap text-ink lg:text-[11vw] ${
+        outline ? "[-webkit-text-fill-color:transparent] [-webkit-text-stroke:1.5px_currentColor]" : ""
+      }`}
+    >
+      {LINES.map((l) => (
+        <span key={l.text} {...(outline ? { "data-about-line-outline": "" } : { "data-about-line": "" })} className={`block ${l.align} ${l.className ?? ""}`}>
+          {l.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function About() {
   return (
     <section id="about" className="relative overflow-x-clip">
@@ -72,16 +90,20 @@ export default function About() {
               </div>
             </div>
           </Reveal>
-          <div
-            aria-hidden="true"
-            className="flex flex-col gap-y-[12svh] pt-[calc(100svh-15rem)] font-display text-[15vw] leading-[0.9] tracking-tight whitespace-nowrap text-ink lg:text-[11vw]"
-          >
-            {LINES.map((l) => (
-              <span key={l.text} data-about-line="" className={`block ${l.align} ${l.className ?? ""}`}>
-                {l.text}
-              </span>
-            ))}
+          <BigLines />
+        </div>
+        {/* The same lines again, over the card, as outlines with no fill: where
+            a line passes behind the photo, only its outline shows over it.
+            Elsewhere the outline sits on the filled line's own edge, in its
+            own colour. It covers the runway exactly as the lines do (the pin
+            and the lines' negative margin cancel), with the label row's
+            height held by an invisible copy. */}
+        <div data-about-outline="" aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 px-6 pt-6 md:px-10">
+          <div className="invisible flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            <div className="section-label">§ 01 — About</div>
+            <div className="font-mono text-[11px] uppercase tracking-[0.18em]">Notes on the maker</div>
           </div>
+          <BigLines outline />
         </div>
       </div>
 

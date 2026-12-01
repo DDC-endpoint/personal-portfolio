@@ -98,25 +98,19 @@ test("desktop: the photo overlaps the name, which sits behind the shoulders", as
   expect(words[0].right).toBeLessThan(words[1].left);
 });
 
-// Revisions 2026-12-01 § 3 → Crop: the cut-out's own edge is the photo's
-// edge. The only mask is a short fade at the very bottom, where the frame cuts
-// the body at the chest; nothing fades the sides.
-test("the photo has a clean edge: no side fade, only a short fade at the bottom", async ({ page }) => {
+// The cut-out's own edge is the photo's edge, at the bottom too: no fade
+// anywhere (Damian, 2026-12-01 evening).
+test("the photo has a clean edge: no fade on any side", async ({ page }) => {
   await page.goto("/");
   await arrived(page);
-  const mask = await photo(page).evaluate((el) => {
-    const s = getComputedStyle(el);
-    return s.maskImage || s.webkitMaskImage;
-  });
-  const gradients = mask.match(/linear-gradient\(/g) ?? [];
-  expect(gradients, mask).toHaveLength(1);
-  // One vertical gradient (to top), never a horizontal one.
-  expect(mask).toMatch(/^linear-gradient\(to top|^linear-gradient\(0deg/);
-  expect(mask).not.toMatch(/to right|to left|90deg|270deg/);
-  // Short and tight: opaque from at most 8% up.
-  const stop = Number(mask.match(/rgb\(0, 0, 0\) ([\d.]+)%/)?.[1]);
-  expect(stop).toBeGreaterThan(0);
-  expect(stop).toBeLessThanOrEqual(8);
+  const masks = await page.locator(".hero-photo").evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return s.maskImage || s.webkitMaskImage;
+    })
+  );
+  expect(masks.length).toBeGreaterThan(0);
+  for (const m of masks) expect(m).toBe("none");
 });
 
 test("a resize to a phone and back puts the photo and the name back", async ({ page }, info) => {
@@ -835,7 +829,7 @@ test.describe("the exit", () => {
     const cardHtml = about.match(/<figure[^>]*data-about-card[^>]*>[\s\S]*?<\/figure>/)?.[0];
     expect(cardHtml).toBeTruthy();
     expect(cardHtml).toMatch(/<img[^>]*hoodie@800\.webp/);
-    expect((cardHtml.match(/<path /g) ?? []).length).toBeGreaterThanOrEqual(8);
+    expect((cardHtml.match(/<path /g) ?? []).length).toBe(5);
     expect(about).toContain("data-about-pin");
     expect((about.match(/data-about-line=/g) ?? []).length).toBeGreaterThanOrEqual(3);
     expect(html).not.toContain("data-hero-sign");
@@ -1020,6 +1014,8 @@ test.describe("the exit", () => {
     // Electric, in the theme's own electric.
     const stroke = await aboutCard(page).locator("[data-sign-ink] path").first().evaluate((p) => getComputedStyle(p).stroke);
     expect(stroke).toBe("rgb(37, 99, 235)");
+    // One line: no second colour under it.
+    expect(await aboutCard(page).locator("[data-about-sign] g").count()).toBe(1);
   });
 
   test("scrolling back up to the hero clears the signature, and it draws again on the next landing", async ({ page }) => {
@@ -1240,7 +1236,7 @@ test.describe("the exit", () => {
     await expect(layer(page)).toHaveCSS("transform", "none");
     // The card's signature is whole: no dash on any stroke.
     const dashes = await aboutCard(page).locator("path").evaluateAll((ps) => ps.map((p) => getComputedStyle(p).strokeDasharray));
-    expect(dashes.length).toBeGreaterThanOrEqual(8);
+    expect(dashes.length).toBe(5);
     for (const d of dashes) expect(d).toBe("none");
     await scrollToP(page, 1);
     const b = await box(aboutCard(page));
