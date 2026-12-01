@@ -18,7 +18,8 @@
 //   - "DC" follows compressed and fast: both letters narrowed and shortened,
 //     set tight, and written as one run (the small D's last point runs on, in
 //     a shallow arch over its top, into the C's), so they read as a quick
-//     wave after the tall D. The pen lifts only after the tall D;
+//     wave after the tall D. The pen lifts only after the tall D (deliberate:
+//     joining the two would cross the D's bowl);
 //   - the font's hard slant is stood up to a slight lean right;
 //   - the underline is one straight line, rising gently, from low at the left
 //     through the first D's foot to well past the end of the word.

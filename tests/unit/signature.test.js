@@ -54,6 +54,7 @@ describe("the DDC signature", () => {
     // Each letter stroke starts where the last one ended: the pen lifts only
     // after the tall D, and "DC" runs on as one line.
     for (let i = 1; i < letters.length; i++) {
+      // The one deliberate pen lift: joining D1 to D2 would cross the tall D's bowl.
       if (letters[i].part === "D2" && letters[i - 1].part === "D1") continue;
       const end = segments(letters[i - 1].d).at(-1)[3];
       const start = segments(letters[i].d)[0][0];
@@ -67,7 +68,7 @@ describe("the DDC signature", () => {
 
   it("draws the underline last, as its longest stroke", () => {
     expect(underline.part).toBe("underline");
-    for (const s of letters) expect(underline.len).toBeGreaterThan(s.len);
+    for (const s of letters) expect(underline.len).toBeGreaterThanOrEqual(1.1 * s.len);
   });
 
   it("has a straight underline, rising gently left to right", () => {
@@ -102,7 +103,7 @@ describe("the DDC signature", () => {
     for (const p of [...of("D2"), ...of("C")]) expect(p[1]).toBeLessThan(lineY(p[0]));
   });
 
-  it("starts the first D with a hooked curl that rises into its top, and leans right", () => {
+  it("starts the first D with a hooked curl that rises into its top, with the stem's top right of its foot", () => {
     const pts = points(letters[0]);
     const top = pts.reduce((a, p) => (p[1] < a[1] ? p : a));
     // The pen starts below its top and climbs into it before the stem falls.
