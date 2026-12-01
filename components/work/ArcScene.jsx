@@ -267,11 +267,15 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     const el = boxRef.current;
     if (!built || !el) return;
     const rects = () => built.meshes.map((m, i) => (m.visible && rectOf(i)) || null).map((r) => r && [r.x, r.y, r.width, r.height]);
+    // __arcDrawn(): every shown card has its screenshot in full.
+    const allDrawn = () => built.meshes.every((m, i) => !m.visible || !cards[i]?.shot || drawn(i));
     el.__arcRects = rects;
+    el.__arcDrawn = allDrawn;
     return () => {
       if (el.__arcRects === rects) delete el.__arcRects;
+      if (el.__arcDrawn === allDrawn) delete el.__arcDrawn;
     };
-  }, [built, boxRef, rectOf]);
+  }, [built, boxRef, rectOf, drawn, cards]);
 
   // The scene going (a lost stage, a resize to a page without it) takes its
   // hover with it.

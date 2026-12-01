@@ -130,6 +130,7 @@ export default function StageCanvas() {
       gl={{ alpha: true }}
       onCreated={onCreated}
     >
+      {/* All Views share one depth buffer: a depth-only mesh in a View whose box is only CSS-hidden still punches holes in later Views (Q4b). */}
       <View.Port />
     </Canvas>
   );

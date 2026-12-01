@@ -507,6 +507,21 @@ const diffShare = (page, a, b) =>
     return n / (p.length / 4);
   }, [a.toString("base64"), b.toString("base64")]);
 
+// A screenshot of the clip once two in a row match (the frame has settled).
+async function stableShot(page, clip) {
+  let prev = null;
+  let shot;
+  await expect
+    .poll(async () => {
+      shot = await page.screenshot({ clip });
+      const same = prev !== null && (await diffShare(page, prev, shot)) === 0;
+      prev = shot;
+      return same;
+    }, { timeout: 15_000, intervals: [250] })
+    .toBe(true);
+  return shot;
+}
+
 for (const theme of ["light", "dark"]) test(`Q4b: no headset silhouette over the settled Selected Work scene (${theme})`, async ({ page, isMobile }) => {
   await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
   await page.goto("/?tier=full");
@@ -525,7 +540,7 @@ for (const theme of ["light", "dark"]) test(`Q4b: no headset silhouette over the
   await expect(page.locator("[data-hero]")).toHaveAttribute("data-exit", "landed");
   // Every card's screenshot faded in, then the frame at rest.
   await settledRects(page);
-  await page.waitForTimeout(2500);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("#work *")].find((el) => el.__arcDrawn)?.__arcDrawn() ?? false), { timeout: 15_000 }).toBe(true);
   // Where the hero's layer and the scene overlap.
   const clip = await page.evaluate(() => {
     const l = document.querySelector("[data-hero-exit]").getBoundingClientRect();
@@ -535,16 +550,38 @@ for (const theme of ["light", "dark"]) test(`Q4b: no headset silhouette over the
     return { x: Math.round(x), y: Math.round(y), width: Math.round(r - x), height: Math.round(b - y) };
   });
   expect(clip.width * clip.height).toBeGreaterThan(10_000);
-  const withHero = await page.screenshot({ clip });
+  const withHero = await stableShot(page, clip);
   // Take the hero's layer out of the page (its View's box goes to 0×0), and
   // ask the stage for frames with a 1 px scroll there and back.
   await page.evaluate(() => (document.querySelector("[data-hero-exit]").style.display = "none"));
   await page.evaluate(() => scrollBy({ top: 1, behavior: "instant" }));
   await page.evaluate(() => scrollBy({ top: -1, behavior: "instant" }));
   await settledRects(page);
-  await page.waitForTimeout(500);
-  const withoutHero = await page.screenshot({ clip });
+  const withoutHero = await stableShot(page, clip);
   expect(await diffShare(page, withHero, withoutHero)).toBeLessThan(0.005);
+});
+
+// The reverse path: scrolled down past the exit, then back to the top, the
+// occluder and the wireframe draw again (the stage's data-headset-base).
+for (const theme of ["light", "dark"]) test(`Q4b: the headset draws again after a scroll down and back to the top (${theme})`, async ({ page }) => {
+  await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+  await page.goto("/?tier=full");
+  await settle(page);
+  const stage = page.locator("[data-hero-stage]");
+  await expect(stage).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
+  await expect(stage).toHaveAttribute("data-headset-base", "on");
+  await scrollToProgress(page, 0.5);
+  await expect(page.locator("[data-hero]")).toHaveAttribute("data-exit", "landed");
+  await expect(stage).toHaveAttribute("data-headset-base", "off");
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await expect(stage).toHaveAttribute("data-headset-base", "on");
+  const box = await stage.boundingBox();
+  const clip = { x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)), width: Math.round(box.width), height: Math.round(box.height) };
+  const shown = await stableShot(page, clip);
+  await page.locator("[data-stage]").evaluate((el) => (el.style.visibility = "hidden"));
+  const bare = await stableShot(page, clip);
+  // The wireframe is visible: the stage box differs from the same box without the canvas (thin lines: a small share).
+  expect(await diffShare(page, shown, bare)).toBeGreaterThan(0.0001);
 });
 
 test.describe("phones", () => {

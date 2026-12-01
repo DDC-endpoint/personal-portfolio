@@ -60,7 +60,7 @@ export default function HeadsetScene({ stageRef, exit }) {
   }, [headset, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false });
+  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false, base3d: null });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -196,7 +196,12 @@ export default function HeadsetScene({ stageRef, exit }) {
     // Drawn away, it draws nothing at all: not even the occluder's depth,
     // which would cut the headset's shape out of the scenes drawn after it
     // (headsetMaterials.js → showBase).
-    headset.showBase((exit?.current.draw ?? 1) > 0);
+    const base = (exit?.current.draw ?? 1) > 0;
+    if (base !== c.base3d) {
+      c.base3d = base;
+      headset.showBase(base);
+      stage.dataset.headsetBase = base ? "on" : "off";
+    }
 
     // The trail: the pointer, the ghost (once the light is baked) and taps.
     // Never while the exit has drawn the headset away: the photo is on its
