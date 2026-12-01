@@ -1,8 +1,9 @@
 import WipeLines from "@/components/WipeLines";
 import Enter from "./Enter";
+import VisitLive from "./VisitLive";
 
 // The brief (ivory): a "The brief" pill with the question the page answers,
-// the statement as a cursor-wiped line, the first paragraph and "Visit live ↗"
+// the statement as a cursor-wiped line, the first paragraph and "VISIT LIVE ↗" pill
 // (the project's own href, in a new tab).
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
@@ -27,15 +28,7 @@ export default function CaseBrief({ project: p, study: c }) {
           </Enter>
           {p.href ? (
             <Enter kind="rise" delay={120} className="col-span-12 md:col-span-2 md:justify-self-end">
-              <a
-                href={p.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-hover
-                className={`${MONO} inline-flex items-center gap-3 rounded-full border border-ink px-5 py-3 text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory`}
-              >
-                Visit live <span aria-hidden="true">↗</span>
-              </a>
+              <VisitLive href={p.href} />
             </Enter>
           ) : null}
         </div>

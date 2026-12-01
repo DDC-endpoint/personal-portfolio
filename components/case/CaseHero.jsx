@@ -4,7 +4,8 @@ import Enter from "./Enter";
 import { ZoomShot } from "@/components/transition/ZoomLink";
 
 // The case study's opening (docs/v5/design.md § 9, ivory): the title as the
-// page's h1, overlapping the large site shot (the hero image carries
+// page's h1, above the large site shot with no overlap (revisions R8 reversed
+// Task 24's overlap: no text over images; the hero image carries
 // data-zoom-target for the page transition's zoom, Task 25), and the meta
 // column: Client, Role, Stack, Year and the project's tags, which fade up line
 // by line. The shot uncovers through a mask wipe, never glyph noise; arriving
@@ -22,10 +23,10 @@ export default function CaseHero({ project: p, study: c }) {
   return (
     <header data-case-hero="" className="relative overflow-x-clip px-5 pt-28 md:px-10 md:pt-36">
       <div className="mx-auto grid max-w-[1500px] grid-cols-12 gap-x-6 gap-y-8 md:gap-y-0">
-        <div className="relative z-10 col-span-12 min-w-0 md:mb-[calc(clamp(56px,11vw,168px)*-0.5)]">
+        <div className="col-span-12 min-w-0 md:mb-10">
           <WipeLines
             as="h1"
-            className="font-display text-[clamp(56px,11vw,168px)] leading-[0.86] tracking-[-0.02em] text-ink [text-shadow:0_0_28px_rgb(var(--c-ivory)/0.85)]"
+            className="font-display text-[clamp(56px,11vw,168px)] leading-[0.86] tracking-[-0.02em] text-ink"
           >
             {p.title}
           </WipeLines>
