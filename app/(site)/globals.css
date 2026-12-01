@@ -153,22 +153,24 @@ html.ink-switch::view-transition-new(root) {
   mask-size: 0 0;
 }
 
-/* The flood's moving edge (ThemeToggle, Q8): CRT scanlines and a thin red/blue
-   split riding the blot's own rim for ~0.65s. A real element with its own
+/* The flood's moving edge (ThemeToggle, Q8): CRT scanlines and a red/blue
+   split riding the blot's own edge for ~0.65s. A real element with its own
    view-transition name, so it paints above the root snapshot; JS adds it for
    the switch and removes it when its fade ends. Two full-viewport layers (red
-   and electric, split a couple of px apart) are masked by the same blot at
-   size S and ~0.965 S, exclusive-or'd into a thin rim; JS animates their mask
-   size and position with the flood's own keyframes. The scanlines are a static
-   mask on the holder. Only mask and opacity animate. */
+   and electric) are each masked by the blot at two sizes, exclusive-or'd into
+   a band a fixed ~15-30 px wide just inside the flood's edge; the red band
+   runs a few px ahead, so a red fringe leads the electric band all round the
+   wave. JS animates their mask size and position from the flood's own
+   samples. The scanlines (2 px on, 2 px off) are a static mask on the holder.
+   Only mask and opacity animate. */
 .ink-edge {
   --splash-red: #D6334B; /* Damian's gate: splash red */
   position: fixed;
   inset: 0;
   pointer-events: none;
   view-transition-name: ink-edge;
-  -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 1px, transparent 1px 3px);
-  mask-image: repeating-linear-gradient(0deg, #000 0 1px, transparent 1px 3px);
+  -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 2px, transparent 2px 4px);
+  mask-image: repeating-linear-gradient(0deg, #000 0 2px, transparent 2px 4px);
 }
 .ink-edge-ring {
   position: absolute;
@@ -182,8 +184,8 @@ html.ink-switch::view-transition-new(root) {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-.ink-edge-red { background: var(--splash-red); transform: translateX(-1.75px); }
-.ink-edge-blue { background: var(--electric); transform: translateX(1.75px); }
+.ink-edge-red { background: var(--splash-red); }
+.ink-edge-blue { background: var(--electric); }
 html.ink-switch::view-transition-group(ink-edge),
 html.ink-switch::view-transition-old(ink-edge),
 html.ink-switch::view-transition-new(ink-edge) { animation: none; mix-blend-mode: normal; }

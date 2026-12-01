@@ -83,6 +83,21 @@ test("the flood's edge carries the scanline and split layer for about 0.6s, then
   expect(edge.red).toMatch(/^#[0-9a-f]{6}$/i);
   expect(edge.mask).toContain("gradient");
   expect(edge.group).toBe("ink-edge");
+  // The band rides the flood's edge in every frame: the electric ring's outer
+  // blot is the flood's own size, its inner one a fixed band smaller, and the
+  // red ring runs a little ahead.
+  const ride = await page.evaluate((p) => {
+    const kf = (a) => a.effect.getKeyframes();
+    const flood = kf(document.getAnimations().find((a) => a.effect?.pseudoElement === p));
+    const ring = (c) => kf(document.getAnimations().find((a) => a.effect?.target?.classList?.contains(`ink-edge-${c}`)));
+    const sizes = (k) => k.maskSize.split(",").map((s) => parseFloat(s));
+    return [10, 30, 50].map((i) => ({ flood: parseFloat(flood[i].maskSize), blue: sizes(ring("blue")[i]), red: sizes(ring("red")[i]) }));
+  }, NEW_ROOT);
+  for (const f of ride) {
+    expect(Math.abs(f.blue[0] - f.flood)).toBeLessThan(0.5);
+    expect(f.blue[0] - f.blue[1]).toBeGreaterThan(40);
+    expect(f.red[0]).toBeGreaterThan(f.blue[0]);
+  }
 
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
@@ -91,6 +106,25 @@ test("the flood's edge carries the scanline and split layer for about 0.6s, then
   expect(left).toBe(0);
   expect(await page.evaluate(() => document.documentElement.className)).not.toContain("ink-");
   expect(errors).toEqual([]);
+});
+
+// No layout shift: the flood shows the new theme's snapshot beside the old
+// one, so any box that differs between themes steps along the wave's edge.
+// The Terminal's dark-only border once moved everything below it by 2px.
+test("switching theme moves no element", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const boxes = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("main, footer, [data-terminal], main section, h2")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+      })
+    );
+  const light = await boxes();
+  await page.evaluate(() => document.documentElement.classList.add("ink-switch", "dark"));
+  const dark = await boxes();
+  expect(dark).toEqual(light);
 });
 
 test("a quick double click keeps ink-switch until the second flood finishes, then cleans everything up", async ({ page }) => {

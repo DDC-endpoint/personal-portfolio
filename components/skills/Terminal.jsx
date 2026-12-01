@@ -154,7 +154,7 @@ export default function Terminal() {
         ref={ref}
         data-terminal
         data-term="idle"
-        className="overflow-hidden rounded-lg bg-[#0B1F3A] text-[#F6F6F1] font-mono text-[12px] leading-[1.7] md:text-[14px] dark:border dark:border-rule dark:bg-[#112646]"
+        className="overflow-hidden rounded-lg bg-[#0B1F3A] text-[#F6F6F1] font-mono text-[12px] leading-[1.7] md:text-[14px] border border-transparent dark:border-rule dark:bg-[#112646]"
       >
         <div className="relative flex items-center border-b border-[#F6F6F1]/15 px-4 py-2.5">
           <div className="flex gap-1.5" aria-hidden="true">
