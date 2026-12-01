@@ -483,3 +483,46 @@ test("a card whose top an instant jump skipped still reveals within 1.5 s", asyn
   await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().bottom - 80));
   await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
 });
+
+// Damian, 2026-12-01: the top row didn't appear on load, and a card didn't
+// expand into its case study.
+test("the top row of cards is shown on a fresh load, with no scroll", async ({ page }) => {
+  await page.goto("/portfolio");
+  await ready(page);
+  const first = cards(page).first();
+  await expect(first).toHaveAttribute("data-in", "", { timeout: 15_000 });
+  await page.waitForTimeout(1600); // the wipe's own 1.1 s plus the stagger
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // every card whose top starts in the first screen has finished its wipe
+  const rows = await cards(page).evaluateAll((els) =>
+    els
+      .filter((el) => el.getBoundingClientRect().top < innerHeight * 0.9)
+      .map((el) => [el.hasAttribute("data-in"), getComputedStyle(el.querySelector("[data-face]")).clipPath]),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const [inn, clip] of rows) {
+    expect(inn).toBe(true);
+    expect(clip).toBe("inset(0px)");
+  }
+});
+
+test("clicking a card expands it into its case study (a zoom, no curtain)", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__vt = [];
+    const start = Document.prototype.startViewTransition;
+    if (!start) return;
+    Document.prototype.startViewTransition = function (arg) {
+      window.__vt.push(Array.from(arg?.types ?? []));
+      return start.call(this, arg);
+    };
+  });
+  await page.goto("/portfolio");
+  await ready(page);
+  const first = cards(page).first();
+  await expect(first).toHaveAttribute("data-in", "", { timeout: 15_000 });
+  await page.waitForTimeout(1600);
+  await first.locator("a").click();
+  await expect(page).toHaveURL(/\/work\/interact-district-3220$/, { timeout: 15_000 });
+  expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+  await expect(page.locator('img[data-zoom-target="interact-district-3220"]')).toBeInViewport();
+});
