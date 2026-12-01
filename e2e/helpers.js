@@ -41,26 +41,38 @@ export async function layoutSettled(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
 }
 
-// Brings Lens frame `n` ("01"…"10") to the middle of the screen, whatever the
-// Lens's layout (components/Lens.jsx): on the pinned strips (data-lens-mode
-// "curve" or "flat") it scrolls the page to the point of the pin that centres
-// it; on the plain row ("static", "still") it scrolls the frame into view,
-// sliding the row itself sideways. Waits for the layout first, then two
-// frames for the strip to follow the scroll.
+// Brings Lens frame `n` ("01"…"10") into view, whatever the Lens's layout
+// (components/Lens.jsx): in the viewfinder (data-lens-mode "viewfinder") it
+// scrolls the page to the middle of that frame's share of the pin and waits
+// for the shutter to put it in (lib/viewfinder.js → progressForFrame); on the
+// static strip ("static", "still") it scrolls the frame's tile into view,
+// sliding the strip itself sideways. Waits for the layout first.
 export async function showLensFrame(page, n) {
   await page.waitForFunction(() => {
     const m = document.querySelector("#lens")?.dataset.lensMode;
     return m && m !== "static";
   });
-  await page.evaluate((nn) => {
-    const el = document.querySelector(`#lens [data-frame="${nn}"]`);
+  const pinned = await page.evaluate((nn) => {
     const t = document.querySelector("#lens [data-lens-track]");
-    if (!t) return el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-    const frames = [...document.querySelectorAll("#lens [data-frame]")];
+    if (!t) {
+      document.querySelector(`#lens [data-frame="${nn}"]`).scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+      return false;
+    }
+    const count = Number(t.dataset.count);
     const f = document.querySelector("#lens [data-lens-frame]");
     const top = t.getBoundingClientRect().top + window.scrollY;
-    const p = frames.indexOf(el) / (frames.length - 1);
+    const p = (Number(nn) - 1 + 0.5) / count;
     window.scrollTo({ top: Math.round(top + p * (t.offsetHeight - f.offsetHeight)), behavior: "instant" });
+    return true;
   }, n);
+  if (pinned)
+    await page.waitForFunction(
+      (nn) => {
+        const v = document.querySelector("#lens [data-viewfinder]");
+        return v?.dataset.shown === nn && !v.hasAttribute("data-blink");
+      },
+      n,
+      { timeout: 8000 }
+    );
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }

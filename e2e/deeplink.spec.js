@@ -2,12 +2,12 @@ import { test, expect } from "@playwright/test";
 import { layoutSettled, trackErrors } from "./helpers";
 
 // Deep links, reloads and Back below the pinned sections (V5 final review I1).
-// Selected Work's arc and the Lens strip pick their layout with the device
+// Selected Work's arc and the Lens viewfinder pick their layout with the device
 // tier, after load, and their pins add thousands of px on desktop: the
 // browser's own fragment scroll and scroll restoration have already run by
 // then, so the tier provider keeps what the visitor was looking at in place
-// (components/three/LayoutAnchor.jsx). Both projects: the deck and the flat strip
-// on phones, the arc and the curve on desktop (?tier unset: the real path).
+// (components/three/LayoutAnchor.jsx). Both projects: the deck on phones, the
+// arc on desktop, the viewfinder on both (?tier unset: the real path).
 
 const NAV_OFFSET = 80; // the fixed nav (lib/scrollTarget.js)
 const idle = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
@@ -57,9 +57,10 @@ for (const id of ["about", "lens"]) {
   });
 }
 
-// Mid-way through the Lens's pinned strip: a reload comes back to the same
-// point of the pin (the same frames in the middle), not just to the section.
-test("a reload mid-way through the Lens strip comes back to the same point", async ({ page }) => {
+// Mid-way through the Lens's pinned viewfinder: a reload comes back to the
+// same point of the pin (the same frame in the viewfinder), not just to the
+// section.
+test("a reload mid-way through the Lens viewfinder comes back to the same point and frame", async ({ page }) => {
   await page.goto("/");
   await layoutSettled(page);
   await idle(page);
@@ -74,16 +75,20 @@ test("a reload mid-way through the Lens strip comes back to the same point", asy
     const t = document.querySelector("#lens [data-lens-track]");
     const f = document.querySelector("#lens [data-lens-frame]");
     const top = t.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: Math.round(top + 0.5 * (t.offsetHeight - f.offsetHeight)), behavior: "instant" });
+    window.scrollTo({ top: Math.round(top + 0.55 * (t.offsetHeight - f.offsetHeight)), behavior: "instant" });
   });
   await page.waitForTimeout(600);
   const before = await at();
-  expect(before).toBeGreaterThan(0.45);
+  expect(before).toBeGreaterThan(0.5);
+  const shown = page.locator("#lens [data-viewfinder]");
+  await expect(shown).toHaveAttribute("data-shown", "06");
   await page.reload();
   await layoutSettled(page);
   await expect.poll(async () => Math.abs((await at()) - before)).toBeLessThan(0.02);
   await page.waitForTimeout(1500);
   expect(Math.abs((await at()) - before)).toBeLessThan(0.02);
+  await expect(shown).toHaveAttribute("data-shown", "06");
+  await expect(page.locator("#lens [data-hud-counter]")).toHaveText("06 / 10");
 });
 
 test("Back to Home from another page returns below #work", async ({ page }) => {

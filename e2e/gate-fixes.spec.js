@@ -22,22 +22,22 @@ test("privacy: each link at the end is as wide as its words, not the column", as
   }
 });
 
-// The Lens viewer tests open it from the flat strip (?tier=lite forces it;
-// the 3D curve is lens.spec.js's).
+// The Lens viewer tests open it from the viewfinder (round 2, Q5), which
+// shows one frame at a time: a photo the Viewer was stepped on to isn't on
+// the page, so closing on it fades out where it is.
 test.describe("the Lens viewer", () => {
   const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
   const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
 
-  test("closing on a photo whose tile is off-screen leaves the page where it was", async ({ page }, info) => {
+  test("closing on a photo the viewfinder isn't showing leaves the page where it was", async ({ page }, info) => {
     desktopOnly(info);
     await page.goto("/?tier=lite");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-    // Open frame 03 in the middle of the strip, then step back round to
-    // frame 10, which is off the screen to the right.
-    await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
+    // Open frame 03 in the viewfinder, then step back round to frame 10.
     await showLensFrame(page, "03");
+    await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
     await page.waitForTimeout(400);
-    expect(await frame(page, "10").evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(await page.evaluate(() => innerWidth));
+    await expect(frame(page, "10")).toHaveCount(0);
     await frame(page, "03").click();
     await expect(dialog(page)).toBeVisible();
     await page.waitForTimeout(500);
@@ -49,22 +49,22 @@ test.describe("the Lens viewer", () => {
     await expect(dialog(page)).toHaveCount(0);
     await page.waitForTimeout(300);
     expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
-    // Focus is back on that frame's tile, without scrolling to it.
-    expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("10");
+    // Focus is back on the viewfinder, still on the frame it showed.
+    expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("03");
   });
 });
 
-test("phones: closing on a photo whose tile is off the strip's screen leaves the page where it was", async ({ page }, info) => {
+test("phones: closing on a photo the viewfinder isn't showing leaves the page where it was", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "phone");
   const frame = (n) => page.locator(`#lens [data-frame="${n}"]`);
   const dialog = page.getByRole("dialog", { name: "Photo viewer" });
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "flat");
-  await expect(frame("03")).toHaveAttribute("data-develop", /.+/);
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
   await showLensFrame(page, "03");
+  await expect(frame("03")).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(400);
-  expect(await frame("06").evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(await page.evaluate(() => innerWidth));
+  await expect(frame("06")).toHaveCount(0);
   await frame("03").tap();
   await expect(dialog).toBeVisible();
   await page.waitForTimeout(500);
@@ -76,9 +76,8 @@ test("phones: closing on a photo whose tile is off the strip's screen leaves the
   await expect(dialog).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
-  // Focus is back on that frame's tile, without sliding the strip to it.
-  expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("06");
-  expect(await frame("06").evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(await page.evaluate(() => innerWidth));
+  // Focus is back on the viewfinder, still on the frame it showed.
+  expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("03");
 });
 
 test.describe("the electric cards' buttons", () => {
@@ -163,8 +162,8 @@ test("phones: the viewer's arrows sit at the bottom of the screen, clear of the 
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('#lens [data-frame="03"]');
-  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await showLensFrame(page, "03");
+  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(300);
   await tile.click();
   const dialog = page.getByRole("dialog", { name: "Photo viewer" });
@@ -193,8 +192,8 @@ test("desktop: the viewer's arrows stay beside the photo", async ({ page }, info
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('#lens [data-frame="03"]');
-  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await showLensFrame(page, "03");
+  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(300);
   await tile.click();
   const dialog = page.getByRole("dialog", { name: "Photo viewer" });
@@ -234,8 +233,8 @@ test("the viewer's caption is two lines: the frame and month, then the title", a
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('#lens [data-frame="03"]');
-  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await showLensFrame(page, "03");
+  await expect(tile).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(300);
   await tile.click();
   const caption = page.getByRole("dialog", { name: "Photo viewer" }).locator("[data-viewer-caption]");

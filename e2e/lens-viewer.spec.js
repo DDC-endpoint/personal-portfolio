@@ -7,15 +7,13 @@ const caption = (page) => dialog(page).locator("[data-viewer-caption]");
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop");
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "touch");
 
-// Opened from the flat strip (?tier=lite forces it); lens.spec.js opens it
-// from the 3D curve.
-
-// The tiles' click handlers are live once the develop hook has marked them;
-// then frame n is brought to the middle of the strip.
+// Opened from the viewfinder (round 2, Q5), with frame n stepped into it
+// (under reduced motion, from the still strip's tile). Its click handler is
+// live once the develop hook has marked it.
 async function toLens(page, n) {
   await page.goto("/?tier=lite");
-  await expect(frame(page, n)).toHaveAttribute("data-develop", /.+/);
   await showLensFrame(page, n);
+  await expect(frame(page, n)).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(300);
 }
 

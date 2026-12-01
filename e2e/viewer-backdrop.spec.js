@@ -10,19 +10,19 @@ test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "deskto
 
 const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
 const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
-// Opened from the Lens's flat strip (?tier=lite forces it; the 3D curve is lens.spec.js's).
+// Opened from the Lens's viewfinder (round 2, Q5).
 
 // Where the page's content and the fixed header's right-hand controls sit.
 const measure = () => ({
-  tile: document.querySelector('#lens [data-frame="04"]').getBoundingClientRect().left,
+  shot: document.querySelector("#lens [data-viewfinder]").getBoundingClientRect().left,
   header: document.querySelector("header > div").lastElementChild.getBoundingClientRect().right,
 });
 
 async function openViewer(page) {
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
   await showLensFrame(page, "03");
+  await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
   await page.waitForTimeout(300);
   const before = await page.evaluate(measure);
   await frame(page, "03").click();
@@ -65,6 +65,6 @@ test("dark mode: a frosted navy backdrop", async ({ page }) => {
 test("opening it never shifts the page", async ({ page }) => {
   const before = await openViewer(page);
   const after = await page.evaluate(measure);
-  expect(after.tile).toBe(before.tile);
+  expect(after.shot).toBe(before.shot);
   expect(after.header).toBe(before.header);
 });

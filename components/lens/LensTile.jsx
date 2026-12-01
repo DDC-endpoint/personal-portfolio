@@ -3,28 +3,25 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { useDevelop } from "./useDevelop";
 
-// One framed photo in the § 07 DOM strip (revisions R7): a hairline border,
-// an ivory mat, the photo and its caption under it, in the mat; a
-// highlighter traces the frame clockwise on hover or keyboard focus (Damian).
-// The whole tile is a button that opens the viewer. Every tile is the same
-// 3:4 frame; its width is the strip's (components/Lens.jsx → TILE_W).
+// One framed photo in the § 07 static strip (the server HTML, no JS, reduced
+// motion: components/Lens.jsx → LensRow): a hairline border, an ivory mat,
+// the photo and its caption under it, in the mat; a highlighter traces the
+// frame clockwise on hover or keyboard focus (Damian). The whole tile is a
+// button that opens the viewer. Every tile is the same 3:4 frame; its width
+// is the strip's (components/Lens.jsx → TILE_W).
 //
-// The photo develops from a halftone print (useDevelop): along `axis` "x" on
-// the pinned flat strip (as it slides in from the right), "y" in the plain
-// row (as the row scrolls up into view). `eager`: the pinned strip asks for
-// the photo once it's near; tiles slid off the side of its clipped frame are
-// never in view for the browser's own lazy loading, so would only load as
-// they slid in.
+// The photo develops from a halftone print (useDevelop) as the strip scrolls
+// up into view.
 
 const TAP_MS = 350; // touch: the quick trace runs, then the viewer opens
 
-export default function LensTile({ frame, index, onOpen, axis = "y", eager = false }) {
+export default function LensTile({ frame, index, onOpen }) {
   const ref = useRef(null);
   const pointer = useRef("");
   const timers = useRef([]);
   const canvasRef = useRef(null);
   const imgRef = useRef(null);
-  useDevelop({ rootRef: ref, canvasRef, imgRef, axis });
+  useDevelop({ rootRef: ref, canvasRef, imgRef });
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -57,7 +54,7 @@ export default function LensTile({ frame, index, onOpen, axis = "y", eager = fal
           src={frame.src}
           alt={`${caption}, ${month}`}
           fill
-          loading={eager ? "eager" : "lazy"}
+          loading="lazy"
           sizes="(min-width: 768px) 26vw, 64vw"
           className="object-cover"
         />

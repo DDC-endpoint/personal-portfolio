@@ -362,7 +362,7 @@ export default function SelectedWork() {
         const lenis = getLenis();
         if (lenis) {
           // Its own measure of the page may not have caught up with the
-          // resize yet, and it clamps to it (as the Lens's collage).
+          // resize yet, and it clamps to it (as the Lens's viewfinder).
           lenis.resize();
           lenis.scrollTo(y, { immediate: true });
         } else window.scrollTo({ top: y, behavior: "instant" });

@@ -7,7 +7,7 @@ import { hashTarget, targetTop } from "@/lib/scrollTarget";
 // take their layout (V5 final review I1). The server HTML and the hydration
 // render have Selected Work and the Lens in their short "static" layout; the
 // layout tier (TierProvider → useLayoutTier) is decided after mount, and the
-// arc, the collage (and, less, the phone deck) then add up to thousands of px
+// arc, the Lens viewfinder (and, less, the phone deck) then add up to thousands of px
 // of pinned track. By then the browser has already scrolled to the URL's
 // #target or restored a reload's scroll, into the short page: without this,
 // everything below #work would land screens off.

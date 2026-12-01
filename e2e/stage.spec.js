@@ -161,7 +161,8 @@ test("/privacy mounts no stage and loads no 3D code", async ({ page }) => {
 
 // The frame probe times a scene running, never a page without one: a desktop
 // visitor who lands on /services (no scene, so no stage and no verdict) still
-// gets the arc and the Lens curve on Home, with ?tier unset (the real path).
+// gets the arc on Home, with ?tier unset (the real path), and the Lens its
+// viewfinder (DOM since round 2, Q5: it never has a scene of its own).
 // Headless Chromium draws with SwiftShader, so the probe's verdict on Home
 // may be "lite": the layout keeps the first decision either way.
 test("/services then Home: the probe waits for a scene, and the layout is the desktop one", async ({ page }, info) => {
@@ -182,11 +183,12 @@ test("/services then Home: the probe waits for a scene, and the layout is the de
   await page.evaluate(() => document.querySelector('header a[href="/"]').click());
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("#work")).toHaveAttribute("data-arc-mode", "arc", { timeout: 10_000 });
-  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "curve");
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
   // The stage comes with Home's scenes, and the probe runs once one has drawn.
   await expect(page.locator("html")).toHaveAttribute("data-frame-probe", /\d/, { timeout: 20_000 });
   expect(await page.evaluate(() => window.__liveAtVerdict)).toBeGreaterThan(0);
+  await expect(page.locator("#lens [data-scene]")).toHaveCount(0);
   await page.waitForTimeout(1000);
   await expect(page.locator("#work")).toHaveAttribute("data-arc-mode", "arc");
-  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "curve");
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
 });

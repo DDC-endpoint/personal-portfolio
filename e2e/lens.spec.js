@@ -1,31 +1,34 @@
 import { test, expect } from "@playwright/test";
 import { FRAMES, LENS_NOTE } from "../lib/lens.js";
-import { trackErrors } from "./helpers";
+import { progressForFrame } from "../lib/viewfinder.js";
+import { showLensFrame, trackErrors } from "./helpers";
 
-// § 07 Lens, the strip on a curve (revisions R7: components/Lens.jsx,
-// components/lens/LensCollage.jsx, lib/collage.js). Headless Chromium has no
-// GPU, so the 3D runs are forced with ?tier=full; the DOM strip's own
-// behaviour (the develop, the tiles) is in lens-gallery.spec.js and the
-// Viewer's in lens-viewer.spec.js.
+// § 07 Lens, the camera viewfinder (round 2, Q5: components/Lens.jsx,
+// components/lens/Viewfinder.jsx, lib/viewfinder.js). One photo at a time in
+// a viewfinder HUD, the section pinned while each scroll step clicks the
+// shutter on to the next frame. It's DOM on every tier (no 3D scene); the
+// halftone develop is in lens-gallery.spec.js and the Viewer's own behaviour
+// in lens-viewer.spec.js.
 
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop layout");
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "phone layout");
 const lens = (page) => page.locator("#lens");
-const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
-const caption = (page, n) => page.locator(`#lens [data-caption="${n}"]`);
+const vf = (page) => page.locator("#lens [data-viewfinder]");
+const shot = (page) => page.locator("#lens [data-frame]");
+const counter = (page) => page.locator("#lens [data-hud-counter]");
 const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
+const N = FRAMES.length;
 
-// Loads the page and waits for the Lens to pick its layout (it lands after
-// load, with the device tier) and, with `live`, for the scene's first frame.
-async function toStrip(page, { query = "?tier=full", mode = "curve", live = mode === "curve" } = {}) {
+// Loads Home and waits for the Lens to take the viewfinder (it lands after
+// load, with the device tier).
+async function toViewfinder(page, query = "?tier=lite") {
   await page.goto(`/${query}`);
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  await expect(lens(page)).toHaveAttribute("data-lens-mode", mode);
-  if (live) await expect(page.locator('#lens [data-scene="live"]')).toHaveCount(1, { timeout: 15000 });
+  await expect(lens(page)).toHaveAttribute("data-lens-mode", "viewfinder");
 }
 
-// Scrolls to progress p (0..1) through the pinned strip.
-async function slideTo(page, p) {
+// Scrolls to progress p (0..1) through the pin.
+async function pinTo(page, p) {
   await page.evaluate((pp) => {
     const t = document.querySelector("[data-lens-track]");
     const f = document.querySelector("[data-lens-frame]");
@@ -35,345 +38,303 @@ async function slideTo(page, p) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-// The strip's progress, read back from the page.
+// The pin's progress, read back from the page.
 const progress = (page) =>
   page.evaluate(() => {
     const t = document.querySelector("[data-lens-track]");
     const f = document.querySelector("[data-lens-frame]");
     return -t.getBoundingClientRect().top / (t.offsetHeight - f.offsetHeight);
   });
+const frameTop = (page) => page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top);
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && scrollX === 0);
 
-const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-const opacity = (loc) => loc.evaluate((el) => Number(getComputedStyle(el).opacity));
-const centreX = async (loc) => {
-  const b = await loc.boundingBox();
-  return b.x + b.width / 2;
-};
-// A frame's distance from the middle of the strip's frame (the page's width,
-// less a classic scrollbar), by its button's box.
-const offCentre = async (page, n) => Math.abs((await centreX(frame(page, n))) - (await middle(page)));
-const middle = (page) => page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().left + el.clientWidth / 2);
-// The scene's own projection of each frame ([x, y, w, h] or null), worked
-// out by the scene when asked (CollageScene.jsx → __lensRects).
-const sceneRects = (page) => page.locator("[data-lens-frame]").evaluate((el) => el.__lensRects?.() ?? null);
+// Records the viewfinder's shutter and develop as they happen.
+const record = (page) =>
+  page.evaluate(() => {
+    const v = document.querySelector("#lens [data-viewfinder]");
+    const log = (window.__vf = []);
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.attributeName === "data-blink") log.push(v.hasAttribute("data-blink") ? "blink" : "open");
+        if (m.attributeName === "data-shown") log.push(`shown ${v.dataset.shown}`);
+        if (m.attributeName === "data-develop") log.push(m.target.dataset.develop);
+      }
+    }).observe(v, { subtree: true, attributes: true, attributeFilter: ["data-blink", "data-shown", "data-develop"] });
+  });
+const recorded = (page) => page.evaluate(() => window.__vf);
 
-test("desktop: the strip pins, and the scroll slides the frames left along the curve", async ({ page }, info) => {
-  desktopOnly(info);
+test("one photo at a time, in a viewfinder HUD: focus brackets, an exposure readout, the counter", async ({ page }) => {
   const errors = trackErrors(page);
-  await toStrip(page);
-  await expect(lens(page)).toHaveAttribute("data-collage", "");
-  await expect(page.locator("#lens [data-frame]")).toHaveCount(10);
-
-  // The first frame starts in the middle, its caption under it.
-  await slideTo(page, 0);
-  expect(await offCentre(page, "01")).toBeLessThan(2);
-  expect(await opacity(caption(page, "01"))).toBe(1);
-  const before = await caption(page, "01").boundingBox();
-
-  // One step on, frame 02 is in the middle and 01's caption has gone left with it.
-  await slideTo(page, 1 / 9);
-  expect(await page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
-  expect(await offCentre(page, "02")).toBeLessThan(2);
-  const after = await caption(page, "01").boundingBox();
-  expect(after.x).toBeLessThan(before.x - 200);
-  expect(await opacity(caption(page, "02"))).toBe(1);
-
-  // A third of the way, frame 04 has come to the middle; 01 is off the screen.
-  await slideTo(page, 3 / 9);
-  expect(await page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
-  expect(await opacity(caption(page, "01"))).toBe(0);
-  expect(await offCentre(page, "04")).toBeLessThan(2);
-  expect(await opacity(caption(page, "04"))).toBe(1);
-  const c4 = await centreX(caption(page, "04"));
-  expect(Math.abs(c4 - (await middle(page)))).toBeLessThan(260); // under its frame, near the middle
-
-  // The end of the pin centres the last frame.
-  await slideTo(page, 1);
-  expect(await offCentre(page, "10")).toBeLessThan(2);
-  expect(await noSideScroll(page)).toBe(true);
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  await expect(shot(page)).toHaveCount(1);
+  await expect(shot(page)).toHaveAttribute("data-frame", "01");
+  await expect(shot(page).locator("[data-photo] img")).toHaveCount(1);
+  await expect(vf(page).locator("[data-hud-bracket]")).toHaveCount(4);
+  await expect(vf(page).locator("[data-hud-reticle]")).toBeVisible();
+  await expect(vf(page).locator("[data-hud-exposure]")).toBeVisible();
+  await expect(counter(page)).toHaveText("01 / 10");
+  await expect(counter(page)).toBeVisible();
+  // The brackets frame the photo: one at each of its corners.
+  const photo = await shot(page).locator("[data-photo]").boundingBox();
+  const corners = await vf(page).locator("[data-hud-bracket]").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  for (const c of corners) {
+    const nearX = Math.min(Math.abs(c.left - photo.x), Math.abs(c.right - (photo.x + photo.width)));
+    const nearY = Math.min(Math.abs(c.top - photo.y), Math.abs(c.bottom - (photo.y + photo.height)));
+    expect(nearX).toBeLessThan(24);
+    expect(nearY).toBeLessThan(24);
+  }
+  // No 3D scene: the Lens is DOM on every tier.
+  await expect(lens(page).locator("[data-scene]")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("desktop: the centre frame is drawn largest, the frames toward the edges smaller and deeper", async ({ page }, info) => {
+test("desktop: a framed viewfinder on the page, the photo at most 60% of the viewport's height", async ({ page }, info) => {
   desktopOnly(info);
-  await toStrip(page);
-  await slideTo(page, 4 / 9); // frame 05 centred
-  await expect.poll(async () => (await sceneRects(page))?.length ?? 0).toBe(10);
-  const rects = await sceneRects(page);
-  const vw = page.viewportSize().width;
-  const shown = rects.map((r, i) => r && { i, x: r[0], w: r[2], h: r[3] }).filter((r) => r && r.x < vw && r.x + r.w > 0);
-  expect(shown.length).toBeGreaterThanOrEqual(3);
-  const centre = rects[4];
-  expect(Math.abs(centre[0] + centre[2] / 2 - (await middle(page)))).toBeLessThan(2);
-  for (const r of shown) if (r.i !== 4) expect(r.h, `frame ${r.i + 1}`).toBeLessThan(centre[3] - 4);
-  // Smaller still further out.
-  expect(rects[6][3]).toBeLessThan(rects[5][3]);
-  expect(rects[2][3]).toBeLessThan(rects[3][3]);
-  // The DOM buttons (the click and keyboard targets) sit over the scene's frames.
-  for (const r of shown) {
-    const b = await frame(page, FRAMES[r.i].n).boundingBox();
-    expect(Math.abs(b.x - r.x), `frame ${r.i + 1} x`).toBeLessThan(2);
-    expect(Math.abs(b.width - r.w), `frame ${r.i + 1} w`).toBeLessThan(2);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 955 },
+    { width: 1280, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await toViewfinder(page);
+    await showLensFrame(page, "03");
+    const photo = await shot(page).locator("[data-photo]").boundingBox();
+    expect(photo.height, `${size.width}×${size.height}`).toBeLessThanOrEqual(size.height * 0.6);
+    expect(photo.height).toBeGreaterThan(size.height * 0.4); // still a good size
+    expect(photo.height / photo.width).toBeCloseTo(4 / 3, 1);
+    // Not full-bleed: the viewfinder sits well inside the screen, centred.
+    const box = await vf(page).boundingBox();
+    expect(box.width).toBeLessThan(size.width * 0.6);
+    expect(Math.abs(box.x + box.width / 2 - size.width / 2)).toBeLessThan(24);
+    // Its caption is on the screen too, under the photo.
+    const cap = await page.locator('#lens [data-caption="03"]').boundingBox();
+    expect(cap.y).toBeGreaterThanOrEqual(photo.y + photo.height);
+    expect(cap.y + cap.height).toBeLessThanOrEqual(size.height);
   }
 });
 
-// A wide screen shows frames far enough round the curve to turn edge-on (the
-// scene draws front faces only): they fade and go, buttons and all, never a
-// sliver of a button over a frame nobody sees (R7 review).
-test("a wide screen: no frame button over a frame turned edge-on", async ({ page }, info) => {
-  desktopOnly(info);
-  await page.setViewportSize({ width: 1920, height: 955 });
-  await toStrip(page);
-  // The scene's own rects (the hook is there, one per frame) to check against.
-  expect(await page.evaluate(() => document.querySelector("[data-lens-frame]").__lensRects?.().length)).toBe(10);
-  for (const p of [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1]) {
-    await slideTo(page, p);
-    const bad = await page.evaluate(() => {
-      const out = [];
-      const rects = document.querySelector("[data-lens-frame]").__lensRects?.() ?? [];
-      document.querySelectorAll("#lens [data-collage-frames] [data-frame]").forEach((b, i) => {
-        const r = b.getBoundingClientRect();
-        const takes = getComputedStyle(b).pointerEvents !== "none" && Number(getComputedStyle(b).opacity) > 0.01;
-        if (!takes) return;
-        if (r.width < 30) out.push(`${b.dataset.frame} ${r.width.toFixed(0)}px wide`);
-        if (!rects[i]) out.push(`${b.dataset.frame} has a button but no frame drawn`);
-      });
-      return out;
-    });
-    expect(bad, `progress ${p}`).toEqual([]);
+test("each scroll step clicks the shutter on one frame: a blink, the next photo, the counter follows", async ({ page }) => {
+  const errors = trackErrors(page);
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
+  await record(page);
+  await pinTo(page, progressForFrame(1, N));
+  await expect(shot(page)).toHaveAttribute("data-frame", "02");
+  await expect(counter(page)).toHaveText("02 / 10");
+  await expect(page.locator('#lens [data-caption="02"]')).toContainText(FRAMES[1].caption);
+  await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
+  await expect(vf(page)).not.toHaveAttribute("data-blink", "");
+  // The order: the blades close, frame 02 goes in behind them, they open, and
+  // it develops from its halftone print.
+  const log = await recorded(page);
+  const at = (s, from = 0) => log.indexOf(s, from);
+  expect(at("blink"), log.join(", ")).toBeGreaterThanOrEqual(0);
+  expect(at("shown 02")).toBeGreaterThan(at("blink"));
+  expect(at("open", at("shown 02"))).toBeGreaterThan(at("shown 02"));
+  expect(at("halftone", at("shown 02"))).toBeGreaterThan(at("blink"));
+  expect(at("developing", at("halftone", at("shown 02")))).toBeGreaterThan(0);
+  expect(at("developed", at("developing", at("shown 02")))).toBeGreaterThan(0);
+
+  // Each step after it is one more frame, the counter following.
+  for (const i of [2, 3, 4]) {
+    await pinTo(page, progressForFrame(i, N));
+    await expect(counter(page)).toHaveText(`${FRAMES[i].n} / 10`);
+    await expect(shot(page)).toHaveAttribute("data-frame", FRAMES[i].n);
   }
+  // And back.
+  await pinTo(page, progressForFrame(3, N));
+  await expect(counter(page)).toHaveText("04 / 10");
+  expect(errors).toEqual([]);
 });
 
-test("the note follows the strip, in the page after the pin", async ({ page }, info) => {
-  desktopOnly(info);
-  await toStrip(page, { live: false });
-  const note = page.locator("#lens [data-lens-note]");
-  await expect(note.locator("a")).toHaveAttribute("href", LENS_NOTE.href);
-  const order = await page.evaluate(() => {
-    const t = document.querySelector("[data-lens-track]").getBoundingClientRect();
-    const n = document.querySelector("#lens [data-lens-note]").getBoundingClientRect();
-    return { trackBottom: t.bottom, noteTop: n.top };
+test("a mid-blink frame: the blades cover the photo", async ({ page }) => {
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  // Hold the blades shut: the closing animation is caught as it starts.
+  await page.evaluate(() => {
+    const v = document.querySelector("#lens [data-viewfinder]");
+    new MutationObserver(() => {
+      if (!v.hasAttribute("data-blink")) return;
+      for (const a of document.getAnimations()) if (a.effect?.target?.closest?.("[data-shutter]")) a.pause();
+    }).observe(v, { attributes: true, attributeFilter: ["data-blink"] });
   });
-  expect(order.noteTop).toBeGreaterThanOrEqual(order.trackBottom);
-  // Scrolling on past the pin, the frame moves up with the page: no jump.
-  await slideTo(page, 1);
+  await pinTo(page, progressForFrame(1, N));
+  await expect(vf(page)).toHaveAttribute("data-blink", "");
+  const blades = await vf(page).locator("[data-shutter] > *").count();
+  expect(blades).toBeGreaterThanOrEqual(2);
+});
+
+test("the pin holds through frame 10, then releases with the note after it", async ({ page }) => {
+  await toViewfinder(page);
+  await pinTo(page, progressForFrame(N - 1, N));
+  expect(await frameTop(page)).toBe(0);
+  await expect(counter(page)).toHaveText("10 / 10");
+  await pinTo(page, 1);
+  expect(Math.abs(await frameTop(page))).toBeLessThan(1); // the last px of the pin (rounding)
+  await expect(counter(page)).toHaveText("10 / 10");
+  // Past the end: the frame goes up with the page (no jump), still on 10.
   const y = await page.evaluate(() => scrollY);
   await page.evaluate((v) => window.scrollTo(0, v + 200), y);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  expect(await page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(-200, 0);
-  expect(await offCentre(page, "10")).toBeLessThan(2);
+  expect(await frameTop(page)).toBeCloseTo(-200, 0);
+  await expect(counter(page)).toHaveText("10 / 10");
+  const order = await page.evaluate(() => ({
+    trackBottom: document.querySelector("[data-lens-track]").getBoundingClientRect().bottom,
+    noteTop: document.querySelector("#lens [data-lens-note]").getBoundingClientRect().top,
+  }));
+  expect(order.noteTop).toBeGreaterThanOrEqual(order.trackBottom);
 });
 
-test("clicking a frame opens the Viewer on it, at the start and mid-strip", async ({ page }, info) => {
+test("captions are DOM text, the shown frame's, readable", async ({ page }) => {
+  await toViewfinder(page);
+  for (const i of [0, 6]) {
+    await showLensFrame(page, FRAMES[i].n);
+    const cap = page.locator(`#lens [data-caption="${FRAMES[i].n}"]`);
+    await expect(cap).toHaveCount(1);
+    await expect(cap).toContainText(FRAMES[i].caption);
+    await expect(cap).toContainText(new RegExp(`Frame ${FRAMES[i].n}`, "i"));
+    await expect(cap).toContainText(FRAMES[i].month, { ignoreCase: true });
+    expect(await cap.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+    // A real size, not a whisper.
+    expect(await cap.locator("[data-caption-title]").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11);
+  }
+});
+
+test("the Viewer opens on click and on Enter, and focus returns to the viewfinder", async ({ page }, info) => {
   desktopOnly(info);
-  await toStrip(page);
-  await slideTo(page, 0);
-  await frame(page, "01").click();
+  await toViewfinder(page);
+  await showLensFrame(page, "04");
+  await shot(page).click();
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 01");
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText(FRAMES[0].caption);
+  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 04");
+  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText(FRAMES[3].caption);
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
+  await expect(shot(page)).toBeFocused();
 
-  await slideTo(page, 5 / 9);
   const y = await page.evaluate(() => scrollY);
-  await frame(page, "07").click(); // the right-hand neighbour of 06
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 07");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight"); // 10: off the screen, round the curve
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 10");
-  await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
-  expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1); // the page stays put
-  await expect(frame(page, "10")).toBeFocused();
-});
-
-test("keyboard: Tab follows the strip's order, Enter opens the Viewer, a frame off the screen is brought to the middle", async ({ page }, info) => {
-  desktopOnly(info);
-  await toStrip(page);
-  await slideTo(page, 0);
-  await frame(page, "01").focus();
-  await page.keyboard.press("Tab");
-  await expect(frame(page, "02")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 02");
+  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 04");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 06");
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
-  await expect(frame(page, "02")).toBeFocused();
+  // The page stays put, on the frame the visitor was on.
+  expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
+  await expect(shot(page)).toBeFocused();
+  await expect(shot(page)).toHaveAttribute("data-frame", "04");
+});
 
-  for (const n of ["03", "04", "05", "06", "07"]) {
-    await page.keyboard.press("Tab");
-    await expect(frame(page, n)).toBeFocused();
-  }
-  const vw = page.viewportSize().width;
-  await expect.poll(() => offCentre(page, "07"), { timeout: 4000 }).toBeLessThan(vw / 4);
-  await expect.poll(() => opacity(caption(page, "07")), { timeout: 4000 }).toBeGreaterThan(0.5);
+test("keyboard: the arrow keys step through the frames, Enter opens the one shown", async ({ page }) => {
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  await shot(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).toHaveText("02 / 10", { timeout: 4000 });
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).toHaveText("03 / 10", { timeout: 4000 });
+  await page.keyboard.press("ArrowLeft");
+  await expect(counter(page)).toHaveText("02 / 10", { timeout: 4000 });
+  await expect(shot(page)).toBeFocused();
+  // The step scrolled the pin: the page is where frame 02 belongs.
+  await expect.poll(() => progress(page), { timeout: 4000 }).toBeCloseTo(progressForFrame(1, N), 1);
   await page.keyboard.press("Enter");
-  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 07");
+  await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 02");
 });
 
-// A caption must sit with its own frame: under it, never over another one.
-test("captions sit under their own frames, never over another frame", async ({ page }, info) => {
-  const curve = info.project.name === "desktop";
-  await toStrip(page, curve ? {} : { mode: "flat", live: false });
-  for (const p of [0, 0.1, 0.2, 0.37, 0.5, 0.75, 1]) {
-    await slideTo(page, p);
-    const clashes = await page.evaluate(() => {
-      const out = [];
-      const frames = [...document.querySelectorAll("#lens [data-frame]")];
-      const caps = [...document.querySelectorAll("#lens [data-caption]")];
-      caps.forEach((cap) => {
-        if (Number(getComputedStyle(cap).opacity) < 0.02) return;
-        const c = cap.getBoundingClientRect();
-        if (c.right < 0 || c.left > innerWidth) return;
-        const own = frames.find((f) => f.dataset.frame === cap.dataset.caption);
-        for (const f of frames) {
-          if (f === own) continue;
-          const photo = f.querySelector("[data-photo]");
-          if (!photo) continue; // parked: not on screen
-          const r = photo.getBoundingClientRect();
-          const ox = Math.min(c.right, r.right) - Math.max(c.left, r.left);
-          const oy = Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top);
-          if (ox > 1 && oy > 1) out.push(cap.dataset.caption + " over " + f.dataset.frame);
-        }
-        const o = own.querySelector("[data-photo]")?.getBoundingClientRect();
-        if (o && c.top < o.bottom - 1) out.push(cap.dataset.caption + " not under its photo");
-        if (o && c.left > o.right) out.push(cap.dataset.caption + " away from its frame");
-      });
-      return out;
-    });
-    expect(clashes, "progress " + p).toEqual([]);
-  }
-});
-
-test("every photo reaches the scene", async ({ page }, info) => {
+test("keyboard: Tab into the Lens brings the viewfinder in to its pin", async ({ page }, info) => {
   desktopOnly(info);
-  await toStrip(page);
-  await slideTo(page, 0);
-  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(FRAMES.length), { timeout: 20000 });
-});
-
-test("a photo the scene cannot load shows its DOM photo instead of a blank window", async ({ page }, info) => {
-  desktopOnly(info);
-  const f = FRAMES.find((x) => x.n === "02");
-  // Only the scene's fetch (ImageBitmapLoader) fails; the page's <img> loads.
-  await page.route("**/_next/image*", (route) => {
-    const req = route.request();
-    return req.resourceType() === "fetch" && decodeURIComponent(req.url()).includes(f.src) ? route.abort() : route.continue();
+  await toViewfinder(page);
+  // Above the Lens, focus on the last link before it, then Tab in.
+  await page.evaluate(() => window.scrollTo(0, document.querySelector("#lens").getBoundingClientRect().top + scrollY - innerHeight));
+  await page.evaluate(() => {
+    const els = [...document.querySelectorAll("main a, main button")].filter((el) => !document.querySelector("#lens").contains(el));
+    const before = els.filter((el) => el.compareDocumentPosition(document.querySelector("#lens")) & Node.DOCUMENT_POSITION_FOLLOWING);
+    before[before.length - 1].focus();
   });
-  await toStrip(page);
-  await slideTo(page, 0);
-  const img = frame(page, "02").locator("img");
-  await expect(img).toHaveCount(1, { timeout: 15000 });
-  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth > 0), { timeout: 15000 }).toBe(true);
-  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(FRAMES.length - 1), { timeout: 20000 });
+  await page.keyboard.press("Tab");
+  await expect(shot(page)).toBeFocused();
+  await expect.poll(() => frameTop(page), { timeout: 4000 }).toBe(0);
 });
 
-test("a photo whose bitmap resize fails shows its DOM photo too", async ({ page }, info) => {
-  desktopOnly(info);
-  // Only the scene's blur/levels step resizes (resizeWidth); fail it for the first frame.
-  await page.addInitScript(() => {
-    const real = window.createImageBitmap.bind(window);
-    let n = 0;
-    window.createImageBitmap = (src, opts) => (opts && opts.resizeWidth && n++ === 0 ? Promise.reject(new Error("forced")) : real(src, opts));
-  });
-  await toStrip(page);
-  await slideTo(page, 0);
-  await expect(lens(page)).toHaveAttribute("data-collage-photos", String(FRAMES.length - 1), { timeout: 20000 });
-  await expect(page.locator("#lens [data-frame][data-flat] img")).toHaveCount(1);
+test("phones: the same viewfinder, sized to the screen", async ({ page }, info) => {
+  mobileOnly(info);
+  const errors = trackErrors(page);
+  await toViewfinder(page);
+  await showLensFrame(page, "02");
+  const vw = page.viewportSize().width, vh = page.viewportSize().height;
+  const box = await vf(page).boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(12);
+  expect(box.x + box.width).toBeLessThanOrEqual(vw - 12);
+  const photo = await shot(page).locator("[data-photo]").boundingBox();
+  expect(photo.height).toBeLessThanOrEqual(vh * 0.6);
+  expect(photo.width).toBeGreaterThan(vw * 0.6);
+  const cap = await page.locator('#lens [data-caption="02"]').boundingBox();
+  expect(cap.y + cap.height).toBeLessThanOrEqual(vh);
+  await expect(counter(page)).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  // A tap opens the Viewer.
+  await shot(page).tap();
+  await expect(dialog(page)).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
-test("resizing while pinned keeps the place and adds no side scroll", async ({ page }, info) => {
+test("resizing while pinned keeps the frame and adds no side scroll", async ({ page }, info) => {
   desktopOnly(info);
-  await toStrip(page);
-  await slideTo(page, 0.4);
+  await toViewfinder(page);
+  await showLensFrame(page, "05");
+  const p = await progress(page);
   for (const size of [
     { width: 1100, height: 760 },
-    { width: 820, height: 1180 }, // a tablet turned upright
+    { width: 820, height: 1180 },
+    { width: 390, height: 844 },
     { width: 1440, height: 900 },
   ]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(250);
     expect(await noSideScroll(page), `${size.width}×${size.height}`).toBe(true);
-    expect(Math.abs((await progress(page)) - 0.4), `${size.width}×${size.height}`).toBeLessThan(0.02);
-    expect(await page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
-    // Edge to edge, whatever the new width.
-    const fit = await page.locator("[data-lens-frame]").evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, page: document.body.getBoundingClientRect().width };
-    });
-    expect(fit.left).toBe(0);
-    expect(fit.right).toBe(fit.page);
+    expect(Math.abs((await progress(page)) - p), `${size.width}×${size.height}`).toBeLessThan(0.02);
+    expect(await frameTop(page)).toBe(0);
+    await expect(counter(page)).toHaveText("05 / 10");
   }
-  // Down to a phone's width: the flat strip, still pinned in place.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(lens(page)).toHaveAttribute("data-lens-mode", "flat");
-  await page.waitForTimeout(250);
-  expect(await noSideScroll(page)).toBe(true);
-  expect(Math.abs((await progress(page)) - 0.4)).toBeLessThan(0.02);
 });
 
-test("a lost WebGL context leaves the flat frames, in place, with no errors", async ({ page }, info) => {
+test("a fast scroll lands on the frame for where it stopped", async ({ page }) => {
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  for (const p of [0.3, 0.1, 0.7, 0.42, 0.95, 0.05, 0.55, 0.63]) {
+    await pinTo(page, p);
+    await page.waitForTimeout(20);
+  }
+  await expect(counter(page)).toHaveText("07 / 10");
+  await expect(shot(page)).toHaveAttribute("data-frame", "07");
+  await expect(page.locator('#lens [data-caption="07"]')).toHaveCount(1);
+  await expect(vf(page)).not.toHaveAttribute("data-blink", "");
+  await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
+});
+
+test("?tier=full: no Stage scene, canvas or 3D for the Lens", async ({ page }, info) => {
   desktopOnly(info);
   const errors = trackErrors(page);
-  await toStrip(page);
-  await slideTo(page, 2 / 9); // frame 03 centred
-  const y = await page.evaluate(() => scrollY);
-  await page.evaluate(() => document.querySelector("[data-stage] canvas").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
-  await expect(page.locator('#lens [data-scene="fallback"]')).toHaveCount(1);
-  await expect(lens(page)).toHaveAttribute("data-lens-mode", "curve"); // no re-flow under the reader
-  expect(await page.evaluate(() => scrollY)).toBe(y);
-  // Frame 03 is in the middle: its photo is back, flat, at its place.
-  await expect(frame(page, "03").locator("img")).toBeVisible();
-  expect(await opacity(frame(page, "03"))).toBeGreaterThan(0.5);
-  // The flat frames still open the Viewer.
-  await frame(page, "03").click();
-  await expect(dialog(page)).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
-test("phones: a flat strip, pinned, slides sideways with the scroll", async ({ page }, info) => {
-  mobileOnly(info);
-  const errors = trackErrors(page);
-  await toStrip(page, { mode: "flat" });
-  await expect(page.locator("#lens [data-frame]")).toHaveCount(10);
-  await expect(page.locator("#lens [data-caption]")).toHaveCount(10);
-  await slideTo(page, 0);
-  expect(await offCentre(page, "01")).toBeLessThan(2);
-  const before = await caption(page, "01").boundingBox();
-  await slideTo(page, 3 / 9);
-  expect(await page.locator("[data-lens-frame]").evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
-  expect((await caption(page, "01").boundingBox()).x).toBeLessThan(before.x - 100);
-  expect(await offCentre(page, "04")).toBeLessThan(2);
-  // Flat: every frame the same size, in one row.
-  const boxes = await page.locator("#lens [data-frame]").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-  for (const b of boxes) {
-    expect(Math.abs(b.width - boxes[0].width)).toBeLessThan(0.5);
-    expect(Math.abs(b.top - boxes[0].top)).toBeLessThan(0.5);
-  }
-  expect(await noSideScroll(page)).toBe(true);
-  expect(errors).toEqual([]);
-});
-
-test("?tier=lite: the same strip, flat, with no 3D", async ({ page }) => {
-  const errors = trackErrors(page);
-  await toStrip(page, { query: "?tier=lite", mode: "flat" });
-  await expect(lens(page)).not.toHaveAttribute("data-collage", "");
-  await expect(page.locator("#lens [data-lens-track]")).toHaveCount(1);
-  await expect(page.locator("#lens [data-lens-strip] [data-frame]")).toHaveCount(10);
-  await expect(page.locator("#lens [data-scene]")).toHaveCount(0);
-  await slideTo(page, 1);
-  expect(await offCentre(page, "10")).toBeLessThan(2);
-  await expect(frame(page, "10")).toBeVisible();
+  await toViewfinder(page, "?tier=full");
+  await showLensFrame(page, "03");
+  await expect(lens(page).locator("[data-scene]")).toHaveCount(0);
+  // The only canvas in the Lens is the halftone print's 2D one.
+  const kinds = await lens(page).locator("canvas").evaluateAll((els) => els.map((c) => (c.closest("[data-photo]") ? "print" : "other")));
+  expect(kinds).toEqual(["print"]);
+  // The Stage's canvas never covers the Lens: no scene box tracks it.
+  const boxes = await page.evaluate(() => [...document.querySelectorAll("[data-scene]")].map((el) => el.closest("section")?.id ?? ""));
+  expect(boxes).not.toContain("lens");
   expect(errors).toEqual([]);
 });
 
 test("nothing scrolls sideways at page level, 320 to 1440 px, in every layout", async ({ browser }, info) => {
   desktopOnly(info);
   for (const [opts, query] of [
-    [{}, "?tier=full"],
     [{}, "?tier=lite"],
     [{ reducedMotion: "reduce" }, ""],
   ]) {
@@ -404,19 +365,15 @@ test("nothing scrolls sideways at page level, 320 to 1440 px, in every layout", 
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
-  test("a still horizontal strip, and no canvas", async ({ page }) => {
+  test("a still strip of every photo with its caption, no pin, no viewfinder, no canvas", async ({ page }) => {
     await page.goto("/?tier=full");
     await expect(lens(page)).toHaveAttribute("data-lens-mode", "still");
     const tiles = page.locator("#lens [data-lens-strip] [data-frame]");
     await expect(tiles).toHaveCount(10);
+    for (const [i, f] of FRAMES.entries()) await expect(tiles.nth(i).locator(`[data-caption="${f.n}"]`)).toContainText(f.caption);
     await expect(page.locator("[data-stage]")).toHaveCount(0);
     await expect(page.locator("#lens [data-lens-track]")).toHaveCount(0);
-    // One row: the same top, left to right in reading order.
-    const boxes = await tiles.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-    for (let i = 1; i < boxes.length; i++) {
-      expect(Math.abs(boxes[i].top - boxes[0].top)).toBeLessThan(0.5);
-      expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].left);
-    }
+    await expect(vf(page)).toHaveCount(0);
     await expect(page.locator('#lens [data-frame][data-develop="static"]')).toHaveCount(10);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -424,7 +381,7 @@ test.describe("reduced motion", () => {
 
 test.describe("no JS", () => {
   test.use({ javaScriptEnabled: false });
-  test("the server HTML is the horizontal strip, with every photo and caption", async ({ page }) => {
+  test("the server HTML is the static strip, with every photo and caption", async ({ page }) => {
     await page.goto("/");
     await expect(lens(page)).toHaveAttribute("data-lens-mode", "static");
     const tiles = page.locator("#lens [data-lens-strip] [data-frame]");
@@ -438,9 +395,31 @@ test.describe("no JS", () => {
       expect(Math.abs(boxes[i].top - boxes[0].top)).toBeLessThan(0.5);
       expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].left);
     }
+    await expect(vf(page)).toHaveCount(0);
     await expect(page.locator("#lens [data-lens-note] a")).toHaveAttribute("href", LENS_NOTE.href);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
+});
+
+// Spec § 6: the note card is a bit bigger than R11's (22rem) and centred.
+test("the note card is centred, and bigger than before", async ({ page }) => {
+  await toViewfinder(page);
+  const note = page.locator("#lens [data-lens-note]");
+  await note.scrollIntoViewIfNeeded();
+  const box = await note.boundingBox();
+  const mid = await lens(page).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
+  });
+  expect(Math.abs(box.x + box.width / 2 - mid)).toBeLessThan(2);
+  const vw = page.viewportSize().width;
+  if (vw >= 768) expect(box.width).toBeGreaterThan(22 * 16 + 40);
+  else expect(box.width).toBeGreaterThan(vw - 2 * 24 - 2);
+  // Its words are centred in it, the count bigger than the old 36px.
+  const count = await note.locator("[data-note-count]").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(count).toBeGreaterThan(36);
+  const link = await note.locator("a").boundingBox();
+  expect(Math.abs(link.x + link.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
 });
 
 // Revisions R11: the Instagram link is a pill box with a real hit area.

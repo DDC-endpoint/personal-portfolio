@@ -8,10 +8,12 @@ import { lockScroll, unlockScroll } from "@/lib/scrollLock";
 import { ScrambleText } from "../Scramble";
 
 // § 07 full-screen viewer (Damian): it expands from the photo's spot in the
-// strip, steps with the arrow keys or a swipe, and closes with Esc or a click
-// anywhere but its buttons, shrinking back into the current frame's tile.
-// If that tile is off-screen (the visitor stepped past where they started),
-// the viewer fades out instead, and the page stays put (Damian, Phase 5 gate).
+// Lens (the viewfinder, or a tile of the static strip), steps with the arrow
+// keys or a swipe, and closes with Esc or a click anywhere but its buttons,
+// shrinking back into the current frame's photo. If that photo isn't on the
+// screen (the visitor stepped past the frame the viewfinder shows, or past
+// the strip's visible tiles), the viewer fades out instead, and the page
+// stays put (Damian, Phase 5 gate).
 // A modal dialog: focus moves to Close and Tab stays inside. The page under
 // it is locked the way the mobile menu locks it (Nav): lockScroll() (which
 // keeps the page from shifting as the scrollbar goes) and <main> and the footer inert, plus
@@ -73,8 +75,8 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
     const i = current.current;
     if (reducedMotion()) return onClose(i);
     const rect = tilePhoto(i)?.getBoundingClientRect();
-    // Off the screen (above or below it, or slid off its side on the Lens's
-    // strip), or not drawn there at all: it fades out where it is.
+    // Off the screen (above or below it, or off the side of the static
+    // strip), or not on the page at all: it fades out where it is.
     if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
       const fade = root.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OPEN_MS, easing: ease, fill: "forwards" });
       fade.finished.then(() => onClose(i), () => onClose(i));
@@ -160,7 +162,7 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
         />
       </div>
 
-      {/* Two lines, like the strip's captions (Damian): the frame and month small
+      {/* Two lines, like the Lens's captions (Damian): the frame and month small
           and faint, then the photo's name. */}
       <p
         data-viewer-caption

@@ -2,15 +2,19 @@
 import { useEffect } from "react";
 import { HALFTONE, dotRadius, developMix, levels, dotTone, scrollDevelop, dotGrid } from "@/lib/halftone";
 
-// Drives one Lens tile's halftone → colour develop on its canvas (maths in
-// lib/halftone.js). The develop is tied straight to scroll (Damian). Along
-// `axis` "y" (the plain row): it starts as the tile's top enters the bottom
-// of the screen, is complete when the tile's centre reaches the screen's
-// centre, and runs back as you scroll up; above the screen a tile stays
-// developed. Along "x" (the pinned flat strip, revisions R7, where the scroll
-// slides the tiles sideways): the same with the tile's left edge entering at
-// the screen's right edge, and a tile that has passed the centre to the left
-// stays developed. The tile's root carries the state as data-develop:
+// Drives one Lens photo's halftone → colour develop on its canvas (maths in
+// lib/halftone.js), in one of two ways:
+// - Tied to scroll (Damian; the static strip's tiles): it starts as the
+//   tile's top enters the bottom of the screen, is complete when the tile's
+//   centre reaches the screen's centre, and runs back as you scroll up; above
+//   the screen a tile stays developed.
+// - Driven (`driveRef`; the viewfinder, round 2 Q5, where each shutter click
+//   develops the next photo on a clock): the hook sets driveRef.current to
+//   { set(t), swap(), ready() }. swap() is called once the <img> has its next
+//   photo: the print goes back to the bare field until that photo is sampled,
+//   and ready() resolves once it is (or it failed); set(t) shows the develop
+//   at t. Nothing here listens to the scroll.
+// The photo's root carries the state as data-develop:
 //   halftone (0) ↔ developing ↔ developed (1)
 //   static (reduced motion: the photo shows in colour, nothing runs)
 // The canvas sits under the photo and draws an ivory field of electric dots
@@ -57,18 +61,29 @@ function leave(tile) {
 }
 const RESAMPLE_MS = 150; // resizes settle before the photo is sampled again
 
-export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
+export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
   useEffect(() => {
     const root = rootRef.current, canvas = canvasRef.current, img = imgRef.current;
     if (!root || !canvas || !img) return;
     if (reducedMotion()) {
       root.dataset.develop = "static";
+      if (driveRef) driveRef.current = { set() {}, swap() {}, ready: () => Promise.resolve() };
       return;
     }
     const ctx = canvas.getContext("2d");
     const { CELL } = HALFTONE;
     let W = 0, H = 0, cols = 0, rows = 0, lum = null, colours = null;
     let t = -1, failed = false, disposed = false, sampleRun = 0, resample = 0;
+    // The print for the photo now in the <img>: settled once it's sampled
+    // (or failed), for a driven develop to wait on.
+    let printed = null;
+    const nextPrint = () => {
+      let done;
+      const p = new Promise((r) => (done = r));
+      printed = { p, done };
+    };
+    const settle = () => printed?.done();
+    nextPrint();
 
     const readColours = () => {
       // The tone follows the tokens: dark when the page colour is dark (the
@@ -117,7 +132,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     // The develop for where the tile is now (a layout read)…
     const read = () => {
       const r = root.getBoundingClientRect();
-      return axis === "x" ? scrollDevelop(r.left, r.width, window.innerWidth) : scrollDevelop(r.top, r.height, window.innerHeight);
+      return scrollDevelop(r.top, r.height, window.innerHeight);
     };
     // …and showing it (writes only).
     const write = (next) => {
@@ -132,6 +147,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
       failed = true;
       lum = null;
       ctx.clearRect(0, 0, W, H);
+      settle();
     }
 
     // Reads one luminance value per dot cell from an object-cover crop of the
@@ -156,7 +172,8 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
           resizeQuality: "medium",
         });
       } catch {
-        return fail();
+        if (run === sampleRun) fail();
+        return;
       } finally {
         full?.close();
       }
@@ -175,6 +192,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
       rows = r;
       lum = levels(next);
       draw();
+      settle();
     }
 
     // Sized from the observer entry, so it never forces a layout of its own.
@@ -202,20 +220,41 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
     readColours();
-    write(read());
-    join(tile);
-    // Near: the tile's section within a screen of the view. Leaving, it
-    // settles once more where it ended up.
-    const io = new IntersectionObserver(
-      (entries) => {
-        const e = entries[entries.length - 1]; // the latest, if several queued
-        tile.near = e.isIntersecting;
-        tile.settle = true;
-        schedule();
-      },
-      { rootMargin: "100% 0px 100% 0px" }
-    );
-    io.observe(root.closest("section") ?? root);
+    let io = null;
+    if (driveRef) {
+      write(0);
+      driveRef.current = {
+        set: write,
+        // The <img> has its next photo: back to the bare field until it's
+        // sampled. A photo already in (from the cache) is sampled now; its
+        // load event samples it again, harmlessly.
+        swap() {
+          sampleRun++;
+          failed = false;
+          lum = null;
+          nextPrint();
+          t = -1;
+          write(0);
+          if (img.complete && img.naturalWidth) sample();
+        },
+        ready: () => printed.p,
+      };
+    } else {
+      write(read());
+      join(tile);
+      // Near: the tile's section within a screen of the view. Leaving, it
+      // settles once more where it ended up.
+      io = new IntersectionObserver(
+        (entries) => {
+          const e = entries[entries.length - 1]; // the latest, if several queued
+          tile.near = e.isIntersecting;
+          tile.settle = true;
+          schedule();
+        },
+        { rootMargin: "100% 0px 100% 0px" }
+      );
+      io.observe(root.closest("section") ?? root);
+    }
     img.addEventListener("load", sample);
     img.addEventListener("error", fail);
     if (img.complete && img.naturalWidth === 0 && img.currentSrc) fail();
@@ -223,12 +262,14 @@ export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
     return () => {
       disposed = true;
       clearTimeout(resample);
-      leave(tile);
-      io.disconnect();
+      settle();
+      if (driveRef) driveRef.current = null;
+      else leave(tile);
+      io?.disconnect();
       ro.disconnect();
       mo.disconnect();
       img.removeEventListener("load", sample);
       img.removeEventListener("error", fail);
     };
-  }, [rootRef, canvasRef, imgRef, axis]);
+  }, [rootRef, canvasRef, imgRef, driveRef]);
 }
