@@ -56,9 +56,22 @@ async function swipe(page, { x, y, dx }) {
 const OLD_CENTRE_W = 515.7;
 const sceneRects = (page) =>
   page.evaluate(() => {
-    const raw = document.querySelector("#work [data-arc-rects]")?.dataset.arcRects ?? "";
-    return raw.split("|").map((q) => (q ? q.split(",").map(Number) : null));
+    const stage = [...document.querySelectorAll("#work *")].find((el) => el.__arcRects);
+    return stage ? stage.__arcRects() : [];
   });
+// The rects once two reads a moment apart match (the arrival and fade-ins have settled).
+async function settledRects(page) {
+  let prev = "";
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify((await sceneRects(page)).map((q) => q && q.map(Math.round)));
+      const same = now === prev && now !== "[]";
+      prev = now;
+      return same;
+    }, { timeout: 15_000, intervals: [250] })
+    .toBe(true);
+  return sceneRects(page);
+}
 // Every card's box has a 1.6 aspect (±0.02), whichever mode draws it.
 const expectLandscape = async (locator) => {
   const b = await locator.locator(":scope > div").first().boundingBox(); // the window, not the caption under it
@@ -106,9 +119,7 @@ test.describe("desktop", () => {
     await scrollToProgress(page, 2 / (COUNT - 1));
     await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
     await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 8000 });
-    await expect.poll(() => page.evaluate(() => document.querySelector("[data-stage] canvas") !== null)).toBe(true);
-    await page.waitForTimeout(1500);
-    const rects = await sceneRects(page);
+    const rects = await settledRects(page);
     const vw = await page.evaluate(() => innerWidth);
     const centre = rects[2];
     expect(centre).toBeTruthy();
@@ -140,9 +151,14 @@ test.describe("desktop", () => {
     await page.goto("/?tier=full#work");
     await settle(page);
     await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
-    await page.waitForTimeout(800);
-    const top = await work(page).evaluate((el) => el.getBoundingClientRect().top);
-    expect(Math.abs(top)).toBeLessThan(120);
+    // As e2e/deeplink.spec.js: within 100 px of the nav offset (80), and still there a moment later.
+    const topNow = () => work(page).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+    await expect.poll(topNow).toBeGreaterThanOrEqual(-20);
+    expect(await topNow()).toBeLessThanOrEqual(180);
+    await page.waitForTimeout(1500);
+    const top = await topNow();
+    expect(top).toBeGreaterThanOrEqual(-20);
+    expect(top).toBeLessThanOrEqual(180);
   });
 
   test("R6: the DOM deck's cards (?tier=lite) are 16:10", async ({ page }) => {

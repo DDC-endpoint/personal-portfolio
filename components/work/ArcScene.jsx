@@ -274,6 +274,20 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     };
   }, [shelf, kick, pick, rectOf, centreRect, drawn]);
 
+  // For the e2e checks of the card size and how many are in view: the stage
+  // element's __arcRects() reports each shown card's rectangle on screen
+  // ([x, y, w, h] in client px, null for a hidden card), worked out only when
+  // called.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!built || !el) return;
+    const rects = () => built.meshes.map((m, i) => (m.visible && rectOf(i)) || null).map((r) => r && [r.x, r.y, r.width, r.height]);
+    el.__arcRects = rects;
+    return () => {
+      if (el.__arcRects === rects) delete el.__arcRects;
+    };
+  }, [built, boxRef, rectOf]);
+
   // The scene going (a lost stage, a resize to a page without it) takes its
   // hover with it.
   useEffect(() => {
@@ -404,15 +418,6 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       }
       u.uFade.value = c.fade[i];
     });
-    // Where each shown card sits on screen ("x,y,w,h" in client px, "" for a
-    // hidden one), for the e2e checks of the card size and how many are in view.
-    built.group.updateMatrixWorld();
-    boxEl.dataset.arcRects = built.meshes
-      .map((m) => {
-        const r = m.visible ? project(m.matrixWorld) : null;
-        return r ? [r.x, r.y, r.width, r.height].map((v) => v.toFixed(1)).join(",") : "";
-      })
-      .join("|");
     if (busy) invalidate();
     else c.last = 0; // after an idle the next frame starts with no time step
   });

@@ -2,10 +2,10 @@
 // site's domain in a mono address bar (34 px tall, STRIP.CHROME_PX), over a
 // 16:10 shot area that matches the 1440×900 screenshots. `fill` makes the
 // whole window 16:10 instead (Selected Work's cards, R6): the chrome stays
-// and the shot area takes the rest, cropped from the top by its image. The chrome is
-// decorative; the card's link carries the accessible name. `before` and
-// `after` sit either side of the domain in the address pill (/portfolio's
-// status dot and typing caret).
+// and the shot area takes the rest, cropped from the top by its image.
+// The chrome is decorative; the card's link carries the accessible name.
+// `before` and `after` sit either side of the domain in the address pill
+// (/portfolio's status dot and typing caret).
 
 export default function BrowserFrame({ domain, addressRef, before, after, fill = false, children }) {
   return (
