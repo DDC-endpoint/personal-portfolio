@@ -11,8 +11,8 @@ import { TRAIL } from "@/lib/trail";
 // Pure three.js, no React.
 //
 // Draw order (renderOrder), all depth-tested against pass 0:
-//  -1. the mist: the trail's faint electric smear over the whole stage, under
-//      everything below;
+//  -1. the mist: the trail's faint electric smear over the whole stage,
+//      fading out before its edges, under everything below;
 //   0. the occluder: every mesh, headProxy included, depth only
 //      (colorWrite off, polygonOffset pushing it back a hair), so the edge
 //      lines and the in-game surfaces behind any part, or behind the head,
@@ -145,14 +145,22 @@ void main() {
 
 // The mist: the trail's faint electric smear on the ivory, drawn over the
 // whole stage (the clip-space quad ignores every matrix) at the mask's
-// strength times TRAIL.mistAlpha, under everything else.
+// strength times TRAIL.mistAlpha, under everything else. It fades out over
+// MIST_FEATHER of the stage's width inside each of the stage's four edges, so
+// the tint never stops in a straight line at the stage box (round-2 spec § 8:
+// the mask and this quad exist only in the box; outside it the 2D cursor mist,
+// components/CursorMist.jsx, carries on). Away from the edges it is untouched.
+const MIST_FEATHER = 0.15;
 const MIST_FRAG = /* glsl */ `
 uniform vec3 uElectric;
 ${TRAIL_GLSL}
 void main() {
   float m = trailMask();
   if (m <= 0.002) discard;
-  gl_FragColor = vec4(uElectric, m * MIST_ALPHA);
+  vec2 uv = (gl_FragCoord.xy - uStage.xy) / uStage.zw;
+  vec2 f = vec2(MIST_FEATHER, MIST_FEATHER * uStage.z / uStage.w);
+  vec2 k = smoothstep(vec2(0.0), f, uv) * smoothstep(vec2(0.0), f, 1.0 - uv);
+  gl_FragColor = vec4(uElectric, m * MIST_ALPHA * k.x * k.y);
 }
 `;
 const MIST_VERT = /* glsl */ `
@@ -305,7 +313,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
       uniforms: pick("uElectric", "uTrail", "uStage"),
       vertexShader: MIST_VERT,
       fragmentShader: MIST_FRAG,
-      defines: { MIST_ALPHA: TRAIL.mistAlpha.toFixed(3) },
+      defines: { MIST_ALPHA: TRAIL.mistAlpha.toFixed(3), MIST_FEATHER: MIST_FEATHER.toFixed(3) },
       transparent: true,
       depthTest: false,
       depthWrite: false,

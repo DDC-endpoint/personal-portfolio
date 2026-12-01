@@ -692,6 +692,57 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
+  // No box round the photo (round-2 spec § 8): the trail's tint fades out
+  // inside the stage before its edges, so a sweep across the stage's left or
+  // right edge shows no step where the stage box ends.
+  for (const theme of ["light", "dark"]) {
+    test(`desktop (${theme}): the trail's tint fades out before the stage's edges, with no step`, async ({ page }, info) => {
+      test.skip(info.project.name !== "desktop");
+      await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
+      await page.goto("/?tier=full");
+      await arrived(page);
+      await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
+      // The dev badge and the site's cursor ring and dot are not the tint.
+      await page.addStyleTag({ content: "nextjs-portal,.cursor-ring,.cursor-dot{display:none!important}" });
+      const bb = await page.locator("[data-hero-stage]").boundingBox();
+      const y = Math.round(bb.y + bb.height * 0.2); // above the headset: only the mist draws here
+      const ROWS = 20;
+      // Off the stage, top left: the empty frame.
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(1500);
+      await frames(page);
+      const base = await sharp(await page.screenshot()).raw().toBuffer({ resolveWithObject: true });
+      const W = base.info.width, C = base.info.channels;
+      // The tint at column x: the summed channel change from the empty frame,
+      // averaged over 2·ROWS+1 rows round y (light darkens, dark lifts: abs).
+      const tint = (shot, x) => {
+        let s = 0;
+        for (let yy = y - ROWS; yy <= y + ROWS; yy++) {
+          const i = (yy * W + x) * C;
+          s += shot[i] - base.data[i] + shot[i + 1] - base.data[i + 1] + shot[i + 2] - base.data[i + 2];
+        }
+        return Math.abs(s / (2 * ROWS + 1));
+      };
+      for (const [edge, dir] of [[Math.round(bb.x), 1], [Math.round(bb.x + bb.width), -1]]) {
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(800);
+        // From 160 px outside the edge to 110 px inside it, mid-trail.
+        await page.mouse.move(edge - dir * 160, y);
+        await page.mouse.move(edge + dir * 110, y, { steps: 18 });
+        await frames(page);
+        const shot = await sharp(await page.screenshot()).raw().toBuffer();
+        // The trail is live: well inside the stage it tints.
+        let inside = 0;
+        for (let d = 70; d <= 100; d += 5) inside = Math.max(inside, tint(shot, edge + dir * d));
+        expect(inside, `the trail tints inside the stage (${edge})`).toBeGreaterThan(12);
+        // No step across the edge: column to column, ±30 px round it.
+        let step = 0;
+        for (let x = edge - 30; x < edge + 30; x++) step = Math.max(step, Math.abs(tint(shot, x + 1) - tint(shot, x)));
+        expect(step, `the step at the stage edge (${edge})`).toBeLessThan(3);
+      }
+    });
+  }
+
   test("phones: a tap bursts the in-game headset open and takes the hint away", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile");
     const errors = trackErrors(page);
