@@ -2,7 +2,7 @@
 
 This folder is the living record of V5 of damiandc.com. **Starting cold? Read this file first, then [`design.md`](design.md), then [`plan.md`](plan.md).**
 
-## Where we are (2026-11-30)
+## Where we are (2026-12-01)
 
 | Track | State |
 |---|---|
@@ -10,7 +10,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
-| Revisions | **In progress:** Damian's review changes, R1–R11 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). See "Where it stopped" below. |
+| Revisions | **Built: R1–R11 and the whole-branch review of the revisions, 2026-12-01** ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). Next: Damian's review gate. See "Where it stopped" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -59,13 +59,27 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01): building Damian's revisions (R1–R11).**
+**Where it stopped (2026-12-01): the revisions are built; next is Damian's review gate.**
 - The V5 build (Tasks 1–29, plus 23b) and its final whole-branch review are done.
 - Damian reviewed the result on the dev server and asked for revisions. His answers to five question rounds are the spec: [`revisions-2026-12-01.md`](revisions-2026-12-01.md). It wins over `design.md` where they conflict.
-- The plan is [`plan-revisions.md`](plan-revisions.md), with tasks R1–R9, R11 and then R10 last.
-- It runs subagent-driven in its own workspace. Run `scripts/sdd-workspace docs/v5/plan-revisions.md`, which prints `.superpowers/sdd/plan-revisions`; its `progress.md` is the ledger.
-- **R1 (one theme, desktop navbar, contact in the footer) was in progress** when these docs were written. Check `git log` and the ledger.
-- Order after R1: R2 text effects and loader → R3 hero crop/arrival/visor → R4 square + designed signature → R5 cursor mist → R6 work cards → R7 Lens strip and link box → R8 case studies → R9 services Recent Work → R11 services cards and How it works → R10 visual check. Then a whole-branch review of the revisions.
+- The plan was [`plan-revisions.md`](plan-revisions.md). It ran subagent-driven in its own workspace (`scripts/sdd-workspace docs/v5/plan-revisions.md` prints `.superpowers/sdd/plan-revisions`; its `progress.md` is the ledger, with every commit, fix round and ruling).
+- **Built, each with a task review and fix rounds (all on `v5`, unpushed):**
+
+| Task | What | Commits |
+|---|---|---|
+| R1 | One theme, desktop navbar, contact in the footer | `8e30228` |
+| R2 | One text effect per font; loader blob count | `4311458`, `caa4d4f` |
+| R3 | Hero crop, arrival from below, bigger visor | `9816601`, `e348a43` |
+| R4 | Hero eases into a square with a designed signature | `77c2a8a`, `527c98e`, `d50c7b8` |
+| R5 | Cursor mist site-wide | `ad00079`, `4385ccd`, `9d2ea4e` |
+| R6 | 16:10 work cards, about three on the arc | `c4f95fe`, `fca12d8`, `c3c05f6` |
+| R7 | Lens as a pinned horizontal strip on a curve | `cd69fbb`, `8517369`, `d5dc332` |
+| R8 | Case-study framing, Visit live pill, new Interact screen | `819f4b1`, `7eee10b` |
+| R9 | /services Recent Work: tilt, pills, overlap guard | `2fbfd11`, `05c6fb2` |
+| R11 | /services offer cards, How it works step band, Lens link pill | `1570ee8`, `dd49d4d` |
+| R10 | Visual check (30 sheets, main vs v5) and copy pack | `b0ec900` |
+| Review | Whole-branch review of the revisions (opus): ready for the gate; its minors are fixed after it | — |
+
 - **Signature rule:** never open, copy, trace or commit Damian's real signature, and never pass its path to an agent. R4 designs one from an OFL script font.
 - Then Damian's review gate:
   - [`copy-review.md`](copy-review.md) holds every draft line, every fact to confirm, and the open design calls (R10 refreshes it).

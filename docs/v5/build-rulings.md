@@ -81,3 +81,20 @@ They're in the order they were made. The open design questions that still need D
     - Fixed sleeps in the e2e (zoom and services specs) and the ledger's e2e-hardening items become a separate step before the launch PR.
     - The perf items go to the perf pass.
     - *Cost:* the duplicated scroll code and the load flakes remain until then.
+
+## Rulings during the revisions (R1–R11, 2026-12-01)
+
+50. **The device check stays on every page (R5).** The tier check makes one WebGL2 context on a canvas it never attaches, on pages without a 3D scene too. Skipping it there would delay the first tier decision and break "the layout is decided once per page load". *Cost:* one unused context on scene-less pages. No three.js loads there.
+51. **The cursor mist sits over images (R5).** It's at z 36, above the pinned Selected Work and Lens frames, click-through and at about 4% opacity, because the spec says the trail follows the cursor on every page. *Cost:* a faint tint over images where the cursor passes.
+52. **The mist's strength was measured (R5).** The hero's 3D trail peaks at 17 (light) and 16 (dark) levels of change; the mist at `MIST.alpha` 0.04 peaks at 9 and 8, about half. *Cost:* none. It's one constant in `lib/mist.js` if Damian wants it stronger.
+53. **The mist draws only where the 3D trail doesn't (R5).** It's off only while the pointer is over the hero stage with the headset drawn, which is exactly where the 3D trail draws. *Cost:* none.
+54. **The curtain timing test runs on the lite hero (R1).** In headless Chromium the WebGL hero sometimes holds the main thread for about 0.4 s of the cover (lite ~960 ms every run; full ~970 or ~1340–1410 ms). *Cost:* the cover's timing with the 3D hero is for the perf pass to measure on real devices.
+55. **The reload shows no loader count (R2).** The spec says the short loader is "otherwise unchanged: the solid blob, the name and status decoding". *Cost:* none.
+56. **Body text keeps its decode (R2).** The FAQ answers are Manrope; the one-effect rule covers serif and mono only. *Cost:* none, unless Damian rules otherwise.
+57. **A hero below the screen gets no rise (R3).** `riseFrom` keeps `Math.max(0, …)`: a stage below the viewport is out of sight, so there's no rise to see. *Cost:* none.
+58. **A scroll during the arrival hands the name and HUD to the scroll (R4).** Their arrival fades are cancelled on the first scroll, so the exit takes over at once instead of snapping at the end. *Cost:* those fades are cut short when someone scrolls straight away.
+59. **Edge frames on the Lens curve fade as they turn away (R7).** On wide screens frames at the strip's edges would face away from the camera; they fade and hide first, and stop taking clicks once half faded. *Cost:* a new look at the edges.
+60. **The dark Visit live pill has navy text (R8).** White on the dark electric is 3.68:1; navy is 5.00:1. *Cost:* the pill differs from the spec's "white text" in dark.
+61. **Personal Dashboard's two mosaic bars show the same address (R8).** Its `#cyber` and `#design` are capture hints, not real anchors. *Cost:* two identical bars.
+62. **The How it works step band is four columns from `lg` (R11).** At 768 px the columns were about 140 px wide and the copy wrapped to 6–7 lines, so below `lg` the steps stack with a vertical line. *Cost:* tablets get the stacked band.
+63. **The Recent Work overlap wasn't reproduced (R9).** Ten viewports in 100–120 px scroll steps showed no collision; a regression test now guards it. *Cost:* if Damian still sees it, he needs to say where.
