@@ -951,20 +951,56 @@ test.describe("the exit", () => {
     near(await square(page), await card(page));
   });
 
+  test("one photo at a time: without JS About's card photo is visible", async ({ browser }, info) => {
+    const viewport = info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+    const ctx = await browser.newContext({ javaScriptEnabled: false, viewport });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await expect(page.locator("#about [data-about-card] img")).toBeVisible();
+    await ctx.close();
+  });
+
+  test("one photo at a time: a live reduced-motion toggle shows the card and tears the exit down, and back again", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    const aboutCard = page.locator("#about [data-about-card]");
+    await scrollToP(page, 0.6);
+    await expect(hero(page)).toHaveAttribute("data-exit", "out");
+    await expect(aboutCard).toHaveCSS("visibility", "hidden");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(aboutCard).toBeVisible();
+    await expect(aboutCard.locator("img")).toBeVisible();
+    await expect(hero(page)).not.toHaveAttribute("data-exit", /.*/);
+    await expect(page.locator("[data-hero-exit]")).toHaveCSS("transform", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(aboutCard).toHaveCSS("visibility", "hidden");
+    await scrollToP(page, 1);
+    await expect(hero(page)).toHaveAttribute("data-exit", "out");
+    await expect(photo(page)).toBeVisible();
+    near(await square(page), await card(page));
+  });
+
   // The exit follows the scroll from mount: a scroll during the arrival's
   // rise moves the photo (the rise composes inside the layer) instead of
   // leaving it frozen at rest until the arrival ends, then jumping.
   test("a scroll during the arrival moves the photo at once, before the arrival ends", async ({ page }) => {
     await page.goto("/");
-    await expect(hero(page)).toHaveAttribute("data-arrival", "playing", { timeout: 20_000 });
+    // Scroll in the very frame the arrival starts playing, and measure while
+    // it still plays (asserted below, so this can't stop testing its claim).
     const r = await page.evaluate(async () => {
+      const hero = document.querySelector("#top[data-hero]");
+      const t0 = performance.now();
+      while (hero.dataset.arrival !== "playing") {
+        if (performance.now() - t0 > 20_000) return { timeout: true };
+        await new Promise((res) => requestAnimationFrame(res));
+      }
       const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
       scrollTo({ top: Math.round(end * 0.7), behavior: "instant" });
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res))));
-      const hero = document.querySelector("#top[data-hero]");
       const layer = hero.querySelector("[data-hero-exit]");
       return { arrival: hero.dataset.arrival, transform: getComputedStyle(layer).transform, exit: hero.dataset.exit ?? null };
     });
+    expect(r.timeout).toBeUndefined();
     expect(r.arrival).toBe("playing");
     expect(r.transform).not.toBe("none");
     expect(r.exit).toBe("out");
@@ -973,6 +1009,42 @@ test.describe("the exit", () => {
     await arrived(page);
     await scrollToP(page, 1);
     near(await square(page), await card(page));
+  });
+
+  // The name's lines and the HUD text follow the scroll too, not their
+  // arrival's held state until it ends: at p 0.3 the HUD is gone and the name
+  // is partly sunk, while data-arrival is still "playing".
+  test("a scroll during the arrival hands the name's lines and the HUD to the exit at once", async ({ page }) => {
+    await page.goto("/");
+    const r = await page.evaluate(async () => {
+      const hero = document.querySelector("#top[data-hero]");
+      const t0 = performance.now();
+      while (hero.dataset.arrival !== "playing") {
+        if (performance.now() - t0 > 20_000) return { timeout: true };
+        await new Promise((res) => requestAnimationFrame(res));
+      }
+      const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
+      scrollTo({ top: Math.round(end * 0.3), behavior: "instant" });
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+      const line = hero.querySelector("[data-hero-line]");
+      const fade = hero.querySelector("[data-hud-fade], [data-hud-decode]");
+      return {
+        arrival: hero.dataset.arrival,
+        lineInline: line.style.transform,
+        lineAnims: line.getAnimations().length,
+        hudInline: hero.querySelector("[data-hud]").style.opacity,
+        fadeAnims: fade ? fade.getAnimations().length : 0,
+      };
+    });
+    expect(r.timeout).toBeUndefined();
+    expect(r.arrival).toBe("playing");
+    expect(r.lineInline).toMatch(/^translateY\(/);
+    expect(r.lineAnims).toBe(0);
+    expect(r.hudInline).toBe("0");
+    expect(r.fadeAnims).toBe(0);
+    // The arrival still ends on time.
+    await arrived(page);
+    await expect(page.locator("[data-hero-line]").first()).toHaveCSS("transform", /matrix/);
   });
 
   test("reduced motion: the hero rests, and About shows the square with the whole signature", async ({ browser }, info) => {

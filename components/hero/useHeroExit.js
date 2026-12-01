@@ -34,7 +34,8 @@ import { NAV_OFFSET } from "@/lib/scrollTarget";
 // - The arrival (components/hero/useHeroArrival.js) animates the HUD, the
 //   name's lines and [data-hero-rise] inside the layer. The HUD and the lines
 //   are its until data-arrival is "done" (its fill would override these
-//   anyway), then the exit takes them over. Everything else (the layer, the
+//   anyway), or until the first scroll during it (data-handoff: the arrival
+//   lets those go), then the exit takes them over. Everything else (the layer, the
 //   card's surface, the signature, the headset's fade) follows the scroll
 //   from mount, so a visitor scrolling during the rise, or a reload that
 //   lands mid-exit, never sees it freeze and jump; the rise's translate
@@ -100,7 +101,7 @@ export function useHeroExit(ref, exit) {
     let outNow = false;
     const apply = (e) => {
       // The HUD and the name's lines, once the arrival has let them go.
-      if (hero.dataset.arrival === "done") {
+      if (hero.dataset.arrival === "done" || hero.dataset.handoff !== undefined) {
         put(el.hud, "opacity", e.hud < 1 ? String(e.hud) : REST);
         const sink = e.nameY > 0 ? `translateY(${e.nameY * SINK * 100}%)` : REST;
         for (const line of el.lines) put(line, "transform", sink);
@@ -175,7 +176,7 @@ export function useHeroExit(ref, exit) {
     document.fonts?.ready.then(remeasure);
     // The arrival finishing hands the HUD and the lines over.
     const mo = new MutationObserver(update);
-    mo.observe(hero, { attributes: true, attributeFilter: ["data-arrival"] });
+    mo.observe(hero, { attributes: true, attributeFilter: ["data-arrival", "data-handoff"] });
 
     return () => {
       live = false;
@@ -185,6 +186,7 @@ export function useHeroExit(ref, exit) {
       mo.disconnect();
       // Leave the hero on its plain styles.
       delete hero.dataset.exit;
+      delete hero.dataset.handoff;
       for (const [node, props] of written) for (const prop of Object.keys(props)) node.style[prop] = REST;
       exit.current.draw = 1;
     };

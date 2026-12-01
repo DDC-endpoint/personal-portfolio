@@ -641,12 +641,14 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
    JS and motion allowed, until the hero's data-arrival is "done". Each is
    held by a 15 s step-end animation rather than a plain style: if the
    scripts never run, the hero shows when the curtain's own 15 s failsafe
-   does. The arrival's WAAPI animations sit above these and take over. */
+   does. The arrival's WAAPI animations sit above these and take over. A scroll
+   during the arrival sets data-handoff: the name's lines and the HUD text
+   leave the arrival for the scroll exit (their hold and animation go). */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .js [data-hero]:not([data-arrival="done"]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"], [data-handoff]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
   .js [data-hero]:not([data-arrival]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-bracket] { animation: hero-hold-bracket 15s step-end; }
-  .js [data-hero]:not([data-arrival="done"]) :is([data-hud-decode], [data-hud-fade], [data-hud-hint]) { animation: hero-hold-fade 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"], [data-handoff]) :is([data-hud-decode], [data-hud-fade], [data-hud-hint]) { animation: hero-hold-fade 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-fill] { animation: hero-hold-fill 15s step-end; }
 }
 @keyframes hero-hold-rise { from, to { transform: translateY(110%); } }
