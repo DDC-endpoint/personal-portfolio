@@ -93,27 +93,40 @@ test("the flood's edge carries the scanline and split layer for about 0.6s, then
   expect(errors).toEqual([]);
 });
 
-test("a quick double click keeps ink-switch for the second flood, then cleans everything up", async ({ page }) => {
+test("a quick double click keeps ink-switch until the second flood finishes, then cleans everything up", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
   await settle(page);
 
+  // Wrap startViewTransition so each transition's `finished` is a promise the
+  // test resolves by hand; ready and updateCallbackDone stay the real ones.
+  await page.evaluate(() => {
+    const real = document.startViewTransition.bind(document);
+    window.__finish = [];
+    document.startViewTransition = (cb) => {
+      const t = real(cb);
+      let resolve;
+      const finished = new Promise((r) => (resolve = r));
+      window.__finish.push(resolve);
+      return { ready: t.ready, updateCallbackDone: t.updateCallbackDone, finished, skipTransition: () => t.skipTransition() };
+    };
+  });
+
   const btn = await toggle(page);
   await btn.click();
-  await page.waitForFunction(() => document.querySelector(".ink-edge"));
-  await page.evaluate(() => {
-    window.__cls = [];
-    new MutationObserver(() => window.__cls.push(document.documentElement.classList.contains("ink-switch"))).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  });
+  await page.waitForFunction(() => window.__finish.length === 1 && document.querySelector(".ink-edge"));
   await btn.click();
-  await expect(page.locator("html")).not.toHaveClass(/dark/);
-  // The first transition's end must not strip the class from the second flood.
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.__finish.length === 2);
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+
+  // The first transition finishing must not strip the class from the second flood.
+  await page.evaluate(() => window.__finish[0]());
+  await page.waitForTimeout(150);
   await expect(page.locator("html")).toHaveClass(/ink-switch/);
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
-  // From the second click on, ink-switch was only ever removed once, at the very end.
-  const seq = await page.evaluate(() => window.__cls);
-  expect(seq.lastIndexOf(true)).toBe(seq.length - 2);
+
+  // Only the latest transition's end clears it.
+  await page.evaluate(() => window.__finish[1]());
+  await expect(page.locator("html")).not.toHaveClass(/ink-switch/);
   expect(await page.locator(".ink-edge").count()).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
   expect(errors).toEqual([]);
