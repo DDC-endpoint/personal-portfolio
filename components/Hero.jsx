@@ -9,16 +9,12 @@ import { asset } from "@/lib/assets";
 import { sceneFlags } from "@/lib/headsetFit";
 import { FADE_S } from "@/lib/heroArrival";
 import { HERO_PHOTO } from "@/lib/heroPhoto";
-import { CARD_CROP } from "@/lib/heroExit";
-import Signature, { SIGN_BOX } from "./hero/Signature";
 
 // The headset's scene is 3D code: its chunk loads only once the stage is
 // ready (SceneView renders it then). React.lazy, not next/dynamic, so it
 // suspends into SceneView's own boundary and the still stays until it draws.
 const HeadsetScene = lazy(() => import("./hero/HeadsetScene"));
 const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the photo";
-// About's square card's window on the 4:5 stage (lib/heroExit.js → CARD_CROP).
-const SQUARE = { top: `${CARD_CROP.top * 100}%`, bottom: `${CARD_CROP.bottom * 100}%` };
 
 // The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
 // a light game HUD, and nothing else (the anti-goal is clutter).
@@ -33,8 +29,8 @@ const SQUARE = { top: `${CARD_CROP.top * 100}%`, bottom: `${CARD_CROP.bottom * 1
 // Hooks for the headset (plan Task 13), the trail (Task 14) and the scroll
 // exit (components/hero/useHeroExit.js): #top[data-hero], [data-hero-stage]
 // (the headset's SceneView mounts inside it), [data-hero-exit] (the layer
-// the exit carries to About's card) with [data-hero-square] and
-// [data-hero-sign], [data-hero-photo], [data-hero-name], [data-hud] with
+// the exit shrinks onto About's centred card) with [data-hero-card],
+// [data-hero-photo], [data-hero-name], [data-hud] with
 // [data-hud-xp], and the window event "ddc:hero-drawn"
 // (components/hero/useHeroArrival.js).
 //
@@ -102,11 +98,11 @@ export default function Hero() {
         className="group/stage relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
       >
         {/* The travelling layer (components/hero/useHeroExit.js): on the
-            way down to About it carries the photo onto About's square card,
-            clipped to the square, with the card's surface fading in behind
-            it and the signature drawing over it. At rest it is the stage. */}
+            way down to About it shrinks the photo, its own 4:5, onto About's
+            card in the centre of the screen, with the card's surface fading
+            in behind it. At rest it is the stage. */}
         <div data-hero-exit="" className="absolute inset-0">
-          <div data-hero-card="" aria-hidden="true" className="absolute inset-x-0 bg-mist" style={SQUARE} />
+          <div data-hero-card="" aria-hidden="true" className="absolute inset-0 bg-mist" />
           {/* What the arrival raises from below the screen, as one: the
               glow, the photo and the headset. */}
           <div data-hero-rise="" className="absolute inset-0">
@@ -151,11 +147,6 @@ export default function Hero() {
                 <HeadsetScene stageRef={stageRef} exit={exit} />
               </SceneView>
             </div>
-          </div>
-          {/* The card's square window on the stage, and the signature on it
-              (undrawn until the exit draws it: globals.css). */}
-          <div data-hero-square="" aria-hidden="true" className="pointer-events-none absolute inset-x-0" style={SQUARE}>
-            <Signature data-hero-sign="" className={SIGN_BOX} />
           </div>
         </div>
         {/* The cover: page-coloured, over the photo until the arrival starts

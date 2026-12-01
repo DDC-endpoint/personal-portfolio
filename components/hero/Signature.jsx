@@ -8,10 +8,11 @@ import { SIGNATURE } from "@/lib/signature";
 //
 // Each stroke is a <path> with pathLength 1, in drawing order, so a caller can
 // draw it like a pen with its dash: stroke-dasharray 1 2 and a dash offset of
-// 1 - drawn (components/hero/useHeroExit.js, the hero's copy). With no dash it
-// is whole, as About's card shows it. Two layers: a halo in the card's own
-// surface (mist, the bg-mist of the card in About.jsx and of the hero's
-// [data-hero-card]) under the electric ink, so the line reads over the navy
+// 1 - drawn (components/hero/useHeroExit.js draws About's card's copy once
+// the card lands, globals.css holds it undrawn until then). With no dash it
+// is whole, as no-JS and reduced motion show it. Two layers: a halo in the
+// card's own surface (mist, the bg-mist of the card in About.jsx) under the
+// electric ink, so the line reads over the navy
 // hoodie and blends into the card where it crosses the background.
 // Decorative (the name is the page's own text): aria-hidden.
 const HALO = 2.4;
@@ -40,6 +41,6 @@ export default function Signature({ className = "", ...rest }) {
   );
 }
 
-// Where the signature sits on the square card, as shares of the card: across
+// Where the signature sits on About's 4:5 card, as shares of the card: across
 // its lower part, over the hoodie.
-export const SIGN_BOX = "absolute left-[10%] w-[74%] bottom-[4%]";
+export const SIGN_BOX = "absolute left-[8%] w-[84%] bottom-[5%]";

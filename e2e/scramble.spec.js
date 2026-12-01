@@ -21,7 +21,7 @@ async function samples(loc) {
 test("section label decodes on entry", async ({ page }) => {
   await page.goto("/");
   const label = page.locator("#about h2.section-label");
-  await page.locator("#about").scrollIntoViewIfNeeded();
+  await label.scrollIntoViewIfNeeded();
   await expect.poll(() => label.getAttribute("aria-busy"), { timeout: 3000 }).toBe("true");
   await expect(label.locator("[data-letters]")).toHaveText("§ 01 — About", { timeout: 1500 });
   await expect(label).not.toHaveAttribute("aria-busy");
@@ -30,7 +30,7 @@ test("section label decodes on entry", async ({ page }) => {
 test("screen readers get the real section label mid-decode", async ({ page }) => {
   await page.goto("/");
   const label = page.locator("#about h2.section-label");
-  await page.locator("#about").scrollIntoViewIfNeeded();
+  await label.scrollIntoViewIfNeeded();
   await expect.poll(() => label.getAttribute("aria-busy"), { timeout: 3000 }).toBe("true");
   expect(await page.locator("#about").ariaSnapshot()).toContain('heading "§ 01 — About" [level=2]');
 });
@@ -83,7 +83,7 @@ test("a mono label decodes with no wipe block on it", async ({ page }) => {
     new MutationObserver(look).observe(el, { attributes: true, childList: true, subtree: true, characterData: true });
     look();
   });
-  await page.locator("#about").scrollIntoViewIfNeeded();
+  await label.scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.__labelHistory.busy), { timeout: 3000 }).toBe(true);
   expect(await label.evaluate((el) => /mono/i.test(getComputedStyle(el).fontFamily) || /jetbrains/i.test(getComputedStyle(el).fontFamily))).toBe(true);
   await expect(label.locator("[data-letters]")).toHaveText("§ 01 — About", { timeout: 1500 });

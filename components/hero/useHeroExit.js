@@ -2,28 +2,31 @@
 import { useEffect } from "react";
 import { getLenis, onLenis } from "@/lib/lenis";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-import { SINK, cardPose, exitAt, exitProgress, layerAt, strokeDraw } from "@/lib/heroExit";
-import { NAV_OFFSET } from "@/lib/scrollTarget";
+import { SIGN_CLEAR, SINK, exitAt, exitProgress, isLanded, layerAt, strokeTimes } from "@/lib/heroExit";
 
 // The hero's exit, scrubbed by the scroll (lib/heroExit.js holds the windows
-// and the geometry; revisions 2026-12-01 § 3 → Exit): the HUD fades, the
-// headset draws down and fades, the name sinks behind its masks, and the
-// photo eases into About's square card ([data-about-card]) while the card's
-// surface fades in behind it and the signature draws over it. Scrolling back
-// up reverses all of it: the signature undraws and the photo grows back.
+// and the geometry; round 2 spec § 1): the HUD fades, the headset draws down
+// and fades, the name sinks behind its masks, and the photo, held on screen,
+// shrinks (its own 4:5) onto About's small card in the centre of the screen
+// ([data-about-card], held there by About's sticky pin) while the card's
+// surface fades in behind it. Scrolling back up reverses all of it.
 //
 // - What travels is the stage's [data-hero-exit] layer (the photo, the glow,
-//   the headset, the card's surface and the hero's copy of the signature):
-//   one transform (translate, then scale from its top left) and one clip
-//   (the square, with the card's rounded corners). The flight is a fixed
-//   vector in the page, from the stage's box to the card's, so the scroll
-//   alone carries the rest: nothing is measured while scrolling.
-// - The card in About holds the landing place, invisible while JS and motion
-//   are on (About.jsx); the layer stays on it for as long as the page is
-//   past the end, so there is only ever one photo on screen.
-// - p runs from the hero's top to About under the nav (where a link to
-//   #about lands), so a deep link, a reload or Back onto About shows the
-//   landed card with its whole signature.
+//   the headset and the card's surface): one transform (translate, then
+//   scale from its top left) and one clip (the card's rounded corners).
+// - Landing: once the scroll reaches About's pin (the card held in the
+//   centre), the hero's layer hides and About's card shows, in the same
+//   frame (the hero's data-exit="landed", the card's data-landed): the pin
+//   then holds the card while About's lines pass behind it and lets it go,
+//   all in CSS, with nothing to do on the scroll.
+// - The signature: a landing starts its draw, a time-based WAAPI dash per
+//   stroke in pen order (strokeTimes: about 1.2 s in all), whatever the
+//   scroll does next; the card's data-sign is "drawing", then "done" (the
+//   CSS holds it whole). Back up the exit (below SIGN_CLEAR) it clears, so it
+//   draws again on the next landing. A landing from a jump (a deep link, a
+//   reload, Back, the layout anchor) lands on it done, with no draw.
+// - p runs from the hero's top to the scroll where the pin starts to hold
+//   the card (About under the nav, where a link to #about lands).
 // - Scroll source: Lenis's "scroll" event when the page has Lenis (it reports
 //   native scrolls too, and it's the event the 3D stage redraws on, so the
 //   headset's draw value is in place before its frame); a passive native
@@ -35,20 +38,19 @@ import { NAV_OFFSET } from "@/lib/scrollTarget";
 //   name's lines and [data-hero-rise] inside the layer. The HUD and the lines
 //   are its until data-arrival is "done" (its fill would override these
 //   anyway), or until the first scroll during it (data-handoff: the arrival
-//   lets those go), then the exit takes them over. Everything else (the layer, the
-//   card's surface, the signature, the headset's fade) follows the scroll
-//   from mount, so a visitor scrolling during the rise, or a reload that
-//   lands mid-exit, never sees it freeze and jump; the rise's translate
-//   composes inside the layer's transform.
+//   lets those go), then the exit takes them over. Everything else follows
+//   the scroll from mount; the rise's translate composes inside the layer's
+//   transform.
 // - Reduced motion: no exit, the hero rests, and About's card shows itself
-//   whole (globals.css and the js:motion-safe variant). The preference is
-//   followed live: a change tears the exit down or builds it again, in step
-//   with About's card.
+//   whole (globals.css). The preference is followed live: a change tears the
+//   exit down or builds it again, in step with About's card.
 //
 // `exit` is a ref the headset scene reads each frame ({ draw }, 1 at rest) and
 // multiplies its draw-on by.
 const REST = "";
 const px = (v) => `${Math.round(v * 100) / 100}px`;
+// A stroke's pen: a little slower at its ends.
+const PEN = "cubic-bezier(0.3, 0, 0.7, 1)";
 
 export function useHeroExit(ref, exit) {
   const reduced = useReducedMotion();
@@ -56,8 +58,6 @@ export function useHeroExit(ref, exit) {
     const hero = ref.current;
     if (!hero || reduced) return;
     const one = (sel) => hero.querySelector(sel);
-    const sign = one("[data-hero-sign]");
-    const strokes = (layer) => [...(sign?.querySelectorAll(`[data-sign-${layer}] path`) ?? [])];
     const el = {
       hud: one("[data-hud]"),
       lines: [...hero.querySelectorAll("[data-hero-line]")],
@@ -65,27 +65,38 @@ export function useHeroExit(ref, exit) {
       layer: one("[data-hero-exit]"),
       card: one("[data-hero-card]"),
       headset: one("[data-hero-headset]"),
-      ink: strokes("ink"),
-      halo: strokes("halo"),
     };
-    const lens = el.ink.map((p) => Number(p.dataset.len) || 1);
-    const target = () => document.querySelector("#about [data-about-card]");
+    const about = document.getElementById("about");
+    const runway = about?.querySelector("[data-about-runway]");
+    const pin = about?.querySelector("[data-about-pin]");
+    const target = about?.querySelector("[data-about-card]");
+    // The card's signature: ink and halo, stroke by stroke, in pen order.
+    const ink = [...(target?.querySelectorAll("[data-sign-ink] path") ?? [])];
+    const halo = [...(target?.querySelectorAll("[data-sign-halo] path") ?? [])];
+    const times = strokeTimes(ink.map((p) => Number(p.dataset.len) || 1));
 
-    // Layout, in page px: where p starts and ends, the stage's height and the
-    // flight from the stage's box to the card's.
-    const m = { start: 0, end: 0, stageH: 0, pose: null };
+    // Layout: where p starts and ends (page px), the stage's box (page px)
+    // and the card's box on screen while the pin holds it (viewport px).
+    const m = { geo: null, start: 0, end: 0 };
     const measure = () => {
       const x = window.scrollX, y = window.scrollY;
       const h = hero.getBoundingClientRect();
       m.start = h.top + y;
-      const about = document.getElementById("about");
-      m.end = about ? about.getBoundingClientRect().top + y - NAV_OFFSET : m.start + h.height;
-      const card = target();
-      if (!el.stage || !card) return (m.pose = null);
+      m.end = m.start + h.height;
+      m.geo = null;
+      if (!el.stage || !runway || !pin || !target) return;
+      const stickyTop = parseFloat(getComputedStyle(pin).top) || 0;
+      m.end = runway.getBoundingClientRect().top + y - stickyTop;
       const s = el.stage.getBoundingClientRect();
-      const c = card.getBoundingClientRect();
-      m.stageH = s.height;
-      m.pose = cardPose({ x: s.left + x, y: s.top + y, w: s.width, h: s.height }, { x: c.left + x, y: c.top + y, w: c.width });
+      const c = target.getBoundingClientRect();
+      const p = pin.getBoundingClientRect();
+      m.geo = {
+        stage: { x: s.left + x, y: s.top + y, w: s.width },
+        // The card's place in the pin, with the pin at its sticky top.
+        card: { x: c.left, y: c.top - p.top + stickyTop, w: c.width },
+        start: m.start,
+        end: m.end,
+      };
     };
 
     const written = new Map();
@@ -97,9 +108,48 @@ export function useHeroExit(ref, exit) {
       seen[prop] = value;
       node.style[prop] = value;
     };
+    const flag = (node, key, value) => {
+      if (!node) return;
+      if (value === undefined) delete node.dataset[key];
+      else if (node.dataset[key] !== value) node.dataset[key] = value;
+    };
 
-    let outNow = false;
-    const apply = (e) => {
+    // The signature's draw.
+    let anims = [];
+    const stopDraw = () => {
+      for (const a of anims) a.cancel();
+      anims = [];
+    };
+    const clearSign = () => {
+      stopDraw();
+      flag(target, "sign", undefined);
+    };
+    const finishSign = () => {
+      stopDraw();
+      flag(target, "sign", "done");
+    };
+    const draw = () => {
+      stopDraw();
+      flag(target, "sign", "drawing");
+      times.forEach(({ delay, duration }, i) => {
+        for (const path of [halo[i], ink[i]]) {
+          if (!path) continue;
+          anims.push(
+            path.animate([{ strokeDashoffset: "1.01" }, { strokeDashoffset: "0" }], { delay, duration, easing: PEN, fill: "both" })
+          );
+        }
+      });
+      const all = anims;
+      Promise.all(all.map((a) => a.finished)).then(
+        () => all === anims && finishSign(),
+        () => {} // cancelled: cleared or torn down
+      );
+    };
+
+    let landedNow = false;
+    let lastP = null;
+    const apply = (p, y) => {
+      const e = exitAt(p);
       // The HUD and the name's lines, once the arrival has let them go.
       if (hero.dataset.arrival === "done" || hero.dataset.handoff !== undefined) {
         put(el.hud, "opacity", e.hud < 1 ? String(e.hud) : REST);
@@ -108,36 +158,39 @@ export function useHeroExit(ref, exit) {
       }
       put(el.headset, "opacity", e.draw < 1 ? String(e.draw) : REST);
       // The photo's way to the card (none if there's no card to land on).
-      const out = e.out && m.pose !== null;
-      const l = out ? layerAt(m.pose, e.move, m.stageH) : null;
+      const out = e.out && m.geo !== null;
+      const l = out ? layerAt(m.geo, e.move, y) : null;
       put(el.layer, "transform", out ? `translate(${px(l.tx)}, ${px(l.ty)}) scale(${Math.round(l.scale * 1e4) / 1e4})` : REST);
-      put(el.layer, "clipPath", out ? `inset(${px(l.clipTop)} 0px ${px(l.clipBottom)} 0px round ${px(l.radius)})` : REST);
+      put(el.layer, "clipPath", out && l.radius > 0 ? `inset(0px round ${px(l.radius)})` : REST);
       put(el.card, "opacity", out && e.card > 0 ? String(e.card) : REST);
-      const drawn = strokeDraw(lens, out ? e.sign : 0);
-      drawn.forEach((d, i) => {
-        for (const path of [el.ink[i], el.halo[i]]) {
-          put(path, "strokeDashoffset", d > 0 ? String(Math.round((1 - d) * 1e4) / 1e4) : REST);
-          put(path, "visibility", d > 0 ? "visible" : REST);
+      // Landing: the card in About takes over from the hero's layer.
+      const landed = out && isLanded(y, m.end);
+      flag(hero, "exit", landed ? "landed" : out ? "out" : undefined);
+      flag(target, "landed", landed ? "" : undefined);
+      if (landed && !landedNow) {
+        // A jump onto it (from the hero's first half, or the first frame)
+        // lands on the finished signature; a scroll onto it draws it.
+        if (target?.dataset.sign === undefined) {
+          if (lastP === null || lastP < SIGN_CLEAR) finishSign();
+          else draw();
         }
-      });
-      // While the photo is out, the hero lets it show below its box.
-      if (out !== outNow) {
-        outNow = out;
-        if (out) hero.dataset.exit = "out";
-        else delete hero.dataset.exit;
-      }
+      } else if (!landed && p < SIGN_CLEAR && target?.dataset.sign !== undefined) clearSign();
+      landedNow = landed;
+      lastP = p;
     };
 
     // True while a Lenis drives the scroll (its event is what the Stage
     // redraws on); without one nothing else asks the stage for a frame.
     let hasLenis = false;
     const update = () => {
-      const e = exitAt(exitProgress(window.scrollY, m.start, m.end));
+      const y = window.scrollY;
+      const p = exitProgress(y, m.start, m.end);
+      const e = exitAt(p);
       if (exit.current.draw !== e.draw) {
         exit.current.draw = e.draw;
         if (!hasLenis) exit.current.invalidate?.();
       }
-      apply(e);
+      apply(p, y);
     };
 
     measure();
@@ -159,8 +212,7 @@ export function useHeroExit(ref, exit) {
 
     // Re-measure when the hero, About or the card changes size (the observer
     // covers window resizes: the hero's box follows them), and once the
-    // fonts are in (About's label and manifesto may move the card), then
-    // redo the frame.
+    // fonts are in, then redo the frame.
     let live = true;
     const remeasure = () => {
       if (!live) return;
@@ -169,10 +221,8 @@ export function useHeroExit(ref, exit) {
     };
     const ro = new ResizeObserver(remeasure);
     ro.observe(hero);
-    const about = document.getElementById("about");
     if (about) ro.observe(about);
-    const card = target();
-    if (card) ro.observe(card);
+    if (target) ro.observe(target);
     document.fonts?.ready.then(remeasure);
     // The arrival finishing hands the HUD and the lines over.
     const mo = new MutationObserver(update);
@@ -184,9 +234,14 @@ export function useHeroExit(ref, exit) {
       offScroll?.();
       ro.disconnect();
       mo.disconnect();
-      // Leave the hero on its plain styles.
+      stopDraw();
+      // Leave the hero and the card on their plain styles.
       delete hero.dataset.exit;
       delete hero.dataset.handoff;
+      if (target) {
+        delete target.dataset.landed;
+        delete target.dataset.sign;
+      }
       for (const [node, props] of written) for (const prop of Object.keys(props)) node.style[prop] = REST;
       exit.current.draw = 1;
     };

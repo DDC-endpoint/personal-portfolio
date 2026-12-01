@@ -193,7 +193,10 @@ test("no other section label pins", async ({ page, isMobile }) => {
   for (const [path, ids] of [["/services", ["top", "what-i-do", "process", "recent", "faq", "start"]], ["/", ["about"]]]) {
     await page.goto(path);
     for (const id of ids) {
-      const sticky = await page.locator(`#${id} *`).evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky").length);
+      // (About's pin holds the hero's card, not a label: round 2 spec § 1.)
+      const sticky = await page
+        .locator(`#${id} *`)
+        .evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky" && el.querySelector(".section-label")).length);
       expect(sticky, `#${id}`).toBe(0);
     }
   }

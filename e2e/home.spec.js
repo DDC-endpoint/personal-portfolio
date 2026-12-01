@@ -82,11 +82,16 @@ test("the footer is the page's contentinfo landmark, outside <main>", async ({ p
   }
 });
 
-// About's manifesto is one WipeLines beside the square card the hero's photo
-// eases into (revisions 2026-12-01 § 3 → Exit). Nothing hands off to it any
-// more: it wipes like any heading, once it's in view.
+// About's manifesto is one WipeLines, centred, after the card the hero's
+// photo shrinks into has been held and scrolled away (round 2 spec § 1).
+// Nothing hands off to it: it wipes like any heading, once it's in view.
 const manifesto = (page) => page.locator("#about [data-about-manifesto]");
 const settled = (page) => expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 20_000 });
+const toManifesto = (page) =>
+  manifesto(page).evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    window.scrollTo(0, Math.round(r.top + scrollY - (innerHeight - r.height) / 2));
+  });
 
 test("the manifesto is in the server HTML, with no handoff target", async ({ request }) => {
   const html = await (await request.get("/")).text();
@@ -94,25 +99,24 @@ test("the manifesto is in the server HTML, with no handoff target", async ({ req
   expect(html).not.toContain("data-handoff-target");
 });
 
-test("the manifesto wipes once it's in view, mid hero-exit, with no handoff", async ({ page }) => {
+test("the manifesto waits below the held card, and wipes once it's in view", async ({ page }) => {
   await page.goto("/");
   await settled(page);
-  const y = await page.evaluate(() => Math.round((document.getElementById("about").getBoundingClientRect().top + scrollY - 80) * 0.7));
-  await page.evaluate((y) => window.scrollTo(0, y), y);
+  // The card has landed (About under the nav): the manifesto is still below.
+  await page.evaluate(() => window.scrollTo(0, Math.round(document.getElementById("about").getBoundingClientRect().top + scrollY - 80)));
+  await page.waitForTimeout(400);
+  await expect(manifesto(page)).not.toBeInViewport();
+  await expect(manifesto(page)).toHaveAttribute("data-wipe", "idle");
+  await toManifesto(page);
   await expect(manifesto(page)).toBeInViewport();
   await expect(manifesto(page)).toHaveAttribute("data-wipe", "done", { timeout: 15_000 });
 });
 
-test("scrolling to About brings the first wipe to done", async ({ page }) => {
-  await page.goto("/");
-  await settled(page);
-  await page.evaluate(() => document.getElementById("about").scrollIntoView());
-  await expect(page.locator("#about [data-wipe]").first()).toHaveAttribute("data-wipe", "done", { timeout: 15_000 });
-});
-
-test("loading /#about starts the manifesto", async ({ page }) => {
+test("loading /#about, then scrolling on to the manifesto, wipes it", async ({ page }) => {
   await page.goto("/#about");
-  await expect(page.locator("#about [data-wipe]").first()).toHaveAttribute("data-wipe", "done", { timeout: 25_000 });
+  await settled(page);
+  await toManifesto(page);
+  await expect(manifesto(page)).toHaveAttribute("data-wipe", "done", { timeout: 25_000 });
 });
 
 test("reduced motion: the manifesto is just there", async ({ page }) => {
