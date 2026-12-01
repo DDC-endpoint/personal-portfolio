@@ -442,3 +442,26 @@ test.describe("no JS", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 });
+
+// Revisions R11: the Instagram link is a pill box with a real hit area.
+test("the Instagram link is a visible pill, at least 44x44 CSS px, in both themes", async ({ page }) => {
+  await page.goto("/");
+  const link = page.locator("#lens [data-lens-note] a");
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(link).toContainText(LENS_NOTE.handle);
+  const box = await link.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  for (const dark of [false, true]) {
+    await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
+    const look = await link.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { w: parseFloat(cs.borderTopWidth), color: cs.borderTopColor, radius: parseFloat(cs.borderTopLeftRadius) };
+    });
+    expect(look.w, `border (${dark ? "dark" : "light"})`).toBeGreaterThanOrEqual(1);
+    expect(look.color).not.toMatch(/, 0\)$|rgba\(0, 0, 0, 0\)/);
+    expect(look.radius).toBeGreaterThanOrEqual(20);
+  }
+});

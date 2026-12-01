@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
-import { SERVICES as SERVICES_LIST, FAQS as FAQS_LIST } from "../lib/services.js";
+import { SERVICES as SERVICES_LIST, FAQS as FAQS_LIST, STEPS as STEPS_LIST } from "../lib/services.js";
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -90,124 +90,100 @@ test.describe("motion basics (desktop)", () => {
   });
 });
 
-// § 02 How it works: the four steps on a mini circuit.
-const steps = (page) => page.locator("#process [data-milestone]");
-const litSteps = (page) => page.locator('#process [data-milestone][data-lit="true"]');
+// § 02 How it works (revisions R11): a four-column step band under one electric
+// line that draws as the section scrolls in. No pin, no sticky counter.
+const steps = (page) => page.locator("#process [data-step]");
+const stepLine = (page) => page.locator("#process [data-step-line]");
 
-// Scrolls so the circuit's raw scroll progress is p ("start 0.7" → "end 0.55").
-async function stepsProgress(page, p) {
-  await page.evaluate((pp) => {
-    const r = document.querySelector("#process [data-circuit-list]").getBoundingClientRect();
-    const top = r.top + window.scrollY, vh = innerHeight;
-    const y0 = top - 0.7 * vh, y1 = top + r.height - 0.55 * vh;
-    window.scrollTo(0, y0 + pp * (y1 - y0));
-  }, p);
-}
+// The drawn fraction of the electric line: its scale along the band's axis
+// (x on desktop, y when stacked); "none" is fully drawn.
+const drawnOf = (page) =>
+  stepLine(page).evaluate((el) => {
+    const t = getComputedStyle(el).transform;
+    if (t === "none") return 1;
+    const m = new DOMMatrix(t);
+    return Math.min(m.a, m.d); // the scaled axis is below 1, the other stays 1
+  });
+
+// Scrolls so the band's top sits at `frac` of the viewport height.
+const bandAt = (page, frac) =>
+  page.evaluate((f) => {
+    const r = document.querySelector("#process [data-steps]").getBoundingClientRect();
+    window.scrollTo(0, scrollY + r.top - f * innerHeight);
+  }, frac);
 
 test.describe("How it works (desktop)", () => {
   test.skip(({ isMobile }) => isMobile);
 
-  test("steps light as you scroll", async ({ page }) => {
+  test("four steps in one row, equal tops, in order", async ({ page }) => {
     await page.goto("/services");
     await expect(steps(page)).toHaveCount(4);
-    await stepsProgress(page, 0);
-    await page.waitForTimeout(600);
-    expect(await litSteps(page).count()).toBeLessThanOrEqual(1);
-    await stepsProgress(page, 1);
-    await expect(litSteps(page)).toHaveCount(4, { timeout: 4000 });
-    const pad = steps(page).nth(3).locator("[data-dot]");
-    await expect.poll(() => pad.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(37, 99, 235)");
-    await stepsProgress(page, 0);
-    await expect.poll(() => litSteps(page).count(), { timeout: 4000 }).toBeLessThanOrEqual(1);
+    const boxes = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top)).toBeLessThanOrEqual(4);
+    for (let i = 1; i < 4; i++) expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].left + 100);
+    for (const [i, s] of STEPS_LIST.entries()) {
+      await expect(steps(page).nth(i)).toContainText(s.n);
+      await expect(steps(page).nth(i)).toContainText(s.title);
+      await expect(steps(page).nth(i)).toContainText(s.desc);
+    }
   });
 
-  test("every step lights by the bottom of a tall page", async ({ page }) => {
-    await page.setViewportSize({ width: 2560, height: 1600 });
+  test("the line's drawn length grows while scrolling in", async ({ page }) => {
     await page.goto("/services");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(litSteps(page)).toHaveCount(4, { timeout: 4000 });
+    await bandAt(page, 1.05);
+    await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeLessThan(0.1);
+    await bandAt(page, 0.6);
+    await page.waitForTimeout(900);
+    const mid = await drawnOf(page);
+    expect(mid).toBeGreaterThan(0.05);
+    expect(mid).toBeLessThan(0.98);
+    await bandAt(page, 0.1);
+    await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeGreaterThan(0.97);
   });
 });
 
-test("steps sit in one column", async ({ page }) => {
+test("How it works has no sticky counter and pins nothing", async ({ page }) => {
   await page.goto("/services");
-  const lefts = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-  expect(lefts).toHaveLength(4);
-  for (const x of lefts) expect(Math.abs(x - lefts[0])).toBeLessThanOrEqual(1);
-});
-
-test("pad labels P01–P04 show on desktop only", async ({ page, isMobile }) => {
-  await page.goto("/services");
-  const labels = page.locator("#process [data-pad-label]");
-  await expect(labels).toHaveText(["P01", "P02", "P03", "P04"]);
-  if (isMobile) for (const l of await labels.all()) await expect(l).toBeHidden();
-  else for (const l of await labels.all()) await expect(l).toBeVisible();
-});
-
-test("reduced motion is the finished circuit", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/services");
-  await page.locator("#process").scrollIntoViewIfNeeded();
-  await expect(litSteps(page)).toHaveCount(4);
-  await expect(page.locator("#process [data-head]")).toBeHidden();
-  await expect(page.locator("#process [data-flow]")).toBeHidden();
-  if (test.info().project.name === "desktop") await expect(stepCounter(page).locator('[data-step-title] > [aria-hidden="true"]')).toHaveText("Launch");
-});
-
-// Only the Timeline and How it works pin (Damian). Here the § label and the
-// current step's title pin beside the steps on desktop. Phones get no strip
-// (Damian: that stays the Timeline's).
-const stepCounter = (page) => page.locator("[data-step-counter]");
-const TITLES = ["Brief", "Design", "Build", "Launch"];
-
-test("the pinned step title follows the lit step", async ({ page, isMobile }) => {
-  test.skip(isMobile);
-  await page.goto("/services");
-  const c = stepCounter(page);
-  for (const p of [0.45, 1]) {
-    await stepsProgress(page, p);
-    await page.waitForTimeout(900);
-    const n = await litSteps(page).count();
-    expect(n).toBeGreaterThan(0);
-    await expect(c.locator('[data-step-title] > [aria-hidden="true"]')).toHaveText(TITLES[n - 1], { timeout: 2000 });
-    await expect(c.locator("[data-step-count]")).toHaveText(`0${n} / 04`);
-  }
-  await expect(c.locator('[data-step-title] > [aria-hidden="true"]')).toHaveText("Launch");
-});
-
-test("How it works pins its label and step title beside the steps, then leaves", async ({ page, isMobile }) => {
-  test.skip(isMobile);
-  await page.goto("/services");
-  const label = page.locator("#process .section-label");
-  const side = stepCounter(page);
-  const scrollTo = (where) =>
-    page.evaluate((where) => {
-      const r = document.getElementById("process").getBoundingClientRect();
-      const top = r.top + window.scrollY;
-      window.scrollTo(0, where === "mid" ? top + 300 : top + r.height - 100);
-    }, where);
-  await scrollTo("mid");
-  await expect.poll(async () => Math.round((await label.boundingBox()).y)).toBe(128);
-  const sideY = (await side.boundingBox()).y;
-  await page.evaluate(() => window.scrollBy(0, 200));
-  await page.waitForTimeout(300);
-  expect(Math.round((await side.boundingBox()).y)).toBe(Math.round(sideY));
-  await scrollTo("end");
-  await expect.poll(async () => (await label.boundingBox()).y).toBeLessThan(100);
-});
-
-test("on phones How it works pins nothing", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
-  await page.goto("/services");
-  await stepsProgress(page, 0.5);
-  await expect(stepCounter(page)).toBeHidden();
+  await expect(page.locator("[data-step-counter]")).toHaveCount(0);
   const sticky = await page.locator("#process *").evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky").length);
   expect(sticky).toBe(0);
 });
 
+test("on phones the steps stack and the line runs vertically", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto("/services");
+  const boxes = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (let i = 1; i < 4; i++) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].bottom - 1);
+  const line = await stepLine(page).evaluate((el) => {
+    return { w: el.offsetWidth, h: el.offsetHeight }; // layout size: the scale doesn't change it
+  });
+  expect(line.h).toBeGreaterThan(line.w * 10);
+  await bandAt(page, 0.1);
+  await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeGreaterThan(0.97);
+});
+
+test("reduced motion: the line is fully drawn and the steps are in place", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/services");
+  await page.locator("#process").scrollIntoViewIfNeeded();
+  expect(await drawnOf(page)).toBe(1);
+  await expect(steps(page)).toHaveCount(4);
+  for (const s of await steps(page).all()) await expect(s).toBeVisible();
+});
+
+test.describe("How it works without JS", () => {
+  test.use({ javaScriptEnabled: false });
+  test("shows the finished line and every step", async ({ page }) => {
+    await page.goto("/services");
+    await expect(stepLine(page)).toBeVisible();
+    expect(await drawnOf(page)).toBe(1);
+    for (const s of await steps(page).all()) await expect(s).toBeVisible();
+  });
+});
+
 test("no other section label pins", async ({ page, isMobile }) => {
   test.skip(isMobile);
-  for (const [path, ids] of [["/services", ["top", "what-i-do", "recent", "faq", "start"]], ["/", ["about"]]]) {
+  for (const [path, ids] of [["/services", ["top", "what-i-do", "process", "recent", "faq", "start"]], ["/", ["about"]]]) {
     await page.goto(path);
     for (const id of ids) {
       const sticky = await page.locator(`#${id} *`).evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky").length);
@@ -216,18 +192,6 @@ test("no other section label pins", async ({ page, isMobile }) => {
   }
 });
 
-test.describe("How it works without JS", () => {
-  test.use({ javaScriptEnabled: false });
-  test("shows the finished line", async ({ page, isMobile }) => {
-    test.skip(isMobile);
-    await page.goto("/services");
-    await expect(stepCounter(page)).toHaveCount(1);
-    await expect(stepCounter(page)).toBeHidden();
-    await expect(page.locator("#process [data-trace-fallback]")).toBeVisible();
-    const pads = await page.locator("#process [data-dot]").evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-    expect(pads).toEqual(Array(4).fill("rgb(37, 99, 235)"));
-  });
-});
 
 // § 03 Recent work: full-width editorial rows (Damian), each a browser frame
 // beside its number, title, tag, blurb and "Visit the site" link, swapping
@@ -501,29 +465,131 @@ test("section headings use the cursor wipe", async ({ page }) => {
   for (const id of ["what-i-do", "recent", "faq"]) await expect(page.locator(`#${id} h2[data-wipe]`)).toHaveCount(1);
 });
 
-// § 01's price cards rise through a mask wipe, 110 ms apart.
-test("the price cards rise in a staggered mask wipe, 110 ms apart", async ({ page }) => {
+// § 01 (revisions R11): seven compact raised cards in a 3-column grid under two
+// mono group headings. The cards rise in 110 ms apart; their text comes with
+// them (no per-card wipe or decode).
+const offers = (page) => page.locator("#what-i-do [data-offer]");
+
+test("seven offer cards in two groups (4 + 3) under their headings", async ({ page }) => {
   await page.goto("/services");
-  const rows = page.locator("#what-i-do [data-enter='mask']");
-  await expect(rows).toHaveCount(SERVICES_LIST.length);
-  const delays = await rows.evaluateAll((els) => els.map((el) => el.style.getPropertyValue("--in-delay")));
-  expect(delays.slice(0, 4)).toEqual(["0ms", "110ms", "220ms", "0ms"]);
-  // hidden at rest under js; lands once in view
-  const last = rows.nth(SERVICES_LIST.length - 1);
+  const groups = page.locator("#what-i-do [data-offer-group]");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0).locator("h3")).toContainText("BUILD");
+  await expect(groups.nth(0).locator("h3")).toContainText("01–04");
+  await expect(groups.nth(1).locator("h3")).toContainText("SEARCH & AI");
+  await expect(groups.nth(1).locator("h3")).toContainText("05–07");
+  await expect(groups.nth(0).locator("[data-offer]")).toHaveCount(4);
+  await expect(groups.nth(1).locator("[data-offer]")).toHaveCount(3);
+  await expect(offers(page)).toHaveCount(SERVICES_LIST.length);
+});
+
+test("the offer cards rise in a stagger, 110 ms apart, with no per-card wipe or decode", async ({ page }) => {
+  await page.goto("/services");
+  await expect(offers(page)).toHaveCount(SERVICES_LIST.length);
+  const rise = page.locator("#what-i-do [data-enter='rise'][data-offer]");
+  await expect(rise).toHaveCount(SERVICES_LIST.length);
+  const delays = await rise.evaluateAll((els) => els.map((el) => el.style.getPropertyValue("--in-delay")));
+  expect(delays).toEqual(["0ms", "110ms", "220ms", "0ms", "0ms", "110ms", "220ms"]);
+  await expect(page.locator("#what-i-do [data-offer] [data-decode], #what-i-do [data-offer] [data-wipe], #what-i-do [data-enter='mask']")).toHaveCount(0);
+  const last = rise.nth(SERVICES_LIST.length - 1);
   await last.scrollIntoViewIfNeeded();
   await expect(last).toHaveAttribute("data-in", "", { timeout: 8000 });
 });
 
-test("the prices still match lib/services.js", async ({ page }) => {
+test("the prices and copy still match lib/services.js", async ({ page }) => {
   await page.goto("/services");
-  const rows = page.locator("#what-i-do [data-enter='mask']");
   for (const [i, s] of SERVICES_LIST.entries()) {
-    const row = rows.nth(i);
-    await expect(row).toContainText(s.title);
-    await expect(row).toContainText(s.fromLKR);
-    await expect(row).toContainText(s.fromUSD);
-    await expect(row).toContainText(s.turnaround);
+    const card = offers(page).nth(i);
+    await expect(card).toContainText(s.n);
+    await expect(card).toContainText(s.title);
+    await expect(card).toContainText(s.desc);
+    for (const it of s.includes) await expect(card).toContainText(it);
+    await expect(card).toContainText(s.fromLKR);
+    await expect(card).toContainText(s.fromUSD);
+    await expect(card).toContainText(s.turnaround);
   }
+});
+
+test("desktop: three cards share a row, each under 60% of the viewport", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.goto("/services");
+  const vh = page.viewportSize().height;
+  const boxes = await offers(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (const i of [1, 2]) expect(Math.abs(boxes[i].top - boxes[0].top)).toBeLessThanOrEqual(1);
+  expect(boxes[3].top).toBeGreaterThan(boxes[0].bottom - 1); // the fourth wraps to a second row
+  expect(Math.abs(boxes[5].top - boxes[4].top)).toBeLessThanOrEqual(1); // SEARCH & AI starts a fresh row of three
+  expect(Math.abs(boxes[6].top - boxes[4].top)).toBeLessThanOrEqual(1);
+  for (const b of boxes) expect(b.height).toBeLessThan(0.6 * vh);
+});
+
+test("phones: one card at a time, each under 75% of the viewport", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto("/services");
+  const vh = page.viewportSize().height;
+  const boxes = await offers(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].bottom - 1);
+  for (const b of boxes) expect(b.height).toBeLessThan(0.75 * vh);
+});
+
+test.describe("offer card hover (desktop)", () => {
+  test.skip(({ isMobile }) => isMobile);
+  const probe = (card) =>
+    card.evaluate((el) => {
+      const cs = getComputedStyle(el.querySelector("[data-offer-body]"));
+      // Tailwind lifts with the `translate` property, which `transform` doesn't report.
+      return { transform: `${cs.transform}|${cs.translate}`, lift: parseFloat(cs.translate.split(" ")[1] || "0") || 0, border: cs.borderTopColor };
+    });
+
+  test("hover lifts the card and gives it an electric edge", async ({ page }) => {
+    await page.goto("/services");
+    const card = offers(page).nth(1);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute("data-in", "", { timeout: 8000 });
+    await page.waitForTimeout(1300);
+    const rest = await probe(card);
+    await card.hover();
+    await page.waitForTimeout(500);
+    const over = await probe(card);
+    expect(over.transform).not.toBe(rest.transform);
+    expect(over.lift).toBeLessThan(-1);
+    expect(over.border).not.toBe(rest.border);
+    expect(over.border).toBe("rgb(37, 99, 235)");
+  });
+
+  test("reduced motion: the card does not lift on hover", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const card = offers(page).nth(1);
+    await card.scrollIntoViewIfNeeded();
+    await card.hover();
+    await page.waitForTimeout(500);
+    expect((await probe(card)).lift).toBe(0);
+  });
+
+  test("keyboard focus within a card shows a visible state", async ({ page }) => {
+    await page.goto("/services");
+    const card = offers(page).nth(2);
+    const body = card.locator("[data-offer-body]");
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute("data-in", "", { timeout: 8000 }); // the card has settled, so a re-render can't drop the probe
+    await body.evaluate((el) => {
+      const b = document.createElement("button");
+      b.textContent = "probe";
+      el.appendChild(b);
+    });
+    await body.locator("button").focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect.poll(() => body.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(37, 99, 235)");
+  });
+});
+
+test("offer cards without JS are all in place", async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto("http://localhost:3000/services");
+  for (const c of await offers(page).all()) await expect(c).toBeVisible();
+  await ctx.close();
 });
 
 // FAQ (Task 26): details[data-faq] opens with a smooth height change while the
@@ -838,11 +904,10 @@ test("FAQ questions are named by their text alone", async ({ page, isMobile }) =
 // still showing) must still raise it: the mask block's own clip-path hides its
 // top edge from the observer (lib/inView.js). On desktop this passed on the old
 // code too, so it is a regression guard there; mobile is the reproducing case.
-test("the last price card rises after an instant jump past its top", async ({ page }) => {
+test("the last offer card rises after an instant jump past its top", async ({ page }) => {
   await page.goto("/services");
   await page.waitForTimeout(2500);
-  const rows = page.locator("#what-i-do [data-enter='mask']");
-  const last = rows.nth(SERVICES_LIST.length - 1);
+  const last = offers(page).nth(SERVICES_LIST.length - 1);
   await expect(last).not.toHaveAttribute("data-in", "");
   await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().top + 30));
   await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
