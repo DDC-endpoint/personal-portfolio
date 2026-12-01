@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 import { medianOf } from "@/lib/deviceTier";
 import { getLenis, onLenis } from "@/lib/lenis";
@@ -105,6 +105,26 @@ function redrawOnScroll(control, invalidate) {
   };
 }
 
+// Every frame starts blank. Each View draws only inside its own box, with no
+// clear of its own (drei), and the canvas keeps no drawing buffer between
+// frames, so a frame normally starts empty anyway. But a frame in which no
+// View draws anything (the hero's headset drawn away by the scroll's exit,
+// with nothing else on screen) touches no pixel, and the browser then never
+// shows it: the canvas keeps its last picture, the in-game headset mid-ghost
+// included, over About's card. A clear before the Views (priority -1) makes
+// every frame reach the screen, so what's on the canvas is always what the
+// Views drew this frame.
+function FrameStart() {
+  useFrame(({ gl }) => {
+    const target = gl.getRenderTarget();
+    if (target) gl.setRenderTarget(null);
+    gl.setScissorTest(false);
+    gl.clear(true, true, true);
+    if (target) gl.setRenderTarget(target);
+  }, -1);
+  return null;
+}
+
 export default function StageCanvas() {
   const control = useTierControl();
   const stop = useRef([]);
@@ -139,6 +159,7 @@ export default function StageCanvas() {
       onCreated={onCreated}
     >
       {/* All Views share one depth buffer: a depth-only mesh in a View whose box is only CSS-hidden still punches holes in later Views (Q4b). */}
+      <FrameStart />
       <View.Port />
     </Canvas>
   );
