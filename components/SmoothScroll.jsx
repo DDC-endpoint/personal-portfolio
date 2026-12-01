@@ -49,15 +49,19 @@ export default function SmoothScroll() {
 
     document.addEventListener("click", handleAnchorClick);
 
+    let frame = 0;
     function raf(time) {
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      frame = requestAnimationFrame(raf);
     }
-    requestAnimationFrame(raf);
+    frame = requestAnimationFrame(raf);
 
     return () => {
       document.removeEventListener("click", handleAnchorClick);
       if (getLenis() === lenis) setLenis(null);
+      // destroy() leaves a glide's animation running, and only this loop
+      // drives it: end the loop, so a page that's gone never scrolls the next.
+      cancelAnimationFrame(frame);
       lenis.destroy();
     };
   }, []);

@@ -8,7 +8,7 @@ import { FALLBACK_MS, PAGES, intercept, pageOf } from "@/lib/pageTransition";
 import { TIMING } from "@/lib/curtain";
 import { NAV_LINKS } from "@/lib/site";
 import { coverStarts, markRevealed, shouldPlayIntro } from "@/lib/motion";
-import { getLenis } from "@/lib/lenis";
+import { getLenis, halt } from "@/lib/lenis";
 import { targetTop } from "@/lib/scrollTarget";
 import { ZOOM_TYPE, findZoomEdge } from "@/lib/zoom";
 import { arm, canZoom, clearLanding, disarm, holdScroll, isHeld, registerNav, scrollRestoration, setLanding } from "./zoomState";
@@ -310,6 +310,7 @@ export default function PageTransitions() {
       const live = () => run === token.current;
       const url = path + hash;
       busy.current = true;
+      halt(); // a glide still running would carry on into the next page
       disarm(); // no shared element pairs up under (or over) the curtain
       clearLanding(); // a zoom Back that was superseded must not land this page
       joining = null;
@@ -449,6 +450,9 @@ export default function PageTransitions() {
     let own = false; // onPopZoom's own re-dispatch is passing through
     function onPopZoom(e) {
       if (own) return; // the signal below, for the listeners after the router's
+      // Any history step: a glide still running would carry on into the page
+      // it brings in, past where that page lands (lib/lenis.js → halt).
+      halt();
       const to = here();
       const zoom = findZoomEdge(zooms.current, current, to, prevKey && curKey ? { a: prevKey, b: curKey } : null);
       const path = pageOf(window.location.pathname);
@@ -489,6 +493,9 @@ export default function PageTransitions() {
         return false;
       }
       const to = path + url.hash;
+      // The page's glide (a wheel's ease) ends here: it would otherwise carry
+      // on into the case study, past the top ZoomLanding puts it at.
+      halt();
       positions.current.set(current, window.scrollY);
       // The browser mustn't restore this entry's scroll itself on Back: it
       // would move the page on screen before the zoom's first snapshot (see

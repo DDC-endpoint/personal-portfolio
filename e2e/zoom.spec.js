@@ -141,7 +141,58 @@ async function clickCard(page, card) {
   await page.mouse.click(b.x + b.width / 2, b.y + 120);
 }
 
+// From /work/<slug>: wheels to the bottom, lets that glide end, starts a
+// short one up and clicks More projects card `n` while it's still running
+// (Lenis eases a wheel over 1.15 s). The click opens the card's case study at
+// its top: the old page's glide used to carry on into it, landing it where
+// the glide was headed (2567 px down, from ai-studio). Desktop only: Lenis
+// smooths the wheel, not touch.
+const MID_GLIDE = ["ai-studio", "aloys-travels"];
+async function clickMidGlide(page, slug, n = 0) {
+  await page.goto(`/work/${slug}`);
+  await settle(page);
+  await page.mouse.move(700, 450);
+  for (let i = 0; i < 40; i++) {
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(25);
+  }
+  await page.waitForTimeout(1800); // that glide has ended
+  const link = page.locator("[data-more-projects] a").nth(n);
+  const next = await link.getAttribute("data-zoom");
+  const start = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(120);
+  const y = await page.evaluate(() => scrollY);
+  // Still gliding: moved, but not yet the whole way.
+  expect(start - y).toBeGreaterThan(0);
+  expect(start - y).toBeLessThan(230);
+  const b = await link.locator("img").boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(page).toHaveURL(new RegExp(`/work/${next}$`), { timeout: 15_000 });
+  return next;
+}
+async function expectAtTop(page) {
+  await page.waitForTimeout(1500); // the zoom (or the curtain) and any glide are over
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator("[data-case-hero] h1")).toBeInViewport();
+}
+
 test.describe("view transitions", () => {
+  for (const slug of MID_GLIDE) {
+    test(`from ${slug}, a More projects card clicked mid-glide zooms into its case study at the top`, async ({ page }, info) => {
+      test.skip(info.project.name === "mobile", "Lenis smooths the wheel, not touch");
+      const errors = trackErrors(page);
+      await countTransitions(page);
+      const next = await clickMidGlide(page, slug);
+      await expect(page.getByRole("heading", { level: 1, name: moreProjects(slug)[0].title, exact: true })).toHaveCount(1);
+      await expectAtTop(page);
+      expect(await page.evaluate(() => window.__groups.flat())).toContain(`project-${next}`);
+      expect(errors).toEqual([]);
+    });
+  }
+
   test("from /portfolio, card 1 zooms into its case study with no curtain; Back shrinks it home with no blank frame", async ({ page }) => {
     const errors = trackErrors(page);
     await countTransitions(page);
@@ -429,6 +480,18 @@ test.describe("without view transitions", () => {
       delete Document.prototype.startViewTransition;
     });
   });
+
+  for (const slug of MID_GLIDE) {
+    test(`from ${slug}, a More projects card clicked mid-glide plays the curtain and lands at the top`, async ({ page }, info) => {
+      test.skip(info.project.name === "mobile", "Lenis smooths the wheel, not touch");
+      const errors = trackErrors(page);
+      await clickMidGlide(page, slug, 1);
+      await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+      await expect(page.getByRole("heading", { level: 1, name: moreProjects(slug)[1].title, exact: true })).toHaveCount(1);
+      await expectAtTop(page);
+      expect(errors).toEqual([]);
+    });
+  }
 
   test("a card plays the curtain and lands on its case study; Back plays it too and lands on the card", async ({ page }) => {
     const errors = trackErrors(page);
