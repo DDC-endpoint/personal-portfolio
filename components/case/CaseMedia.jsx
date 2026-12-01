@@ -1,5 +1,5 @@
 import BrowserFrame from "@/components/projects/BrowserFrame";
-import { shotsFor, pageUrl } from "@/lib/caseStudies";
+import { shotsFor } from "@/lib/caseStudies";
 import VisitLive from "./VisitLive";
 import Enter from "./Enter";
 import Mosaic from "./Mosaic";
@@ -10,16 +10,6 @@ import PhoneFrame from "./PhoneFrame";
 // the desktop and phone frames side by side (only for a project with a phone
 // shot) and the tilted mosaic of page shots (only with pages). Images uncover
 // through mask wipes. It ends on the second "Visit live" pill. The mosaic's drift is in ./Mosaic.jsx.
-// A mosaic screen's address bar: the page's host and path, as the live site
-// serves them (no www, no scheme). A fragment that is only a capture hint
-// (c.anchors) isn't shown.
-const addressOf = (p, c, page) => {
-  const u = new URL(pageUrl(p.href, page));
-  const path = u.pathname === "/" ? "" : u.pathname;
-  const hash = u.hash && !c.anchors?.[u.hash] ? u.hash : "";
-  return `${u.host.replace(/^www\./, "")}${path}${hash}`;
-};
-
 export default function CaseMedia({ project: p, study: c }) {
   const shots = shotsFor(p.slug);
   const frameShot = shots.mosaic[0] ?? shots.hero;
@@ -60,7 +50,7 @@ export default function CaseMedia({ project: p, study: c }) {
           </div>
         ) : null}
 
-        {shots.mosaic.length ? <Mosaic shots={shots.mosaic} addresses={(c.pages ?? []).map((page) => addressOf(p, c, page))} title={p.title} /> : null}
+        {shots.mosaic.length ? <Mosaic shots={shots.mosaic} domain={p.domain} title={p.title} /> : null}
 
         {p.href ? (
           <Enter kind="rise" className="flex justify-center">

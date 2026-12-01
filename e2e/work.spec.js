@@ -119,22 +119,22 @@ test.describe("no text over images", () => {
 
 test.describe("the mosaic frames and the Visit live pill", () => {
   const withMosaic = PROJECTS.filter(([slug]) => slug !== "ai-studio").map(([slug]) => slug);
-  test("each mosaic screen has a frame bar with three dots and an address", async ({ page }) => {
+  test("one window wraps the whole mosaic: one bar, three dots, the project's address; no bars on the shots (Q6)", async ({ page }) => {
     for (const slug of withMosaic) {
       await page.goto(`/work/${slug}`);
-      const frames = page.locator("[data-mosaic] [data-chrome]");
       const imgs = await page.locator("[data-mosaic] img").count();
       expect(imgs, slug).toBeGreaterThan(0);
-      await expect(frames, slug).toHaveCount(imgs);
-      const addresses = await page.locator("[data-mosaic] [data-address]").allTextContents();
-      expect(addresses.length, slug).toBe(imgs);
-      // Each address is the project's own host (no scheme, no www), then its path
-      // or a section anchor.
+      await expect(page.locator("[data-mosaic] [data-chrome]"), slug).toHaveCount(1);
+      await expect(page.locator("[data-mosaic] [data-address]"), slug).toHaveCount(1);
+      // The bar is the window's first child, above every image, and wraps them all.
+      const bar = await page.locator("[data-mosaic] [data-chrome]").boundingBox();
+      const win = await page.locator("[data-mosaic]").boundingBox();
+      expect(bar.y, slug).toBeLessThanOrEqual(win.y + 2);
+      const address = (await page.locator("[data-mosaic] [data-address]").textContent()).trim();
       const href = PROJECTS.find(([s]) => s === slug)[2];
       const host = new URL(href, "https://damiandc.com").host.replace(/^www\./, "");
-      for (const a of addresses) expect(a.trim(), slug).toMatch(new RegExp(`^${host.replaceAll(".", "\\.")}([/#]|$)`));
-      // The three dots: the chrome's first group holds exactly three.
-      await expect(frames.first().locator(":scope > span:first-child > span"), slug).toHaveCount(3);
+      expect(address, slug).toMatch(new RegExp(`^${host.replaceAll(".", "\\.")}([/#]|$)`));
+      await expect(page.locator("[data-mosaic] [data-chrome] > span:first-child > span"), slug).toHaveCount(3);
     }
   });
 
@@ -175,9 +175,8 @@ test("Interact's mosaic no longer has the news page, and has the archives page",
   await page.goto("/work/interact-district-3220");
   const srcs = await page.locator("[data-mosaic] img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
   expect(srcs).toHaveLength(6);
-  const addresses = await page.locator("[data-mosaic] [data-address]").allTextContents();
-  expect(addresses.some((a) => /\/news$/.test(a))).toBe(false);
-  expect(addresses).toContain("interactdistrict3220.org/archives");
+  // The shots are page-1..6 in the order of the case study's pages (the second is /archives, there is no /news).
+  expect(srcs.map((s) => s.match(/page-\d\.webp/)?.[0])).toEqual([1, 2, 3, 4, 5, 6].map((n) => `page-${n}.webp`));
 });
 
 test("spades-solutions shows 'not launched' beside its live (GitHub Pages) link", async ({ page }) => {
@@ -252,4 +251,20 @@ test.describe("the More projects cards land after an instant jump", () => {
     await expect(page).toHaveURL(/aloys-travels/);
     await expect.poll(() => allIn(page), { timeout: 5000 }).toBe(true);
   });
+});
+
+// Q6: the hero image is 80% (+-3%) of its pre-change width. Before the change
+// (measured on the dev server): 1001.5 px at 1440, 689.5 at 1024, 334 at 390.
+test.describe("the hero image is 80% of its former width (Q6)", () => {
+  for (const [w, before] of [[1440, 1001.5], [1024, 689.5], [390, 334]]) {
+    test(`at ${w}px`, async ({ page }, info) => {
+      // The desktop project's 15px scrollbar narrows the 390 viewport; the mobile project has none (348).
+      const was = w === 390 && info.project.name === "mobile" ? 348 : before;
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto("/work/aloys-travels");
+      const box = await page.locator("img[data-zoom-target]").boundingBox();
+      expect(box.width / was).toBeGreaterThan(0.77);
+      expect(box.width / was).toBeLessThan(0.83);
+    });
+  }
 });

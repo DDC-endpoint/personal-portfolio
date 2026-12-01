@@ -4,8 +4,9 @@ import { getLenis, onLenis } from "@/lib/lenis";
 import BrowserFrame from "@/components/projects/BrowserFrame";
 import Enter from "./Enter";
 
-// The tilted mosaic of page shots (docs/v5/design.md § 9), each in a slim
-// browser frame with the page's address (revisions R8): a grid rotated in
+// The tilted mosaic of page shots (docs/v5/design.md § 9) inside ONE browser
+// window (three dots and the project's address, Q6; the shots carry no bars of
+// their own, which replaces R8's frame per shot): a grid rotated in
 // CSS 3D that drifts as the page scrolls. Transforms only, written straight to
 // the element (no React state per frame), from the scroll event of Lenis (the
 // page's one scroll source; the window's own when Lenis is absent, as under
@@ -14,7 +15,7 @@ import Enter from "./Enter";
 const TILT = "rotateX(54deg) rotateZ(-16deg)";
 const DRIFT = 120; // px each way, across the mosaic's pass through the viewport
 
-export default function Mosaic({ shots, addresses, title }) {
+export default function Mosaic({ shots, domain, title }) {
   const frameRef = useRef(null);
   const gridRef = useRef(null);
 
@@ -69,30 +70,30 @@ export default function Mosaic({ shots, addresses, title }) {
 
   return (
     <Enter kind="mask">
-      <div
-        ref={frameRef}
-        data-mosaic=""
-        className="relative h-[420px] overflow-hidden [perspective:1400px] md:h-[640px]"
-      >
-        <div
-          ref={gridRef}
-          style={{ transform: TILT }}
-          className="absolute left-1/2 top-1/2 grid w-[150%] -translate-x-1/2 -translate-y-1/2 grid-cols-3 gap-4 [transform-style:preserve-3d] will-change-transform md:w-[110%] md:gap-6"
-        >
-          {shots.map((src, i) => (
-            <BrowserFrame key={src} domain={addresses[i]}>
-              <img
-                src={src}
-                alt={`${title}, page ${i + 1}`}
-                width={1440}
-                height={900}
-                loading="lazy"
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover object-top"
-              />
-            </BrowserFrame>
-          ))}
-        </div>
+      <div data-mosaic="">
+        <BrowserFrame domain={domain} tall>
+          <div ref={frameRef} className="relative h-[380px] overflow-hidden [perspective:1400px] md:h-[600px]">
+            <div
+              ref={gridRef}
+              style={{ transform: TILT }}
+              className="absolute left-1/2 top-1/2 grid w-[150%] -translate-x-1/2 -translate-y-1/2 grid-cols-3 gap-4 [transform-style:preserve-3d] will-change-transform md:w-[110%] md:gap-6"
+            >
+              {shots.map((src, i) => (
+                <div key={src} className="relative aspect-[16/10] overflow-hidden rounded-md border border-rule bg-mist">
+                  <img
+                    src={src}
+                    alt={`${title}, page ${i + 1}`}
+                    width={1440}
+                    height={900}
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover object-top"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </BrowserFrame>
       </div>
     </Enter>
   );
