@@ -4,7 +4,7 @@ For Damian. Part 1 lists every draft string the site shows, exactly as it reads 
 
 How to use it: say "ok" or give the new wording for each item. Lines marked **CONFIRM** are facts I read off the live sites or guessed; check that they are true.
 
-Counts (refreshed after the 2026-12-01 revisions R1–R11): 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files. The revisions added no new marked drafts and removed none: the one section that went, Home § 08 Contact, never carried a marker. They did add some new unmarked wording, listed under "New wording from the revisions" in Part 1.
+Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 8 files. Round 1 (R1–R11) added none. Round 2 added two marked drafts (the Lens viewfinder's words and the About big lines) and replaced the Lens strip's marker with one for the viewfinder's strip name. Unmarked new wording is listed under "New wording from the revisions" in Part 1. Round 2's open calls are in Part 2, under "Round 2 (for your gate)".
 
 ---
 
@@ -25,12 +25,29 @@ Counts (refreshed after the 2026-12-01 revisions R1–R11): 18 `COPY DRAFT` mark
 
 > I’m Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
 
-**§ 07 Lens, screen-reader names** (`components/lens/LensCollage.jsx:15-16`). Not seen on screen; read out by screen readers.
+**§ 01 About, the big lines** (`components/About.jsx:48`). Round 2 (Q3). They pass behind the minimised hero card as you scroll. Read top to bottom:
 
-> Photographs in a row along a shallow curve
+> Creative
+> *technologist* (italic, electric)
+> web designer
+> in Colombo.
+
+About holds for about 1.5 screens on desktop while they pass.
+
+**§ 07 Lens, the viewfinder** (`components/lens/Viewfinder.jsx:47`). Round 2 (Q5). It replaces the R7 strip's labels, which are gone. The HUD words are decorative:
+
+> AF (the autofocus mark, lit once the photo has developed)
+> 01 / 10 (the counter, one per frame)
+> −2 ·· −1 ·· 0 ·· +1 ·· +2 (the meter, resting on 0)
+> EV ±0.0 (the exposure readout)
+
+Under the photo, the shown frame's caption in the viewer's style: "Frame 01 · May 2026", then "Sigiriya, from Pidurangala". The ten captions and months are unchanged (`lib/lens.js`).
+
+Screen readers hear the button's name, for example "Frame 01 of 10: Sigiriya, from Pidurangala, May 2026. Open viewer. Arrow keys step through the frames." A polite status line says "Frame 02 of 10: Small tenant" on each change.
+
+**§ 07 Lens, the strip's name** (`components/Lens.jsx:38`). Not seen on screen. It names the plain strip that no-JS visitors, reduced-motion visitors and devices with no WebGL get.
+
 > Lens photographs
-
-The first names the 3D scene, the second the list of frames.
 
 **§ 02 Selected Work, ai-studio card blurb** (`lib/projects.js:128`). It replaces "In the works · 2026".
 
@@ -167,13 +184,15 @@ These strings are new in R1-R11. Say "ok" or give new wording, like the rest.
 - **/services, offer groups** (`components/Services.jsx`): the labels "BUILD" (01–04) and "SEARCH & AI" (05–07). The seven offers' own text is unchanged.
 - **/services, How it works** (`components/services/HowItWorks.jsx`): the label "§ 02 — How it works". The four steps' wording is unchanged.
 - **Lens note card** (`components/lens/NoteBody.jsx`): the Instagram link is now a pill showing the handle "@nothing._.ddc ↗".
+- **Footer social pills** (round 2, Q7, `components/Footer.jsx`): LinkedIn, GitHub, Instagram and Discord are now pills with each brand's logo beside the name. The wording is the same.
+- **Case studies** (round 2, Q6): the title and the window frame were reworked. No wording changed.
 - **Loader**: the count inside the blob, `001` to `100`, replaces "LOADING NNN%". The name and status words are the hero's.
 
 ### Counts per page
 
 | Page | COPY DRAFT | CONFIRM |
 | --- | --- | --- |
-| Home (hero, about, lens, selected work, timeline) | 8 (1 + 1 + 1 + 1 + 4) | 0 |
+| Home (hero, about, about big lines, lens viewfinder, lens strip name, selected work, timeline) | 10 (1 + 1 + 1 + 1 + 1 + 1 + 4) | 0 |
 | 404 | 2 | 0 |
 | Case studies, 8 | 8 | 9 |
 | Loader, /services | 0 | 0 |
@@ -186,20 +205,72 @@ These strings are new in R1-R11. Say "ok" or give new wording, like the rest.
 
 ### New from the revisions (your approval)
 
-- **The signature on the About square.** It is designed, not yours: the word "Damian" in EMS Allure (a single-stroke conversion of the OFL font Allura; licence and sources in `CREDITS.md`) with a rising underline flourish, drawn in electric blue over the square card as you scroll. Your real signature was never opened, copied or traced. Do you approve it, or want a different font or flourish? Doubts I saw: the halo gives a slight outlined feel, the letter spacing reads loose ("Dam ia n"), and on phones the card is 60% of the width with a line about 2 px thick. The photo also passes over "Notes on the maker" mid-exit.
+- **The signature.** Replaced in round 2 (Q2, Q3). The round-1 "Damian" script on the About square is gone. See "Round 2 (for your gate)" below for the "DDC" signature.
 - **The removed Home Contact.** Home § 08 "Got something in mind?" is gone. The footer card carries the email and WhatsApp, and every "Let's talk" scrolls to it. Is that enough, or should Home keep its own contact block?
 - **The new hero crop.** Head and shoulders, cut at the chest, headset about 1.4× bigger, clean cut-out edge (a short fade only at the bottom). On desktop the name row sits beside the face because the shoulders are narrower at this crop. On phones there is about 120 px of headroom above the head, and a short straight cut at the bottom corners inside the fade. Keep, or adjust the crop?
 - **Dark theme.** The page is `#06142A` with raised surfaces one step lighter. The dark footer card's links hover to electric `#3B82F6` on mist at 3.78:1 (hover only). Accept, or change the hover colour?
 - **Dark-theme "Visit live" pill.** It uses navy text (`#06142A` on `#3B82F6`, 5.00:1) because white would be 3.68:1. The spec said white. Keep the navy text?
 - **Cursor mist.** Strength is `MIST.alpha` 0.04 in `lib/mist.js`, set by measurement to about half the hero's trail. More, less, or as is? It also tints faintly over images and pinned frames.
-- **Text effects.** One effect per font: serif wipes, mono decodes. Manrope body text (FAQ answers) keeps its decode, since the rule covers serif and mono only. Should body text stay still too? The reload loader shows no count (the spec says the reload is otherwise unchanged). Fine?
-- **Selected Work arc.** With the smaller 16:10 cards the arc has a lot of empty space above and below, and the side spacing (radius, step, side scale in `lib/arc.js`) may want tuning. Tighten it?
-- **Lens strip.** One side is empty at the start and end of the pin (the first and last frame centre, as specced). Captions show only for the centre frame and its neighbours. Edge frames fade to a faint ghost as they turn away, a new look needed to hide back-facing frames. Keep all of this?
+- **Text effects.** One effect per font: serif wipes, mono decodes. Body text no longer decodes (round 2, Q7, which reverses ruling 56). The reload loader shows no count (the spec says the reload is otherwise unchanged). Fine?
+- **Selected Work arc.** Settled in round 2 (Q4): the cards are 85% of the old size and the arc is tuned to match. See "Round 2".
+- **Lens strip.** Replaced in round 2 (Q5) by the viewfinder. See "Round 2".
 - **Case-study framing.** At 390 px the tilted mosaic's address pills show only an ellipsis (frames about 130 px wide). Personal-dashboard's two mosaic frames show the same address. Acceptable, or give them real anchors?
 - **/services Recent Work.** Where did you see the overlap (page, width, scroll point)? It may have been the old navy chapter switch (gone with R1) or the old sticky "How it works" label (replaced in R11). Row 01 (This Portfolio) still uses the old V3 screenshot with the ASCII portrait, and so does its card on /portfolio. Re-shoot it?
 - **/services offer cards.** Seven offers as 4 + 3 in a three-column grid leave card 04 alone on its row. Rebalance (for example 3 + 4, or two columns)? Does the Lens Instagram pill look right?
 - **Service card text.** It appears with its card (staggered rise) and has no per-card wipe or decode, as you chose. Fine?
 - **Next 16.4.3 security advisory.** `next dev` shows one; upgrade Next before launch. (A reminder, not a design call.)
+
+### Round 2 (for your gate)
+
+Built 2026-12-01, Q1–Q9. Screenshots of each task are in the build scratchpad (desktop 1440×900 and phone 390×844, light and dark). Each item says what to look at.
+
+**The five round-1 items that are still open** (kept from "New from the revisions" above):
+
+- **Recent Work overlap.** It was never reproduced. Where did you see it (page, width, scroll point)?
+- **Row 01's screenshot.** /services row 01 (This Portfolio), and its card on /portfolio, still use the old V3 screenshot with the ASCII portrait. Re-shoot it?
+- **Card 04 alone.** The seven /services offers sit as 4 + 3 in a three-column grid, so card 04 sits alone on its row. Rebalance?
+- **The mist's strength.** `MIST.alpha` is 0.04 in `lib/mist.js`. More, less, or as is?
+- **The dark-pill navy text.** The dark "Visit live" pill uses navy text, `#06142A` on `#3B82F6` at 5.00:1. The spec said white (3.68:1). Keep the navy?
+
+**Q1, hero hover edge.**
+
+- At the stage edge there is a faint dip of 0 to 2 levels where the 2D cursor mist meets the 3D mist's fade. Look at the cursor near the hero's edge. If you notice it, the fix is to let the 2D mist stamp inside the feather band at a complementary strength. Do you see it?
+
+**Q2 and Q3, the "DDC" signature and the minimised hero.**
+
+- **The mark.** It is designed, not yours: the letters D, D, C, drawn from EMS Allure (OFL). Your real signature was never opened, copied or traced. The first D overshoots to the left of its stem. Its foot loop is a thin teardrop. There is one pen lift, after the tall D. Approve it, or want a different hand?
+- **Where it sits.** On the hoodie. It is not across the face, as on Lando's site. Keep it on the hoodie?
+- **The hero's exit.** The hero shrinks to a centred card, and the signature draws itself on it as you scroll. Does the hand-off feel right?
+- **The big lines** behind the card are a draft (Part 1): "Creative / technologist / web designer / in Colombo." About holds for about 1.5 screens on desktop while they pass. Too long? The gaps (`gap-y-[12svh]`) and the end padding (`pb-[45svh]`) can be shortened.
+
+**Q4 and Q4b, Selected Work.**
+
+- The cards are 85% of the old size, with no spread-in: they sit on the arc from the first frame. The arc is tighter (12° per card, radius 13.5). Keep these values?
+- Bug fixed, nothing to decide: after Q3 the hero headset's depth-only occluder punched a headset-shaped hole in the arc. It is gone.
+
+**Q5, the Lens viewfinder** (DOM only, no 3D; you confirmed it).
+
+- One photo at a time in a camera HUD. The section pins while you scroll. Each step clicks a shutter (a blink), then the photo develops from its halftone print.
+- The develop runs on a clock of about 750 ms after each blink. It is not tied to the scroll. Keep that?
+- The HUD words are decorative drafts (Part 1): AF, EV ±0.0 and the meter.
+- A fast scroll lands on the stop frame with one blink, not one per frame.
+- Devices with no WebGL (tier "none") that allow motion still get the plain strip, not the viewfinder. Fine?
+- Phones get the viewfinder too, with the photo at most 76% of the width.
+
+**Q6, case studies.**
+
+- The window frame was reworked and the hero image is smaller. It is centred on phones and right-aligned on desktop. Keep the split?
+
+**Q7, the footer and body text.**
+
+- The footer's social links are pills with brand marks from Simple Icons (CC0). LinkedIn's mark comes from simple-icons 13.21.0, because the brand asked for it to be dropped from v16. The marks are named in `CREDITS.md`. Fine?
+- Body text never decodes. FAQ answers rise in instead. This reverses ruling 56. Confirm?
+
+**Q8, the theme splash.**
+
+- The flood's edge now has scanlines and a split of 1.75 px, red on one side and electric on the other. It fades over 650 ms. The red is `--splash-red: #D6334B`, used only here. It is a new hue, so it is your pick: keep `#D6334B`, change it, or drop the red?
+
+**One check from Q8.** In one splash frame the hero name looked cut off at its bottom edge. I checked the resting hero (after arrival) at 1440×900 and 390×844, in light and dark. "DAMIAN DE CRUZ." is whole in all four, and its box is not clipped. The cut-off was only mid-arrival. Nothing to fix.
 
 ### Hero
 
@@ -220,7 +291,7 @@ These strings are new in R1-R11. Say "ok" or give new wording, like the rest.
 
 - The custom cursor ring does not grow over the 3D cards; the cards get an outline and a pointer instead. Keep that?
 - Clicking a side card opens it directly. Keep that, or should the first click bring it to the centre?
-- The tuned shelf is radius 5.5 at 22° per card (the plan said 9 and 16°). Keep the tuned values?
+- (Superseded by round 2, Q4: radius 13.5 at 12° per card. See "Round 2".)
 - On weak phones (the lite tier), card clicks use the curtain, not the zoom. Fine?
 - Weak devices (updated after the final review). The layout is decided once per page load from quick device checks (memory, cores, width, reduced motion, WebGL); the speed probe can only switch the 3D off. A weak device that passes the quick checks therefore keeps the 3D layouts (the arc and the Lens curve), and that includes every iPhone, since Safari reports no memory figure. The design said weak devices get the flat versions. Options:
   - (a) keep it as it is;
