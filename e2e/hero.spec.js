@@ -736,9 +736,10 @@ test.describe("the headset", () => {
         for (let d = 70; d <= 100; d += 5) inside = Math.max(inside, tint(shot, edge + dir * d));
         expect(inside, `the trail tints inside the stage (${edge})`).toBeGreaterThan(12);
         // No step across the edge: column to column, ±30 px round it.
+        // The bug gave a step of ~13; the mist's own gradient reads ~2; 5 leaves margin and still catches the edge.
         let step = 0;
         for (let x = edge - 30; x < edge + 30; x++) step = Math.max(step, Math.abs(tint(shot, x + 1) - tint(shot, x)));
-        expect(step, `the step at the stage edge (${edge})`).toBeLessThan(3);
+        expect(step, `the step at the stage edge (${edge})`).toBeLessThan(5);
       }
     });
   }
