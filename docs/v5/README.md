@@ -10,7 +10,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Design | **Approved by Damian (2026-11-30).** [`design.md`](design.md) was reviewed by a fresh builder-check agent, and every question it raised is answered in the doc. |
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
-| Revisions | **Built: R1–R11 and the whole-branch review of the revisions, 2026-12-01** ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). Next: Damian's review gate. See "Where it stopped" below. |
+| Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 spec and plan written, not started:** Q1–Q9 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
 | Perf pass, launch | After the plan (see the end of `plan.md`). |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -59,7 +59,22 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01): the revisions are built; next is Damian's review gate.**
+**Where it stopped (2026-12-01, end of session): round 2 is specced and planned; start building at Q1.**
+- Damian looked at the round-1 build on the dev server and asked for round 2. His answers to three question rounds are in [`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md) (it wins over round 1 and `design.md`). The plan is [`plan-round2.md`](plan-round2.md), Q1–Q9, in order.
+- **Damian said: don't build yet; start from here after clearing the session.** When he says go, run it subagent-driven: `scripts/sdd-workspace docs/v5/plan-round2.md` prints `.superpowers/sdd/plan-round2`; its `progress.md` is the new ledger (pre-flight notes are already in it). Dispatch Q1 first.
+- What round 2 changes:
+  - the hero minimises to a centred 4:5 card, Lando-style, and a "DDC" signature draws itself;
+  - Selected Work cards go to 85%, with no spread-in;
+  - the Lens becomes a DOM camera viewfinder (no 3D);
+  - case studies get one browser window around the mosaic and an 80% main image;
+  - the footer socials become logo pills;
+  - body text never decodes;
+  - the theme splash gets a scanline/RGB edge;
+  - and a hero hover bug is fixed (the hard edge at the stage box, debug first).
+- **The signature:** Damian let the controller look at his real signature for its concept only. The concept is written in words in the round-2 spec § 2, and that text is all an agent may get. Never trace, copy, commit or pass on the original (see the memory rule).
+- The whole-branch review of round 1 said "ready for the gate". Its minors are fixed (`f90da23`). The final full e2e at `ba22e38` was 819 passed, 0 failed.
+
+**Round 1 (for the record): the revisions R1–R11.**
 - The V5 build (Tasks 1–29, plus 23b) and its final whole-branch review are done.
 - Damian reviewed the result on the dev server and asked for revisions. His answers to five question rounds are the spec: [`revisions-2026-12-01.md`](revisions-2026-12-01.md). It wins over `design.md` where they conflict.
 - The plan was [`plan-revisions.md`](plan-revisions.md). It ran subagent-driven in its own workspace (`scripts/sdd-workspace docs/v5/plan-revisions.md` prints `.superpowers/sdd/plan-revisions`; its `progress.md` is the ledger, with every commit, fix round and ruling).
