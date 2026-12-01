@@ -1,8 +1,10 @@
 import { SIGNATURE } from "@/lib/signature";
 
-// The designed signature (scripts/build-signature.mjs: "Damian" set in EMS
+// The designed signature (scripts/build-signature.mjs: "DDC" set in EMS
 // Allure, a single-stroke version of Allura, both SIL OFL 1.1, CREDITS.md,
-// with a long rising underline). Never anyone's real signature.
+// reshaped by rule: a tall first D dropping below the baseline, a fast "DC",
+// and a long straight rising underline drawn last). Never anyone's real
+// signature.
 //
 // Each stroke is a <path> with pathLength 1, in drawing order, so a caller can
 // draw it like a pen with its dash: stroke-dasharray 1 2 and a dash offset of
@@ -40,4 +42,4 @@ export default function Signature({ className = "", ...rest }) {
 
 // Where the signature sits on the square card, as shares of the card: across
 // its lower part, over the hoodie.
-export const SIGN_BOX = "absolute left-[8%] w-[84%] bottom-[5%]";
+export const SIGN_BOX = "absolute left-[10%] w-[74%] bottom-[4%]";

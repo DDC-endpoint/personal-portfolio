@@ -1,6 +1,7 @@
-// The hero's designed signature (revisions 2026-12-01 § 3 → Exit): the word
-// "Damian" and a long rising underline, drawn in electric blue over the About
-// card as the hero exits. It is set in a typeface, never traced from a real
+// The hero's designed signature (revisions round 2 § 2): "DDC" as one quick,
+// thin monoline pen line leaning right, with a long, straight, slightly rising
+// underline drawn last, in electric blue over the About card. It is set in a
+// typeface and shaped from a written concept, never traced from a real
 // signature.
 //
 // The typeface is EMS Allure, Sheldon B. Michaels' single-stroke version of
@@ -10,19 +11,30 @@
 // real strokes (stroke-dash), crisp at any size, where an outline font only
 // gives filled shapes.
 //
-// Its glyphs are polylines. Each stroke is split at its sharp turns (the
-// cusps at the tops of m, n and i) and the runs between are smoothed into
-// cubic curves (centripetal Catmull-Rom), so the pen line is round where the
-// letter is round and sharp where it turns. The "a" is written bowl first,
-// the way a pen writes it (the font stores it from its exit stroke); the i's
-// dot comes last, after the underline, as a signer would.
+// The font's glyphs are reshaped toward the concept, by rule:
+//   - the first D is tall: scaled up, its stem stretched up to its bowl's top
+//     and its foot dropped below the baseline, and a small hooked curl leads
+//     the pen into the stem's top;
+//   - "DC" follows compressed and fast: both letters narrowed and shortened,
+//     set tight, and written as one run (the small D's last point runs on, in
+//     a shallow arch over its top, into the C's), so they read as a quick
+//     wave after the tall D. The pen lifts only after the tall D;
+//   - the font's hard slant is stood up to a slight lean right;
+//   - the underline is one straight line, rising gently, from low at the left
+//     through the first D's foot to well past the end of the word.
+// Each letter's polyline is split at its sharp turns (the cusps) and the runs
+// between are smoothed into cubic curves (centripetal Catmull-Rom), so the
+// line is round where the letter is round and sharp where it turns. Each run
+// is one stroke, starting where the last one ended (within a letter, and from
+// the small D into the C), and the underline comes last.
 //
 // Writes:
 //   public/hero/signature.svg  the signature on its own (electric, light theme).
 //                              A reference/source file: the site does not load it;
 //   lib/signature.js           the same strokes as data, for
 //                              components/hero/Signature.jsx (each stroke's
-//                              path and length, in drawing order).
+//                              part, path and length, in drawing order, and the
+//                              baseline's y).
 //
 // Usage: node scripts/build-signature.mjs [path to EMSAllure.svg]
 // With no path, the font is fetched from the commit pinned below.
@@ -31,13 +43,44 @@ import { fileURLToPath } from "node:url";
 
 export const FONT_URL =
   "https://gitlab.com/oskay/svg-fonts/-/raw/8c71f2d9e1a5292047bb88e5595a766241b82cc6/fonts/EMS/EMSAllure.svg";
-const WORD = "Damian";
-// Extra space after each letter, in font units (1000 to the em): the
-// script's own spacing, opened a touch so the letters read at card size.
-const TRACK = { D: -40, a: 60, m: 50, i: 60, a2: 60, n: 0 };
-// The pen's width, in font units.
+// The pen's width, in font units (1000 to the em).
 export const STROKE = 34;
 const ELECTRIC = "#2563EB";
+
+// The two Ds (font units, y up, baseline 0), reshaped from the glyph: its
+// stem runs from the glyph's first point to the cusp where the foot's small
+// loop turns into the bowl. stemTop: the stem's top, stretched up to the
+// bowl's (the glyph's stem starts at 554, under its bowl's top at 706). foot:
+// the foot, stretched down (the glyph's is at -44). end: the glyph's last
+// points dropped, so the top arc stops at the stem rather than curling back
+// inside. hook: a curl in front of the stem's top, relative to that top.
+// Then each letter's scale (x, y) and the gap after the letter before it
+// (font units, after scaling; negative pulls it in).
+//
+// The first D is tall: scaled up whole, its foot dropped below the baseline,
+// and a small hooked curl leads into its top (the pen starts a little right
+// of and below the top, climbs, turns over to the left and falls into the
+// stem).
+const D1 = {
+  stemTop: 760,
+  foot: -260,
+  end: 5,
+  hook: [[60, -70], [95, 0], [70, 60], [10, 75], [-25, 40]],
+  sx: 1.25,
+  sy: 1.25,
+};
+// "DC" runs compressed and fast: both narrowed and shortened, set tight. The
+// small D closes its bowl at the stem, and the pen runs straight on, back
+// across its top in a shallow arch (bow: how high it rises, font units), into
+// the C's top; the C drops its inner curl (trim) and starts at its top.
+const D2 = { stemTop: 740, end: 5, sx: 0.58, sy: 0.68, gap: -80, bow: 30 };
+const C = { trim: 4, sx: 0.52, sy: 0.68, gap: 40 };
+// The lean: x += LEAN * y. EMS Allure leans hard; this stands it up to a
+// slight lean right.
+const LEAN = -0.18;
+// The underline: its rise (degrees), how far it starts left of the word, and
+// how far past the word it runs, as a share of the word's width.
+const UNDERLINE = { deg: 6, before: 140, past: 0.42 };
 
 const root = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 
@@ -74,6 +117,15 @@ function polylines(d) {
     } else i++;
   }
   return lines.filter((l) => l.length > 1);
+}
+
+// A glyph that is one pen line (D and C are), as its points.
+function line(glyphs, ch) {
+  const g = glyphs.get(ch);
+  if (!g) throw new Error(`no glyph for ${ch}`);
+  const lines = polylines(g.d);
+  if (lines.length !== 1) throw new Error(`${ch} is not one stroke`);
+  return lines[0];
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -128,74 +180,81 @@ const segLength = (s) => {
 const f = (v) => String(Math.round(v * 10) / 10);
 const pathD = (segs) => `M${f(segs[0][0][0])} ${f(segs[0][0][1])}` + segs.map(([, b, c, d]) => `C${f(b[0])} ${f(b[1])} ${f(c[0])} ${f(c[1])} ${f(d[0])} ${f(d[1])}`).join("");
 
-// Every stroke of the word, in page coordinates (y down), in writing order.
-function setWord(glyphs) {
-  const strokes = [];
-  const dots = [];
-  let x = 0;
-  const counts = {};
-  for (const ch of WORD) {
-    const g = glyphs.get(ch);
-    if (!g) throw new Error(`no glyph for ${ch}`);
-    counts[ch] = (counts[ch] ?? 0) + 1;
-    const lines = polylines(g.d).map((l) => l.map(([px, py]) => [px + x, -py]));
-    for (const l of lines) {
-      // The font writes "a" from its exit stroke backwards: write it bowl first.
-      if (ch === "a") l.reverse();
-      // A short last stroke well above the x-height is the i's dot.
-      const isDot = ch === "i" && l.length === 2 && Math.min(...l.map((p) => p[1])) < -400;
-      (isDot ? dots : strokes).push(l);
-    }
-    const key = ch === "a" && counts.a > 1 ? "a2" : ch;
-    x += g.adv + (TRACK[key] ?? 0);
-  }
-  return { strokes, dots, width: x };
+// A D reshaped (font units, y up; see D1): its stem stretched about the
+// cusp, up to stemTop and down to foot, with the hook in front of its top.
+function shapeD(pts, { stemTop, foot, end, hook = [] }) {
+  pts = pts.slice(0, pts.length - end);
+  // The cusp: the foot's loop climbs to it, then the bowl turns down and away.
+  const cusp = pts.findIndex((p, i) => i > 0 && i < pts.length - 1 && p[1] > pts[i - 1][1] && p[1] > pts[i + 1][1]);
+  const cy = pts[cusp][1];
+  const top = pts[0][1];
+  const low = Math.min(...pts.slice(0, cusp).map((p) => p[1]));
+  const stem = pts.slice(0, cusp + 1).map(([x, y]) => [x, y >= cy ? cy + ((y - cy) * (stemTop - cy)) / (top - cy) : cy + ((y - cy) * (cy - (foot ?? low))) / (cy - low)]);
+  const [tx, ty] = stem[0];
+  return [...hook.map(([dx, dy]) => [tx + dx, ty + dy]), ...stem, ...pts.slice(cusp + 1)];
 }
 
-// The underline: one long stroke, its own pen line, from under the D's foot
-// along under the word, rising past the n's end. A smooth curve through set
-// points, not from anyone's hand.
-function flourish(width) {
-  return smooth([
-    [20, 120],
-    [700, 190],
-    [1700, 200],
-    [2600, 165],
-    [3300, 95],
-    [width + 120, -30],
-    [width + 360, -240],
-  ]);
+// The word's letters as pen lines, in page coordinates (y down): the tall D,
+// then "DC" as one run (the D's last point runs on into the C's first).
+function setWord(glyphs) {
+  const d = line(glyphs, "D");
+  const place = (pts, x, { sx, sy }) => pts.map(([px, py]) => [x + px * sx, py * sy]);
+  const d1 = place(shapeD(d, D1), 0, D1);
+  let x = glyphs.get("D").adv * D1.sx + D2.gap;
+  const d2 = place(shapeD(d, D2), x, D2);
+  x += glyphs.get("D").adv * D2.sx + C.gap;
+  const c = place(line(glyphs, "C").slice(C.trim), x, C);
+  // The connector's midpoint, raised by `bow`.
+  const arch = (a, b, bow) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + bow];
+  const page = (pts) => pts.map(([px, py]) => [px + LEAN * py, -py]);
+  return [
+    { part: "D1", pts: page(d1) },
+    { part: "D2", pts: page([...d2, arch(d2.at(-1), c[0], D2.bow), c[0]]) },
+    { part: "C", pts: page(c) },
+  ];
+}
+
+// Every point along a set of cubic segments.
+const sample = (segs, n = 16) => segs.flatMap((s) => Array.from({ length: n + 1 }, (_, i) => bez(s, i / n)));
+
+// The underline (page coordinates): one straight segment, rising `deg`, from
+// left of the word through the first D's foot (its lowest point) to well past
+// the word's end.
+function underline(curves) {
+  const pts = curves.flatMap((c) => sample(c.segs));
+  const first = curves.filter((c) => c.part === "D1").flatMap((c) => sample(c.segs));
+  const foot = first.reduce((a, p) => (p[1] > a[1] ? p : a));
+  const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
+  const slope = Math.tan((UNDERLINE.deg * Math.PI) / 180);
+  const at = (x) => [x, foot[1] - slope * (x - foot[0])];
+  const a = at(x0 - UNDERLINE.before), b = at(x1 + UNDERLINE.past * (x1 - x0));
+  return [[a, a, b, b]];
 }
 
 export function build(svgFont) {
   const glyphs = parseGlyphs(svgFont);
-  const { strokes, dots, width } = setWord(glyphs);
-  const curves = strokes.map((l) => splitAtCorners(l).flatMap(smooth));
-  curves.push(flourish(width));
-  for (const d of dots) curves.push(smooth(d));
+  const curves = setWord(glyphs).flatMap(({ part, pts }) => splitAtCorners(pts).map((run) => ({ part, segs: smooth(run) })));
+  curves.push({ part: "underline", segs: underline(curves) });
   // The box, from sampled points, padded by the pen.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const segs of curves)
-    for (const s of segs)
-      for (let i = 0; i <= 16; i++) {
-        const [px, py] = bez(s, i / 16);
-        x0 = Math.min(x0, px), y0 = Math.min(y0, py), x1 = Math.max(x1, px), y1 = Math.max(y1, py);
-      }
+  for (const [px, py] of curves.flatMap((c) => sample(c.segs))) {
+    x0 = Math.min(x0, px), y0 = Math.min(y0, py), x1 = Math.max(x1, px), y1 = Math.max(y1, py);
+  }
   const pad = STROKE;
   x0 = Math.floor(x0 - pad), y0 = Math.floor(y0 - pad), x1 = Math.ceil(x1 + pad), y1 = Math.ceil(y1 + pad);
   const shift = (segs) => segs.map((s) => s.map(([px, py]) => [px - x0, py - y0]));
-  const out = curves.map((segs) => {
+  const out = curves.map(({ part, segs }) => {
     const moved = shift(segs);
-    return { d: pathD(moved), len: Math.round(moved.reduce((n, s) => n + segLength(s), 0)) };
+    return { part, d: pathD(moved), len: Math.round(moved.reduce((n, s) => n + segLength(s), 0)) };
   });
-  return { viewBox: [0, 0, x1 - x0, y1 - y0], stroke: STROKE, strokes: out };
+  return { viewBox: [0, 0, x1 - x0, y1 - y0], stroke: STROKE, baseline: -y0, strokes: out };
 }
 
 export function toSvg(sig, colour = ELECTRIC) {
   const [, , w, h] = sig.viewBox;
   const paths = sig.strokes.map((s) => `  <path d="${s.d}"/>`).join("\n");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w / 10}" height="${h / 10}">
-  <title>Damian</title>
+  <title>DDC</title>
   <desc>A designed signature set in EMS Allure (SIL Open Font License 1.1): see CREDITS.md. Reference/source file only, not loaded by the site (the page draws lib/signature.js). Generated by scripts/build-signature.mjs.</desc>
   <g fill="none" stroke="${colour}" stroke-width="${sig.stroke}" stroke-linecap="round" stroke-linejoin="round">
 ${paths}
@@ -207,13 +266,16 @@ ${paths}
 const NL = String.fromCharCode(10);
 
 export function toModule(sig) {
-  const strokes = sig.strokes.map((s) => `    { len: ${s.len}, d: ${JSON.stringify(s.d)} },`).join(NL);
+  const strokes = sig.strokes.map((s) => `    { part: ${JSON.stringify(s.part)}, len: ${s.len}, d: ${JSON.stringify(s.d)} },`).join(NL);
   return `// Generated by scripts/build-signature.mjs: don't edit by hand.
-// The designed signature (EMS Allure, SIL OFL 1.1: CREDITS.md) as strokes in
-// drawing order: each one's length and path, in viewBox units.
+// The designed "DDC" signature (EMS Allure, SIL OFL 1.1: CREDITS.md) as
+// strokes in drawing order, each one starting where the last one ended, then
+// the underline: each stroke's letter (part), length and path, in viewBox
+// units. baseline is the letters' baseline, as a viewBox y.
 export const SIGNATURE = {
   viewBox: [${sig.viewBox.join(", ")}],
   stroke: ${sig.stroke},
+  baseline: ${sig.baseline},
   strokes: [
 ${strokes}
   ],
@@ -226,4 +288,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   await writeFile(root("public/hero/signature.svg"), toSvg(sig));
   await writeFile(root("lib/signature.js"), toModule(sig));
   console.log(`signature: ${sig.strokes.length} strokes, viewBox ${sig.viewBox.join(" ")}`);
+  for (const s of sig.strokes) console.log(`  ${s.part} ${s.len}`);
 }

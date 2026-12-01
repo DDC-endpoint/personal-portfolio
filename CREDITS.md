@@ -6,10 +6,12 @@ Third-party work the site uses, and its licence.
 
 ### The signature: EMS Allure (from Allura)
 
-`public/hero/signature.svg` and `lib/signature.js` (the designed signature on
-the About card) are drawn by `scripts/build-signature.mjs` from the glyphs of
-**EMS Allure**, a single-stroke font. The signature is set in this typeface: it
-is not anyone's real signature.
+`public/hero/signature.svg` and `lib/signature.js` (the designed "DDC"
+signature on the About card) are drawn by `scripts/build-signature.mjs` from
+the D and C glyphs of **EMS Allure**, a single-stroke font, reshaped by rule
+(scaled, stretched, trimmed and joined) toward a written concept, with a
+straight underline added. The signature is set in this typeface: it is not
+anyone's real signature.
 
 - **EMS Allure**: single-stroke conversion by Sheldon B. Michaels, SVG font
   conversion by Windell H. Oskay (Evil Mad Scientist), from the
