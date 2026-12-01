@@ -88,7 +88,16 @@ export default function HeadsetScene({ stageRef, exit }) {
       invalidate();
     };
     read();
-    const mo = new MutationObserver(read);
+    // Lenis toggles its own classes on <html> as a scroll starts and stops:
+    // only a change of theme is worth a frame.
+    const themeKey = () => `${document.documentElement.dataset.theme}|${document.documentElement.classList.contains("dark")}`;
+    let seen = themeKey();
+    const mo = new MutationObserver(() => {
+      const now = themeKey();
+      if (now === seen) return;
+      seen = now;
+      read();
+    });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => mo.disconnect();
   }, [headset, stageRef, invalidate]);
@@ -203,25 +212,30 @@ export default function HeadsetScene({ stageRef, exit }) {
       stage.dataset.headsetBase = base ? "on" : "off";
     }
 
+    // Drawn away (the photo has gone to About's card), the scene is as good
+    // as off screen: no trail, no scan, no timers, whatever the scroll does.
+    const away = (exit?.current.draw ?? 1) <= 0;
+    if (away) clearTimeout(c.wake);
+
     // The trail: the pointer, the ghost (once the light is baked) and taps.
     // Never while the exit has drawn the headset away: the photo is on its
     // way to About's card then, and the in-game layer must not ride along.
     if (trail.texture) {
-      const lit = trail.step(now, { onScreen: c.onScreen, ghostOk: stage.hasAttribute("data-headset-warm") }) && (exit?.current.draw ?? 1) > 0;
+      const lit = trail.step(now, { onScreen: c.onScreen && !away, ghostOk: stage.hasAttribute("data-headset-warm") }) && (exit?.current.draw ?? 1) > 0;
       if (lit !== c.game) {
         c.game = lit;
         headset.showGame(lit);
       }
     }
 
-    if (c.scanFrom === null || !c.onScreen) return;
+    if (c.scanFrom === null || !c.onScreen || away) return;
     const t = (now - c.scanFrom) / 1000;
     u.uScan.value = t;
     if (scanAt(t) !== null) invalidate();
     else {
       // Resting: wake for the next pass.
       clearTimeout(c.wake);
-      c.wake = setTimeout(invalidate, (SCAN.periodS - (t % SCAN.periodS)) * 1000);
+      c.wake = setTimeout(() => (exit?.current.draw ?? 1) > 0 && invalidate(), (SCAN.periodS - (t % SCAN.periodS)) * 1000);
     }
   });
 

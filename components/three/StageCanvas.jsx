@@ -79,8 +79,16 @@ function redrawOnScroll(control, invalidate) {
       onScreen.delete(el);
     },
   });
+  // A scene whose hero has landed (its layer is held, hidden, in the centre of
+  // the screen behind About's card) is on screen as far as the browser knows,
+  // but draws nothing: it doesn't ask for a frame (final fix I1).
+  const parked = (el) => el.closest('[data-exit="landed"]') !== null;
   const onScroll = () => {
-    if (onScreen.size) invalidate();
+    for (const el of onScreen) {
+      if (parked(el)) continue;
+      invalidate();
+      return;
+    }
   };
   let offScroll;
   const follow = (lenis) => {

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { trackErrors } from "./helpers";
+import { trackErrors, layoutSettled } from "./helpers";
 
 // The single 3D stage and the device tier (docs/v5/plan.md → Task 1).
 const stage = (page) => page.locator("[data-stage]");
@@ -191,4 +191,73 @@ test("/services then Home: the probe waits for a scene, and the layout is the de
   await page.waitForTimeout(1000);
   await expect(page.locator("#work")).toHaveAttribute("data-arc-mode", "arc");
   await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
+});
+
+// Final fix I1: once the hero exit has landed (About's card has the photo),
+// the hero's 3D scene is behind it: it must not count as on screen, or the
+// canvas redraws on every scroll step down the rest of Home. Counts WebGL draw
+// calls while wheel-scrolling at the Lens and at the Timeline (no scene in
+// view), and checks the draws still happen at the hero (and at the arc, on
+// desktop).
+test("no WebGL draws while scrolling past the landed hero (Lens, Timeline)", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    window.__draws = 0;
+    for (const Ctx of [WebGL2RenderingContext, WebGLRenderingContext]) {
+      for (const k of ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced"]) {
+        const f = Ctx.prototype[k];
+        if (!f) continue;
+        Ctx.prototype[k] = function (...a) {
+          window.__draws++;
+          return f.apply(this, a);
+        };
+      }
+    }
+  });
+  await page.goto("/?tier=full");
+  await idle(page);
+  await expect(canvas(page)).toHaveCount(1, { timeout: 15_000 });
+  await layoutSettled(page);
+  await page.waitForTimeout(SETTLE);
+  const draws = () => page.evaluate(() => window.__draws);
+  // Wheels 20 ticks, counting the draws they cause.
+  const wheelDraws = async () => {
+    // The pointer's first move over the page draws once (R3F's hit test): not
+    // what is measured here.
+    await page.mouse.move(40, 400);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => (window.__draws = 0));
+    for (let i = 0; i < 20; i++) {
+      await page.mouse.wheel(0, 40);
+      await page.waitForTimeout(60);
+    }
+    await page.waitForTimeout(400);
+    return draws();
+  };
+  // Jumps to the top of a section (instantly) and waits for the scroll to
+  // rest there: Lenis may still be gliding to an earlier wheel's target.
+  const jump = async (id) => {
+    const top = () => page.evaluate((i) => (i ? Math.round(document.getElementById(i).getBoundingClientRect().top + window.scrollY) : 0), id);
+    await page.waitForTimeout(1500);
+    await page.evaluate((t) => window.scrollTo({ top: t, behavior: "instant" }), await top());
+    await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - (await top())), { timeout: 5000 }).toBeLessThan(3);
+    await page.waitForTimeout(1200);
+  };
+  // The Lens and the Timeline first (the hero's exit has landed by the jump).
+  const quiet = {};
+  for (const id of ["lens", "timeline"]) {
+    await jump(id);
+    quiet[id] = await wheelDraws();
+  }
+  // The hero: scrolling it redraws (the headset's draw-on follows the scroll).
+  await jump(null);
+  const atHero = await wheelDraws();
+  expect(atHero, "draws at the hero").toBeGreaterThan(0);
+  console.log(`[${info.project.name}] draws: hero ${atHero}, lens ${quiet.lens}, timeline ${quiet.timeline}`);
+  expect(quiet.lens, "draws at #lens").toBe(0);
+  expect(quiet.timeline, "draws at #timeline").toBe(0);
+  if (info.project.name === "desktop") {
+    await jump("work");
+    expect(await wheelDraws(), "draws at the arc").toBeGreaterThan(0);
+  }
 });

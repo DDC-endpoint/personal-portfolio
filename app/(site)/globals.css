@@ -655,6 +655,8 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 [data-hero-card] { opacity: 0; }
 [data-hero][data-exit] [data-hero-exit] {
   position: fixed;
+  /* The travelling layer is only a picture: it never takes About's clicks. */
+  pointer-events: none;
   left: var(--exit-x);
   top: var(--exit-y);
   right: auto;
