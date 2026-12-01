@@ -324,7 +324,16 @@ test.describe("desktop", () => {
     expect(errors).toEqual([]);
     // A click with no movement follows the link (the case study's own page is
     // not under test here, so errors are checked before it).
-    const first = await links(page).nth(1).boundingBox();
+    // Wait for the deck to settle on card 02 first: clicked mid-snap, the
+    // (now smaller, R6) card can slide out from under the pointer.
+    let first = await links(page).nth(1).boundingBox();
+    await expect
+      .poll(async () => {
+        const prev = first;
+        first = await links(page).nth(1).boundingBox();
+        return Math.abs(first.x - prev.x) + Math.abs(first.y - prev.y);
+      }, { intervals: [150] })
+      .toBeLessThan(0.5);
     await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[1].slug}$`), { timeout: 10_000 });
   });
