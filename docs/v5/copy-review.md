@@ -4,7 +4,7 @@ For Damian. Part 1 lists every draft string the site shows, exactly as it reads 
 
 How to use it: say "ok" or give the new wording for each item. Lines marked **CONFIRM** are facts I read off the live sites or guessed; check that they are true.
 
-Counts: 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files.
+Counts (refreshed after the 2026-12-01 revisions R1–R11): 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files. The revisions added no new marked drafts and removed none: the one section that went, Home § 08 Contact, never carried a marker. They did add some new unmarked wording, listed under "New wording from the revisions" in Part 1.
 
 ---
 
@@ -12,16 +12,16 @@ Counts: 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files.
 
 ### Home
 
-**Hero lede** (`components/Hero.jsx:150`)
+**Hero lede** (`components/Hero.jsx:171`)
 
 > Creative technologist · Colombo
 
-**Hero status line and HUD** (`lib/site.js:37-44`, not marked as a draft, but it is new in V5)
+**Hero status line and HUD** (`lib/site.js:33-40`, not marked as a draft, but it is new in V5)
 
 > Online · Building websites
 > P1 · Level 2 · Year 2, BSc (Hons) Computer Science
 
-**§ 01 About, manifesto** (`components/About.jsx:31`)
+**§ 01 About, manifesto** (`components/About.jsx:64`)
 
 > I’m Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
 
@@ -32,7 +32,7 @@ Counts: 18 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 7 files.
 
 The first names the 3D scene, the second the list of frames.
 
-**§ 04 Selected Work, ai-studio card blurb** (`lib/projects.js:124`). It replaces "In the works · 2026".
+**§ 04 Selected Work, ai-studio card blurb** (`lib/projects.js:127`). It replaces "In the works · 2026".
 
 > A studio where a team drafts marketing posts with AI, refines them in plain words and keeps them in a shared library.
 
@@ -158,6 +158,17 @@ All eight carry the `COPY DRAFT` marker in `lib/caseStudies.js`. Each has a clie
 
 No draft markers. Its sections and copy are settled.
 
+### New wording from the revisions (not marked as drafts)
+
+These strings are new in R1-R11. Say "ok" or give new wording, like the rest.
+
+- **Footer** (`components/Footer.jsx`), the contact home now that Home § 08 is gone: the large wordmark "Damian De Cruz"; the links Home, Work, Services, Privacy; the "Request CV" button; the email and "WhatsApp" side by side; LinkedIn, GitHub, Instagram, Discord; "© 2026"; "v:05". Every "Let's talk" scrolls here.
+- **Case-study pill** (`components/case/VisitLive.jsx`): "Visit live ↗".
+- **/services, offer groups** (`components/Services.jsx`): the labels "BUILD" (01–04) and "SEARCH & AI" (05–07). The seven offers' own text is unchanged.
+- **/services, How it works** (`components/services/HowItWorks.jsx`): the label "§ 02 — How it works". The four steps' wording is unchanged.
+- **Lens note card** (`components/lens/NoteBody.jsx`): the Instagram link is now a pill showing the handle "@nothing._.ddc ↗".
+- **Loader**: the count inside the blob, `001` to `100`, replaces "LOADING NNN%". The name and status words are the hero's.
+
 ### Counts per page
 
 | Page | COPY DRAFT | CONFIRM |
@@ -173,11 +184,28 @@ No draft markers. Its sections and copy are settled.
 
 ## Part 2: Design calls for Damian
 
+### New from the revisions (your approval)
+
+- **The signature on the About square.** It is designed, not yours: the word "Damian" in EMS Allure (a single-stroke conversion of the OFL font Allura; licence and sources in `CREDITS.md`) with a rising underline flourish, drawn in electric blue over the square card as you scroll. Your real signature was never opened, copied or traced. Do you approve it, or want a different font or flourish? Doubts I saw: the halo gives a slight outlined feel, the letter spacing reads loose ("Dam ia n"), and on phones the card is 60% of the width with a line about 2 px thick. The photo also passes over "Notes on the maker" mid-exit.
+- **The removed Home Contact.** Home § 08 "Got something in mind?" is gone. The footer card carries the email and WhatsApp, and every "Let's talk" scrolls to it. Is that enough, or should Home keep its own contact block?
+- **The new hero crop.** Head and shoulders, cut at the chest, headset about 1.4× bigger, clean cut-out edge (a short fade only at the bottom). On desktop the name row sits beside the face because the shoulders are narrower at this crop. On phones there is about 120 px of headroom above the head, and a short straight cut at the bottom corners inside the fade. Keep, or adjust the crop?
+- **Dark theme.** The page is `#06142A` with raised surfaces one step lighter. The dark footer card's links hover to electric `#3B82F6` on mist at 3.78:1 (hover only). Accept, or change the hover colour?
+- **Dark-theme "Visit live" pill.** It uses navy text (`#06142A` on `#3B82F6`, 5.00:1) because white would be 3.68:1. The spec said white. Keep the navy text?
+- **Cursor mist.** Strength is `MIST.alpha` 0.04 in `lib/mist.js`, set by measurement to about half the hero's trail. More, less, or as is? It also tints faintly over images and pinned frames.
+- **Text effects.** One effect per font: serif wipes, mono decodes. Manrope body text (FAQ answers) keeps its decode, since the rule covers serif and mono only. Should body text stay still too? The reload loader shows no count (the spec says the reload is otherwise unchanged). Fine?
+- **Selected Work arc.** With the smaller 16:10 cards the arc has a lot of empty space above and below, and the side spacing (radius, step, side scale in `lib/arc.js`) may want tuning. Tighten it?
+- **Lens strip.** One side is empty at the start and end of the pin (the first and last frame centre, as specced). Captions show only for the centre frame and its neighbours. Edge frames fade to a faint ghost as they turn away, a new look needed to hide back-facing frames. Keep all of this?
+- **Case-study framing.** At 390 px the tilted mosaic's address pills show only an ellipsis (frames about 130 px wide). Personal-dashboard's two mosaic frames show the same address. Acceptable, or give them real anchors?
+- **/services Recent Work.** Where did you see the overlap (page, width, scroll point)? It may have been the old navy chapter switch (gone with R1) or the old sticky "How it works" label (replaced in R11). Row 01 (This Portfolio) still uses the old V3 screenshot with the ASCII portrait, and so does its card on /portfolio. Re-shoot it?
+- **/services offer cards.** Seven offers as 4 + 3 in a three-column grid leave card 04 alone on its row. Rebalance (for example 3 + 4, or two columns)? Does the Lens Instagram pill look right?
+- **Service card text.** It appears with its card (staggered rise) and has no per-card wipe or decode, as you chose. Fine?
+- **Next 16.4.3 security advisory.** `next dev` shows one; upgrade Next before launch. (A reminder, not a design call.)
+
 ### Hero
 
 - Below 1024 px the hero stacks, so tablets get the phone layout. Keep that, or move the break lower?
 - At a 900×600 window the name falls just below the fold. Fine, or tighten the layout for short screens?
-- The phone photo fills 58% of the screen (the spec said about 55%). On phones the lede sits above the XP bar. The lede and XP row sit inside the HUD brackets, 20 px right of the name's edge. Keep all of this, or adjust?
+- On phones the lede sits above the XP bar, and the lede and XP row sit inside the HUD brackets, 20 px right of the name's edge. The photo now rises in from below the screen on arrival. Keep all of this, or adjust?
 - The hero lede wording is a draft (Part 1).
 
 ### Headset (the 3D scene)
@@ -194,9 +222,9 @@ No draft markers. Its sections and copy are settled.
 - Clicking a side card opens it directly. Keep that, or should the first click bring it to the centre?
 - The tuned shelf is radius 5.5 at 22° per card (the plan said 9 and 16°). Keep the tuned values?
 - On weak phones (the lite tier), card clicks use the curtain, not the zoom. Fine?
-- Weak devices and the Lens (updated after the final review). The layout is now decided once per page load from quick device checks (memory, cores, width, reduced motion, WebGL); the speed probe can only switch the 3D off. So a weak device that passes the quick checks keeps the flat collage and never gets the photo grid. That includes every iPhone, since Safari reports no memory figure. The design said weak devices get the grid. Options:
+- Weak devices (updated after the final review). The layout is decided once per page load from quick device checks (memory, cores, width, reduced motion, WebGL); the speed probe can only switch the 3D off. A weak device that passes the quick checks therefore keeps the 3D layouts (the arc and the Lens curve), and that includes every iPhone, since Safari reports no memory figure. The design said weak devices get the flat versions. Options:
   - (a) keep it as it is;
-  - (b) swap to the grid while the Lens is still off screen;
+  - (b) swap to the flat version while the section is still off screen;
   - (c) run the speed probe under the first-load curtain, so it can still choose the layout.
 
 ### Timeline
@@ -206,17 +234,17 @@ No draft markers. Its sections and copy are settled.
 
 ### Lens
 
-- Phones show 6 photos while the note card says "10 frames". Change the card's wording, or show all 10 on phones?
+- (Closed by R7: phones now get the same ten photos as a flat strip, so the note card's "10 frames" is true everywhere.)
 
 ### Portfolio and case studies
 
-- The case-study title overlaps the hero shot: the lower part of the letters sits on the photo with an ivory glow. Add a stronger scrim, or keep it?
+- R8 re-framed the case-study title and hero shot (in the visual checks the title now sits above the shot). Does the new framing read right to you?
 - ai-studio: confirm the client label ("Personal project") and the stack, and the card blurb.
 - Your own sites: Kahatagaha's mobile index has no side padding (you can see it in its phone shot). The dashboard shots freeze one day's AI headlines. Fix the sites, or re-shoot later?
 
 ### Footer
 
-- The footer dropped "Trading as DDC Web Services" and "Made by hand, in Colombo.", following the approved sketch. The trading name is still on /services, /privacy and in the site's search data. The wordmark fills about 55% of the card's width. Is that "giant" enough, and do you want either line back?
+- The footer now follows the light/dark toggle and carries the contact links and WhatsApp. It has no "Trading as DDC Web Services" or "Made by hand, in Colombo." (the trading name is still on /services, /privacy and in the site's search data). The wordmark fills about 55% of the card's width. Is that "giant" enough, and do you want either line back?
 
 ### Loader
 
@@ -224,6 +252,5 @@ No draft markers. Its sections and copy are settled.
 
 ### Other
 
-- Reduced motion: the chapter colour flips the whole page at once, treated as a still state. The alternative is no backdrop under reduced motion. Which do you want?
-- Backdrop pages lose LCD sub-pixel text smoothing. This shows only with reduced motion on low-DPI screens. Accept?
+- (Closed by R1: the chapter colour switching and its backdrop are gone, so the reduced-motion and sub-pixel-smoothing questions no longer apply.)
 - Custom cursor: see "Selected Work arc".
