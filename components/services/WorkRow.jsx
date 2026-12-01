@@ -18,13 +18,12 @@ import { shotsFor } from "@/lib/caseStudies";
 // the view-transition name (ZoomShot), as on /portfolio's cards. The text link
 // still visits the live site. The screenshot's link is a duplicate of it, so
 // it is hidden from keyboards and screen readers, and the text link is the
-// keyboard's stop. The frame tilts toward the cursor and lifts (TiltFrame; still with reduced motion and on touch). The text side
-// always shows. Reduced motion and no JS: the screenshot shows outright.
+// keyboard's stop. The frame tilts toward the cursor and lifts (TiltFrame;
+// still with reduced motion and on touch). The text side always shows. Reduced motion and no JS: the screenshot shows outright.
 
 export default function WorkRow({ project: p, index, linkNote }) {
   const blurbId = useId();
   const flip = index % 2 === 1;
-  const external = p.self ? {} : { target: "_blank", rel: "noopener noreferrer" };
 
   return (
     <article

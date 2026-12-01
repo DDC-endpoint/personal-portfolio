@@ -387,6 +387,21 @@ test.describe("recent work (desktop)", () => {
     await expect.poll(tf).toBe("none");
   });
 
+  test("a pointer that arrives and rests still tilts; pointerdown untilts at once", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const tilt = row.locator("[data-tilt]");
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(0, 0);
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.2); // one move: the enter
+    await expect.poll(() => tilt.evaluate((el) => getComputedStyle(el).transform)).toMatch(/^matrix3d/);
+    await page.mouse.down();
+    // no waiting: the computed transform is already untilted
+    expect(await tilt.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+    await page.mouse.up();
+  });
+
   test("reduced motion: the frame never tilts", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/services");

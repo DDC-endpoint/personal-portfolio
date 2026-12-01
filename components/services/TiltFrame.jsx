@@ -24,26 +24,53 @@ export default function TiltFrame({ end = false, children }) {
     let still = lists.some((m) => m.matches);
     let rect = null;
     let over = false;
+    let px = 0;
+    let py = 0;
+    let raf = 0;
     const measure = () => {
       rect = h.getBoundingClientRect();
+    };
+    const apply = () => {
+      const x = Math.max(-1, Math.min(1, ((px - rect.left) / rect.width) * 2 - 1));
+      const y = Math.max(-1, Math.min(1, ((py - rect.top) / rect.height) * 2 - 1));
+      b.style.transform = `perspective(1100px) translate3d(0, -${LIFT_PX}px, 0) rotateX(${(-y * MAX_DEG).toFixed(2)}deg) rotateY(${(x * MAX_DEG).toFixed(2)}deg)`;
     };
     const reset = () => {
       over = false;
       b.style.transform = "";
     };
-    const onEnter = () => {
+    const onEnter = (e) => {
       if (still) return;
       over = true;
+      b.style.transition = ""; // back to the CSS ease after a pointerdown
+      px = e.clientX;
+      py = e.clientY;
       measure();
+      apply(); // at rest: a pointer that arrives and stays still gets the lift and tilt
     };
     const onMove = (e) => {
       if (still || !over || !rect) return;
-      const x = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
-      const y = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
-      b.style.transform = `perspective(1100px) translate3d(0, -${LIFT_PX}px, 0) rotateX(${(-y * MAX_DEG).toFixed(2)}deg) rotateY(${(x * MAX_DEG).toFixed(2)}deg)`;
+      px = e.clientX;
+      py = e.clientY;
+      apply();
     };
+    const onDown = () => {
+      // The click's zoom snapshots the frame a moment later: drop the tilt at once, with no ease.
+      over = false;
+      b.style.transition = "none";
+      b.style.transform = "";
+      void b.offsetWidth; // flush, so the untilted style is what the snapshot sees
+    };
+    // Scrolling moves the frame under a still pointer: re-measure once per frame
+    // and re-aim from the last pointer position.
     const onScrollOrResize = () => {
-      if (over) measure();
+      if (!over || raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (!over) return;
+        measure();
+        apply();
+      });
     };
     const onChange = () => {
       still = lists.some((m) => m.matches);
@@ -52,7 +79,7 @@ export default function TiltFrame({ end = false, children }) {
     h.addEventListener("pointerenter", onEnter);
     h.addEventListener("pointermove", onMove);
     h.addEventListener("pointerleave", reset);
-    h.addEventListener("pointerdown", reset); // the click's zoom snapshots an untilted frame
+    h.addEventListener("pointerdown", onDown);
     window.addEventListener("resize", onScrollOrResize);
     window.addEventListener("scroll", onScrollOrResize, { passive: true });
     lists.forEach((m) => m.addEventListener("change", onChange));
@@ -60,7 +87,8 @@ export default function TiltFrame({ end = false, children }) {
       h.removeEventListener("pointerenter", onEnter);
       h.removeEventListener("pointermove", onMove);
       h.removeEventListener("pointerleave", reset);
-      h.removeEventListener("pointerdown", reset);
+      h.removeEventListener("pointerdown", onDown);
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", onScrollOrResize);
       window.removeEventListener("scroll", onScrollOrResize);
       lists.forEach((m) => m.removeEventListener("change", onChange));
