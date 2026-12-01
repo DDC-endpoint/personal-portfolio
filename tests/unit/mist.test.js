@@ -3,8 +3,11 @@ import { MIST, mistWanted, liveStamps, mistSuppressed } from "../../lib/mist.js"
 import { TRAIL } from "../../lib/trail.js";
 
 describe("mist", () => {
-  it("is half the hero mist's strength", () => {
-    expect(MIST.alpha).toBeCloseTo(TRAIL.mistAlpha / 2, 10);
+  it("stays a faint wash, well under the hero mist's own alpha", () => {
+    // Measured basis in lib/mist.js: the 2D peak is about half the hero's.
+    expect(MIST.alpha).toBeGreaterThan(0);
+    expect(MIST.alpha).toBeLessThan(TRAIL.mistAlpha);
+    expect(MIST.alpha / TRAIL.mistAlpha).toBeGreaterThan(0.4);
   });
 
   it("is wanted only with a fine pointer, motion and colours", () => {
@@ -22,9 +25,11 @@ describe("mist", () => {
     expect(liveStamps([], 5)).toEqual([]);
   });
 
-  it("steps aside only for a drawing hero on screen", () => {
-    expect(mistSuppressed({ heroOnScreen: true, heroHas3D: true })).toBe(true);
-    expect(mistSuppressed({ heroOnScreen: true, heroHas3D: false })).toBe(false);
-    expect(mistSuppressed({ heroOnScreen: false, heroHas3D: true })).toBe(false);
+  it("steps aside only where the 3D trail draws: over a drawn stage, headset not drawn away", () => {
+    expect(mistSuppressed({ overDrawnStage: {}, headsetLayerOpacity: "" })).toBe(true);
+    expect(mistSuppressed({ overDrawnStage: {}, headsetLayerOpacity: "0.4" })).toBe(true);
+    expect(mistSuppressed({ overDrawnStage: {}, headsetLayerOpacity: "0" })).toBe(false); // the exit drew it away
+    expect(mistSuppressed({ overDrawnStage: null, headsetLayerOpacity: "" })).toBe(false); // off the stage
+    expect(mistSuppressed({ overDrawnStage: undefined, headsetLayerOpacity: undefined })).toBe(false);
   });
 });

@@ -1,15 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
 import { STALE_MS, radiusForSpeed, stampsBetween, fade } from "@/lib/trail";
 import { MIST, mistWanted, liveStamps, mistSuppressed } from "@/lib/mist";
 
 // The site-wide cursor mist: a faint electric trail behind the pointer, on
 // every page. A light 2D canvas (no three, no WebGL), mounted once by the
 // site layout (so the lab, a separate route group, never gets it). The hero's
-// own 3D trail keeps its job while it is drawing: the mist neither stamps nor
-// draws while the hero is on screen with a headset stage (data-headset), so
-// the two never stack.
+// own 3D trail keeps its job while it is drawing: the mist doesn't stamp while the pointer is over a drawn
+// stage whose headset isn't drawn away (lib/mist.js), so the two never stack
+// and leave no gap.
 //
 // Not mounted at all on touch (no fine hovering pointer), with reduced
 // motion or in forced colours, and it follows those settings live. One rAF
@@ -24,8 +23,11 @@ function allowed() {
 }
 
 // One soft blob in the theme's electric, drawn scaled for every stamp.
-function makeSprite() {
-  const rgb = getComputedStyle(document.documentElement).getPropertyValue("--c-electric").trim().split(/\s+/).join(",") || "37,99,235";
+function electricRgb() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--c-electric").trim().split(/\s+/).join(",") || "37,99,235";
+}
+
+function makeSprite(rgb) {
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const g = c.getContext("2d");
@@ -41,8 +43,6 @@ function makeSprite() {
 export default function CursorMist() {
   const [on, setOn] = useState(false);
   const canvasRef = useRef(null);
-  const watchRef = useRef(null);
-  const pathname = usePathname();
 
   // Whether the mist exists: the three media checks, live.
   useEffect(() => {
@@ -57,40 +57,26 @@ export default function CursorMist() {
     const canvas = canvasRef.current;
     if (!on || !canvas) return;
     const ctx = canvas.getContext("2d");
-    let sprite = makeSprite();
+    let rgb = electricRgb();
+    let sprite = makeSprite(rgb);
     let w = 0;
     let h = 0;
     const size = () => {
       w = window.innerWidth;
       h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, MIST.dprCap, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, MIST.dprCap);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     };
     size();
 
-    // The hero's visibility, by observer (no per-frame layout reads). It is
-    // looked up again at pointer time, so a page change finds its own hero;
-    // the headset stage is a DOM query at pointer time, not per frame.
-    let hero = null;
-    let heroOn = false;
-    let io = null;
-    const watchHero = () => {
-      const el = document.querySelector("[data-hero]");
-      if (el === hero) return;
-      io?.disconnect();
-      hero = el;
-      heroOn = false;
-      if (!el) return;
-      io = new IntersectionObserver((es) => (heroOn = es[es.length - 1].isIntersecting));
-      io.observe(el);
-    };
-    watchRef.current = watchHero;
-    watchHero();
-    const suppressed = () => {
-      watchHero();
-      return mistSuppressed({ heroOnScreen: heroOn, heroHas3D: Boolean(hero?.querySelector("[data-headset]")) });
+    // The hero's 3D trail owns the pointer over a drawn stage (lib/mist.js):
+    // read from the event's target and two attributes, no layout reads.
+    const suppressed = (target) => {
+      const stage = target instanceof Element ? target.closest("[data-hero-stage][data-headset='drawn']") : null;
+      const layer = stage?.querySelector("[data-hero-headset]");
+      return mistSuppressed({ overDrawnStage: stage, headsetLayerOpacity: layer?.style.opacity });
     };
 
     let stamps = [];
@@ -115,7 +101,7 @@ export default function CursorMist() {
       if (e.pointerType === "touch") return;
       // rAF and pointer timestamps share one clock (performance.now).
       const now = performance.now();
-      if (suppressed()) {
+      if (suppressed(e.target)) {
         last = null;
         return;
       }
@@ -137,25 +123,25 @@ export default function CursorMist() {
     const onLeave = () => (last = null);
 
     // The theme's electric changes with the theme class.
-    const mo = new MutationObserver(() => (sprite = makeSprite()));
+    const mo = new MutationObserver(() => {
+      const now = electricRgb();
+      if (now === rgb) return; // Lenis and others toggle classes too
+      rgb = now;
+      sprite = makeSprite(rgb);
+    });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
 
     window.addEventListener("pointermove", onMove, { passive: true });
     document.documentElement.addEventListener("pointerleave", onLeave, { passive: true });
     window.addEventListener("resize", size, { passive: true });
     return () => {
-      watchRef.current = null;
       cancelAnimationFrame(raf);
-      io?.disconnect();
       mo.disconnect();
       window.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       window.removeEventListener("resize", size);
     };
   }, [on]);
-
-  // A page change brings its own hero (or none): watch it as soon as it is in.
-  useEffect(() => watchRef.current?.(), [pathname, on]);
 
   if (!on) return null;
   return (

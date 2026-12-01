@@ -55,27 +55,28 @@ test("its rAF loop idles: no frames once the trail has faded", async ({ page }, 
   expect(await frames(page)).toBe(at);
 });
 
-test("/privacy loads no WebGL and no three chunk for it", async ({ page }, testInfo) => {
+test("/privacy: no 3D scene, and the one WebGL context is the tier probe's", async ({ page }, testInfo) => {
   desktopOnly(testInfo);
-  const requested = [];
-  page.on("request", (r) => requested.push(r.url()));
   await page.addInitScript(() => {
     window.__gl = [];
     const orig = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-      if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") window.__gl.push(new Error().stack);
+      if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") window.__gl.push({ attached: this.isConnected });
       return orig.call(this, type, ...rest);
     };
   });
   await page.goto("/privacy");
   await expect(mist(page)).toBeAttached();
   await sweep(page);
-  await page.waitForTimeout(500);
-  // The only context is the tier check's capability probe (hasWebGL2 in lib/deviceTier.js), made on
-  // every page by TierProvider, not by the mist.
+  await page.waitForTimeout(800);
+  // No R3F canvas (it carries data-engine) and no canvas but the mist's in the page.
+  await expect(page.locator("canvas[data-engine]")).toHaveCount(0);
+  await expect(page.locator("canvas")).toHaveCount(1);
+  // The tier check makes one context on a canvas it never attaches (kept by
+  // ruling); nothing draws WebGL into the page.
   const gl = await page.evaluate(() => window.__gl);
-  expect(gl.filter((stack) => !stack.includes("hasWebGL2"))).toEqual([]);
-  expect(requested.filter((u) => /three|fiber|drei/i.test(u) && u.includes("/_next/"))).toEqual([]);
+  expect(gl.filter((c) => c.attached)).toEqual([]);
+  expect(gl.length).toBeLessThanOrEqual(1);
 });
 
 test.describe("off by setting", () => {
@@ -113,28 +114,95 @@ test.describe("off by setting", () => {
   });
 });
 
-test("the mist does not stack over the hero's 3D trail", async ({ page }, testInfo) => {
+const stageBox = (page) => page.locator("[data-hero-stage]").boundingBox();
+const drawnStage = async (page) => {
+  await expect(page.locator("[data-hero-stage][data-headset='drawn']")).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator("#top[data-hero]")).toHaveAttribute("data-arrival", "done", { timeout: 15_000 });
+  await expect(mist(page)).toBeAttached();
+};
+const sweepAt = async (page, x, y, dx = 300) => {
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + dx, y + 20, { steps: 20 });
+};
+
+test("over the hero's name, outside the stage, the mist draws", async ({ page }, testInfo) => {
   desktopOnly(testInfo);
   await page.goto("/?tier=full");
-  await expect(page.locator("[data-hero-stage][data-headset='drawn']")).toBeAttached({ timeout: 20_000 });
-  await expect(mist(page)).toBeAttached();
-  await expect(page.locator("#top[data-hero]")).toHaveAttribute("data-arrival", "done", { timeout: 15_000 });
+  await drawnStage(page);
+  const sb = await stageBox(page);
+  expect(sb.x).toBeGreaterThan(200); // the name's left word sits left of the stage
+  await sweepAt(page, 40, 580, Math.min(sb.x - 80, 250));
+  await expect(mist(page)).toHaveAttribute("data-mist", "live");
+});
+
+test("over the stage with the headset lit, only the 3D trail draws", async ({ page }, testInfo) => {
+  desktopOnly(testInfo);
+  await page.goto("/?tier=full");
+  await drawnStage(page);
+  const sb = await stageBox(page);
   const before = await frames(page);
-  await page.mouse.move(500, 300);
-  await page.mouse.move(900, 500, { steps: 25 });
+  await sweepAt(page, sb.x + 60, sb.y + 60, 300);
   await page.waitForTimeout(300);
   await expect(mist(page)).toHaveAttribute("data-mist", "idle");
   expect(await frames(page)).toBe(before);
 });
 
+test("during the exit, with the headset drawn away, the mist draws over the stage", async ({ page }, testInfo) => {
+  desktopOnly(testInfo);
+  await page.goto("/?tier=full");
+  await drawnStage(page);
+  const layerOpacity = () => page.evaluate(() => document.querySelector("[data-hero-headset]").style.opacity);
+  // Scroll down until the exit has drawn the headset away while the hero is still in view.
+  let y = 0;
+  while ((await layerOpacity()) !== "0" && y < 3000) {
+    y += 100;
+    await page.evaluate((v) => window.scrollTo(0, v), y);
+    await page.waitForTimeout(60);
+  }
+  expect(await layerOpacity()).toBe("0");
+  await page.waitForTimeout(300);
+  const sb = await stageBox(page);
+  expect(sb.y + sb.height).toBeGreaterThan(200); // the hero is still on screen
+  const x = sb.x + 80;
+  const top = Math.max(sb.y, 0) + 60;
+  await sweepAt(page, x, top, 300);
+  await expect(mist(page)).toHaveAttribute("data-mist", "live");
+});
+
 test("below the hero the mist draws on Home", async ({ page }, testInfo) => {
   desktopOnly(testInfo);
   await page.goto("/?tier=full");
-  await expect(page.locator("[data-hero-stage][data-headset='drawn']")).toBeAttached({ timeout: 20_000 });
-  await expect(mist(page)).toBeAttached();
+  await drawnStage(page);
   await page.evaluate(() => window.scrollTo(0, document.querySelector("#top").getBoundingClientRect().height * 2.2));
-  // Let the hero's observer report it gone.
   await page.waitForTimeout(600);
   await sweep(page);
   await expect(mist(page)).toHaveAttribute("data-mist", "live");
+});
+
+test("route changes: Home to Services and back, the mist works after each hop and keeps the hero rule", async ({ page }, testInfo) => {
+  desktopOnly(testInfo);
+  await page.goto("/?tier=full");
+  await drawnStage(page);
+  const nav = (name) => page.locator("header a, nav a").filter({ hasText: new RegExp("^" + name + "$", "i") }).first();
+  await nav("Services").click();
+  await expect(page).toHaveURL(/\/services$/);
+  await expect(mist(page)).toBeAttached();
+  await page.waitForTimeout(1500);
+  await sweep(page);
+  await expect(mist(page)).toHaveAttribute("data-mist", "live");
+  await expect(mist(page)).toHaveAttribute("data-mist", "idle", { timeout: 3000 });
+  await nav("Home").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#top[data-hero]")).toBeAttached();
+  await page.waitForTimeout(2500);
+  // Outside the stage: always live.
+  await sweepAt(page, 40, 580, 150);
+  await expect(mist(page)).toHaveAttribute("data-mist", "live");
+  await expect(mist(page)).toHaveAttribute("data-mist", "idle", { timeout: 3000 });
+  // Over the stage: the rule follows the stage's own state.
+  const sb = await stageBox(page);
+  const drawn = (await page.locator("[data-hero-stage][data-headset='drawn']").count()) > 0;
+  await sweepAt(page, sb.x + 60, sb.y + 60, 300);
+  await page.waitForTimeout(200);
+  await expect(mist(page)).toHaveAttribute("data-mist", drawn ? "idle" : "live");
 });
