@@ -5,6 +5,7 @@ import { PerspectiveCamera } from "@react-three/drei";
 import { Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
+import { FINE_HOVER } from "@/lib/motion";
 import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
 import { buildHeadset, tokenRgb } from "./headsetMaterials";
 import useTrailMask from "./useTrailMask";
@@ -22,8 +23,14 @@ import useTrailMask from "./useTrailMask";
 // for frames only while the draw runs, a scan passes or the trail is alive
 // (and the stage is on screen and the headset not drawn away by the scroll's
 // exit); otherwise the canvas rests. Once the in-game layer is warm the ghost
-// laps the headset for good, so the hero then animates for as long as it's
-// on screen; off screen, or drawn away, it stops.
+// laps the headset for good on touch and no-hover devices, so the hero then
+// animates for as long as it's on screen; off screen, or drawn away, it
+// stops. With a fine hovering pointer (lib/motion.js → FINE_HOVER) there is
+// no ghost (Damian, 2026-12-02: "on desktop remove the auto hover animation
+// on the headset. only leave it on mobile"): only the visitor's own pointer
+// paints the in-game headset, and once the draw-on and the scan rest the
+// canvas does too. The class is read on load and again whenever the media
+// query changes.
 //
 // When the draw starts: on "ddc:hero-drawn" (components/hero/
 // useHeroArrival.js), or at once if the hero already carries
@@ -82,6 +89,18 @@ export default function HeadsetScene({ stageRef, exit }) {
     if (headset && trail.texture) headset.uniforms.uTrail.value = trail.texture;
   }, [headset, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
+  // Whether the ghost laps on its own: not with a fine hovering pointer.
+  const autoGhost = useRef(!window.matchMedia(FINE_HOVER).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(FINE_HOVER);
+    const sync = () => {
+      autoGhost.current = !mq.matches;
+      invalidate();
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, [invalidate]);
   // The draw and scan clocks (performance.now() ms), read each frame.
   const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false, base3d: null, box: { x: 0, y: 0, w: 0, h: 0 } });
 
@@ -241,12 +260,13 @@ export default function HeadsetScene({ stageRef, exit }) {
     const away = (exit?.current.draw ?? 1) <= 0;
     if (away) clearTimeout(c.wake);
 
-    // The trail: the pointer, the ghost (once the light is baked; it laps
-    // the headset's own box on screen) and taps. Never while the exit has
+    // The trail: the pointer, the ghost (touch and no-hover devices only,
+    // once the light is baked; it laps the headset's own box on screen) and
+    // taps. Never while the exit has
     // drawn the headset away: the photo is on its way to About's card then,
     // and the in-game layer must not ride along.
     if (trail.texture) {
-      const ghostOk = flags.ghost && stage.hasAttribute("data-headset-warm");
+      const ghostOk = flags.ghost && autoGhost.current && stage.hasAttribute("data-headset-warm");
       const ghostBox = ghostOk ? headsetBox(headset, state.camera, rect.width, rect.height, c.box) : null;
       const lit = trail.step(now, { onScreen: c.onScreen && !away, ghostOk, ghostBox }) && (exit?.current.draw ?? 1) > 0;
       if (lit !== c.game) {

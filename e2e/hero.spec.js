@@ -530,13 +530,15 @@ test.describe("the headset", () => {
     expect(await page.evaluate(() => window.__draws.length)).toBe(n);
   };
 
-  // Render on demand: with no ghost (?ghost=0), draw calls only during the
-  // draw and each scan's sweep; none in the scan's rest, and none at all off
-  // screen. Only the stage canvas's own draws count.
-  test("renders on demand: idle in the scan's rest and off screen (no ghost)", async ({ page }) => {
+  // Render on demand: with no ghost, draw calls only during the draw and
+  // each scan's sweep; none in the scan's rest, and none at all off screen.
+  // Only the stage canvas's own draws count. A desktop (a fine hovering
+  // pointer) has no ghost at all (Damian, 2026-12-02), so it's measured as
+  // it ships; a phone's ghost laps all the time, so ?ghost=0 takes it out.
+  test("renders on demand: idle in the scan's rest and off screen (desktop: no ghost)", async ({ page }, info) => {
     const errors = trackErrors(page);
     await countDraws(page);
-    await page.goto("/?tier=full&ghost=0");
+    await page.goto(info.project.name === "desktop" ? "/?tier=full" : "/?tier=full&ghost=0");
     await drawn(page);
     // The in-game layer is readied on idle after the draw (its light bake
     // draws too): measure a whole scan period after it, its sweep then its
@@ -554,11 +556,12 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
-  // The ghost laps the headset all the time once it's warm (Damian,
-  // 2026-12-01), so the hero draws on in the scan's rest too; off screen it
-  // stops, scan and ghost alike. (Drawn away by the exit, it stops too:
-  // e2e/stage.spec.js counts no draws past the landed hero.)
-  test("the ghost keeps the hero drawing on screen, through the scan's rest, and stops off screen", async ({ page }) => {
+  // On phones the ghost laps the headset all the time once it's warm
+  // (Damian, 2026-12-01), so the hero draws on in the scan's rest too; off
+  // screen it stops, scan and ghost alike. (Drawn away by the exit, it stops
+  // too: e2e/stage.spec.js counts no draws past the landed hero.)
+  test("phones: the ghost keeps the hero drawing on screen, through the scan's rest, and stops off screen", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile");
     const errors = trackErrors(page);
     await countDraws(page);
     await page.goto("/?tier=full");
@@ -638,13 +641,13 @@ test.describe("the headset", () => {
 
   // The trail (plan Task 14): the pointer paints the in-game headset in, a
   // resting pointer holds it open, and taps burst it open on phones.
-  // The pointer on its own: ?ghost=0 takes the ghost's lap out.
+  // The pointer (desktop has no ghost, so it's the pointer on its own).
   test("desktop: the pointer reveals the in-game headset, and a resting pointer holds it", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop");
     const errors = trackErrors(page);
     // Count the stage canvas's draws; note the draw's end (the scan's clock).
     await countDraws(page);
-    await page.goto("/?tier=full&ghost=0");
+    await page.goto("/?tier=full");
     await arrived(page);
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
     const bb = await page.locator("[data-hero-stage]").boundingBox();
@@ -750,9 +753,11 @@ test.describe("the headset", () => {
     });
   }
 
-  // The ghost (Damian, 2026-12-01): it laps the whole headset all the time,
-  // the pointer on the photo doesn't stop it, leaving the photo doesn't
-  // restart it, and it lights the headset's own shape, never the stage box.
+  // The ghost, phones and other touch or no-hover devices only (Damian,
+  // 2026-12-01 and 2026-12-02): it laps the whole headset all the time, a
+  // pointer on the photo doesn't stop it, leaving the photo doesn't restart
+  // it, and it lights the headset's own shape, never the stage box. A
+  // desktop has none.
   // Read from the canvas alone (the page hidden and see-through): the
   // in-game shell is its opaque, near-black, colourless pixels (the
   // wireframe is faint ink or electric). Pointer events are sent to the stage
@@ -787,7 +792,7 @@ test.describe("the headset", () => {
           }
         }
       }
-      return { n, x: n ? sx / n / W : null, y: n ? sy / n / H : null, top: y0 / H, bottom: y1 / H };
+      return { n, x: n ? sx / n / W : null, y: n ? sy / n / H : null, top: y0 / H, bottom: y1 / H, lit: n > Math.max(40, W * H * 0.0003) };
     };
     return { pointer, canvasShot, shell };
   };
@@ -798,8 +803,19 @@ test.describe("the headset", () => {
     await canvasOnly(page);
   };
 
-  test("desktop: the ghost plays with the pointer on the photo and doesn't restart when it leaves", async ({ page }, info) => {
+  test("desktop: no ghost: with no pointer the in-game headset never shows", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop");
+    const errors = trackErrors(page);
+    await ready(page);
+    const { canvasShot, shell } = ghost(page);
+    // More than a phone's lap: not one shell pixel.
+    const t0 = Date.now();
+    while (Date.now() - t0 < (TRAIL.loopS + 0.5) * 1000) expect(shell(await canvasShot()).n).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("phones: the ghost plays with a pointer on the photo and doesn't restart when it leaves", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile");
     const errors = trackErrors(page);
     await ready(page);
     const { pointer, canvasShot, shell } = ghost(page);
@@ -811,9 +827,9 @@ test.describe("the headset", () => {
     const t0 = Date.now();
     for (let i = 0; Date.now() - t0 < 1500; i++) {
       await pointer("pointermove", 0.05 + (i % 2) * 0.01, 0.95);
-      lit.push(shell(await canvasShot()).n);
+      lit.push(shell(await canvasShot()).lit);
     }
-    expect(Math.max(...lit), "the ghost lights the headset with the pointer on the photo").toBeGreaterThan(150);
+    expect(lit.some(Boolean), "the ghost lights the headset with the pointer on the photo").toBe(true);
     // In and out of the stage every quarter second, for a lap and a half.
     // The old ghost started over from its first point on every leave, so it
     // only ever lit the left cup; one that runs on goes all the way round.
@@ -826,7 +842,7 @@ test.describe("the headset", () => {
         await pointer("pointermove", 0.06, 0.95);
       }
       const s = shell(await canvasShot());
-      if (s.n > 150) seen.push(s);
+      if (s.lit) seen.push(s);
     }
     const xs = seen.map((s) => s.x), ys = seen.map((s) => s.y);
     expect(seen.length).toBeGreaterThan(4);
@@ -836,8 +852,8 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
-  test("desktop: the ghost covers the whole headset, top to bottom, and lights nothing off its shape", async ({ page }, info) => {
-    test.skip(info.project.name !== "desktop");
+  test("phones: the ghost covers the whole headset, top to bottom, and lights nothing off its shape", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile");
     const errors = trackErrors(page);
     // The headset's shape: the in-game layer held full (dev-only ?trail=1),
     // its clearly drawn pixels, grown by 3 px for the antialiased rim.
@@ -858,7 +874,7 @@ test.describe("the headset", () => {
       }
     }
     const full = shell(ref);
-    expect(full.n).toBeGreaterThan(2000);
+    expect(full.n).toBeGreaterThan(W * H * 0.004);
     // The ghost for a lap, with a pointer sweeping the stage, above the
     // headset and across it (the old trail misted the box all round both).
     await ready(page);

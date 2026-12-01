@@ -14,8 +14,9 @@ import { STALE_MS, TAP, TRAIL, fade, ghostPoint, radiusForSpeed, stampsBetween }
 //     over TRAIL.lifeS and widens with speed;
 //   - a held reveal (TRAIL.restR) under a pointer resting on the stage, which
 //     shrinks away when it leaves;
-//   - the ghost: a scripted lap round the whole headset (lib/trail.js →
-//     ghostPoint) every TRAIL.loopS, all the time, pointer or not. Its clock
+//   - the ghost (touch and no-hover devices only; HeadsetScene decides): a
+//     scripted lap round the whole headset (lib/trail.js → ghostPoint) every
+//     TRAIL.loopS, all the time, pointer or not. Its clock
 //     starts once and is never reset: the pointer coming, going or moving
 //     neither stops nor restarts it, the pointer's trail just adds to it.
 //     Off screen it pauses (no frames) and picks up where its clock is;
