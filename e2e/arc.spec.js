@@ -565,7 +565,9 @@ for (const theme of ["light", "dark"]) test(`Q4b: no headset silhouette over the
 // occluder and the wireframe draw again (the stage's data-headset-base).
 for (const theme of ["light", "dark"]) test(`Q4b: the headset draws again after a scroll down and back to the top (${theme})`, async ({ page }) => {
   await page.addInitScript((t) => localStorage.setItem("theme", t), theme);
-  await page.goto("/?tier=full");
+  // No ghost lap (phones run it nonstop): the stage must come to rest for a
+  // stable screenshot.
+  await page.goto("/?tier=full&ghost=0");
   await settle(page);
   const stage = page.locator("[data-hero-stage]");
   await expect(stage).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
