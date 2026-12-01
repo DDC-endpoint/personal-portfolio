@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
 
-// The theme switch floods the new theme out of the toggle through an ink-blot
-// mask (ThemeToggle + globals.css html.ink-switch). Reduced motion keeps the
-// plain cross-fade.
+// The theme switch is a CRT channel flick (ThemeToggle + globals.css
+// html.crt-switch): the old page collapses into a bright line, a frame of
+// static, then the new theme springs open. All View Transition pseudos, blue
+// and white only, 450 ms. Reduced motion is an instant cut.
 
-const NEW_ROOT = "::view-transition-new(root)";
+const PSEUDOS = ["::view-transition", "::view-transition-group(root)", "::view-transition-old(root)", "::view-transition-new(root)"];
 // From md the toggle is in the bar (revisions R1); on phones it's in the
 // menu, which this opens first if it's closed.
 const TOGGLE = /Switch to (dark|light) mode/;
@@ -20,97 +21,106 @@ async function toggle(page) {
 }
 const settle = (page) =>
   page.waitForFunction(() => document.querySelector("[data-curtain]")?.dataset.curtain === "idle", null, { timeout: 60_000 });
+// The flick's animations, by pseudo-element.
+const flick = (page) =>
+  page.evaluate(
+    (ps) =>
+      Object.fromEntries(
+        document
+          .getAnimations()
+          .filter((a) => ps.includes(a.effect?.pseudoElement))
+          .map((a) => [a.effect.pseudoElement, { name: a.animationName, ms: a.effect.getTiming().duration, kf: a.effect.getKeyframes() }])
+      ),
+    PSEUDOS
+  );
+const flickRunning = (page) =>
+  page.waitForFunction((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), "::view-transition-new(root)");
 
-test("the toggle floods the new theme in from the button, then cleans up", async ({ page }) => {
+test("the toggle plays the CRT flick (collapse, line, static, spring open), then cleans up", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
   await settle(page);
+  const children = await page.evaluate(() => document.documentElement.children.length);
 
   await (await toggle(page)).click();
-  await page.waitForFunction((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), NEW_ROOT);
-  const ink = await page.evaluate((p) => {
-    const a = document.getAnimations().find((a) => a.effect?.pseudoElement === p);
-    const kf = a.effect.getKeyframes();
-    const btn = [...document.querySelectorAll("button")].find((b) => /Switch to/.test(b.getAttribute("aria-label")) && b.getClientRects().length);
-    const r = btn.getBoundingClientRect();
-    return { from: kf[0].maskPosition, size: kf[0].maskSize, cx: r.left + r.width / 2, cy: r.top + r.height / 2, cls: document.documentElement.className };
-  }, NEW_ROOT);
-  expect(ink.size).toBe("0px 0px");
-  const [x, y] = ink.from.split(" ").map(parseFloat);
-  expect(Math.abs(x - ink.cx)).toBeLessThan(1);
-  expect(Math.abs(y - ink.cy)).toBeLessThan(1);
-  expect(ink.cls).toContain("ink-switch");
+  await flickRunning(page);
+  const f = await flick(page);
+  expect(await page.evaluate(() => document.documentElement.className)).toContain("crt-switch");
+  // All four parts run on the one 450 ms clock.
+  expect(Object.keys(f).sort()).toEqual([...PSEUDOS].sort());
+  for (const p of PSEUDOS) expect(f[p].ms).toBe(450);
+  const scaleY = (k) => {
+    const m = /scale\(([\d.]+)(?:,\s*([\d.]+))?\)/.exec(k.transform || "");
+    return m ? parseFloat(m[2] ?? m[1]) : null;
+  };
+  // The old page collapses to a line (scaleY ≤ 0.01) and goes white as it does.
+  const old = f["::view-transition-old(root)"].kf;
+  expect(Math.min(...old.map(scaleY).filter((v) => v !== null))).toBeLessThanOrEqual(0.01);
+  expect(old.some((k) => /contrast\(0\)/.test(k.filter))).toBe(true);
+  // The new one opens from the line and overshoots before it settles at 1.
+  const nu = f["::view-transition-new(root)"].kf;
+  const ys = nu.map(scaleY).filter((v) => v !== null);
+  expect(ys[0]).toBeLessThanOrEqual(0.01);
+  expect(Math.max(...ys)).toBeGreaterThan(1);
+  expect(ys.at(-1)).toBe(1);
+  // The line blooms (an electric glow on the group) and the static is a
+  // background on the tube behind the snapshots, shown only mid-flick.
+  expect(f["::view-transition-group(root)"].kf.some((k) => /drop-shadow/.test(k.filter))).toBe(true);
+  const tube = f["::view-transition"].kf;
+  expect(tube.some((k) => /url\(/.test(k.backgroundImage))).toBe(true);
+  expect(tube[0].backgroundImage).toBe("none");
+  expect(tube.at(-1).backgroundImage).toBe("none");
 
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
+  await expect(page.locator("html")).not.toHaveClass(/crt-switch/, { timeout: 4000 });
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("dark");
+  // Nothing left behind: no pseudo animations, no extra layers on <html>.
+  expect(Object.keys(await flick(page))).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.children.length)).toBe(children);
 
   await (await toggle(page)).click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
+  await expect(page.locator("html")).not.toHaveClass(/crt-switch/, { timeout: 4000 });
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
+  expect(Object.keys(await flick(page))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-// Q8: the flood's moving edge carries CRT scanlines and a thin red/blue split
-// for about 0.6s (an `.ink-edge` layer captured as its own view-transition
-// group above the root), then everything is removed.
-test("the flood's edge carries the scanline and split layer for about 0.6s, then is cleaned up", async ({ page }) => {
-  const errors = trackErrors(page);
+// Damian: no red anywhere, blue and white only. Every colour the flick paints
+// (the tube, the bloom, the scanlines, the static's SVG) has blue as its
+// largest channel or is a grey/white.
+test("the flick is blue and white only", async ({ page }) => {
   await page.goto("/");
   await settle(page);
-
   await (await toggle(page)).click();
-  await page.waitForFunction(() => document.querySelector(".ink-edge") && document.getAnimations().some((a) => a.effect?.target?.closest?.(".ink-edge")));
-  const edge = await page.evaluate(() => {
-    const el = document.querySelector(".ink-edge");
-    const anims = document.getAnimations().filter((a) => el.contains(a.effect?.target) || a.effect?.target === el);
-    const fade = anims.find((a) => a.effect.getKeyframes().some((k) => "opacity" in k));
-    const rings = [...el.querySelectorAll(".ink-edge-ring")];
-    return {
-      fadeMs: fade?.effect.getTiming().duration,
-      states: anims.map((a) => a.playState),
-      rings: rings.length,
-      red: getComputedStyle(el).getPropertyValue("--splash-red").trim(),
-      mask: getComputedStyle(el).maskImage,
-      group: getComputedStyle(el).viewTransitionName,
-    };
-  });
-  expect(edge.fadeMs).toBeGreaterThanOrEqual(500);
-  expect(edge.fadeMs).toBeLessThanOrEqual(700);
-  expect(edge.states).toContain("running");
-  expect(edge.rings).toBe(2);
-  expect(edge.red).toMatch(/^#[0-9a-f]{6}$/i);
-  expect(edge.mask).toContain("gradient");
-  expect(edge.group).toBe("ink-edge");
-  // The band rides the flood's edge in every frame: the electric ring's outer
-  // blot is the flood's own size, its inner one a fixed band smaller, and the
-  // red ring runs a little ahead.
-  const ride = await page.evaluate((p) => {
-    const kf = (a) => a.effect.getKeyframes();
-    const flood = kf(document.getAnimations().find((a) => a.effect?.pseudoElement === p));
-    const ring = (c) => kf(document.getAnimations().find((a) => a.effect?.target?.classList?.contains(`ink-edge-${c}`)));
-    const sizes = (k) => k.maskSize.split(",").map((s) => parseFloat(s));
-    return [10, 30, 50].map((i) => ({ flood: parseFloat(flood[i].maskSize), blue: sizes(ring("blue")[i]), red: sizes(ring("red")[i]) }));
-  }, NEW_ROOT);
-  for (const f of ride) {
-    expect(Math.abs(f.blue[0] - f.flood)).toBeLessThan(0.5);
-    expect(f.blue[0] - f.blue[1]).toBeGreaterThan(40);
-    expect(f.red[0]).toBeGreaterThan(f.blue[0]);
+  await flickRunning(page);
+  const colours = await page.evaluate((ps) => {
+    const text = [];
+    for (const a of document.getAnimations().filter((a) => ps.includes(a.effect?.pseudoElement))) text.push(JSON.stringify(a.effect.getKeyframes()));
+    text.push(getComputedStyle(document.documentElement, "::view-transition").backgroundColor);
+    text.push(decodeURIComponent(getComputedStyle(document.documentElement).getPropertyValue("--crt-noise")));
+    text.push(getComputedStyle(document.documentElement).getPropertyValue("--splash-red"));
+    const all = text.join(" ");
+    const rgb = [...all.matchAll(/rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/g)].map((m) => m.slice(1, 4).map(Number));
+    const hex = [...all.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)));
+    // The static's colour matrix: its R, G, B constants (white specks, blue cast).
+    const matrix = /values='([^']+)'/.exec(all)?.[1].split(/\s+/).map(Number);
+    return { list: [...rgb, ...hex], matrix: matrix && [matrix[4], matrix[9], matrix[14]], red: text.at(-1).trim() };
+  }, PSEUDOS);
+  expect(colours.red).toBe("");
+  expect(colours.list.length).toBeGreaterThan(3);
+  for (const [r, g, b] of colours.list) {
+    expect(r, `rgb(${r}, ${g}, ${b})`).toBeLessThanOrEqual(b);
+    expect(g, `rgb(${r}, ${g}, ${b})`).toBeLessThanOrEqual(b);
   }
-
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
-  expect(await page.locator(".ink-edge").count()).toBe(0);
-  const left = await page.evaluate(() => document.getAnimations().filter((a) => /ink-edge/.test(a.effect?.pseudoElement || "")).length);
-  expect(left).toBe(0);
-  expect(await page.evaluate(() => document.documentElement.className)).not.toContain("ink-");
-  expect(errors).toEqual([]);
+  const [r, g, b] = colours.matrix;
+  expect(r).toBeLessThanOrEqual(b);
+  expect(g).toBeLessThanOrEqual(b);
 });
 
-// No layout shift: the flood shows the new theme's snapshot beside the old
-// one, so any box that differs between themes steps along the wave's edge.
-// The Terminal's dark-only border once moved everything below it by 2px.
+// No layout shift: the new theme's page must sit exactly where the old one
+// did, or the flick opens onto a page that has stepped. The Terminal's
+// dark-only border once moved everything below it by 2px.
 test("switching theme moves no element", async ({ page }) => {
   await page.goto("/");
   await settle(page);
@@ -122,12 +132,87 @@ test("switching theme moves no element", async ({ page }) => {
       })
     );
   const light = await boxes();
-  await page.evaluate(() => document.documentElement.classList.add("ink-switch", "dark"));
+  await page.evaluate(() => document.documentElement.classList.add("crt-switch", "dark"));
   const dark = await boxes();
   expect(dark).toEqual(light);
 });
 
-test("a quick double click keeps ink-switch until the second flood finishes, then cleans everything up", async ({ page }) => {
+// Damian saw text "move" in a switch: frames showed the HUD reading
+// "ONLI8Y / Building websMGT9". That was the hero arrival's decode, still
+// running when the switch began. A switch now changes no text, and settles
+// any decode in flight before the old page is captured.
+test("no text changes during a switch", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  await page.waitForFunction(() => document.querySelector("[data-arrival]")?.dataset.arrival === "done", null, { timeout: 15_000 });
+  const btn = await toggle(page);
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate(() => {
+      const leaves = () =>
+        [...document.body.querySelectorAll("*")]
+          .filter((e) => !e.children.length && !["SCRIPT", "STYLE"].includes(e.tagName))
+          .map((e) => e.textContent);
+      const before = new Set(leaves());
+      window.__changed = [];
+      window.__mo = new MutationObserver(() => {
+        for (const t of leaves()) if (!before.has(t)) window.__changed.push(t);
+      });
+      window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await btn.click();
+    if (theme === "dark") await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    else await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await expect(page.locator("html")).not.toHaveClass(/crt-switch/, { timeout: 4000 });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => (window.__mo.disconnect(), window.__changed))).toEqual([]);
+  }
+});
+
+test("a switch settles a text decode in flight at once", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  // The HUD's arrival decode (hero, ~1.2 s after the reveal): switch while
+  // its labels are still noise.
+  const hud = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const labels = [...document.querySelectorAll("[data-hud-decode]")];
+        const real = labels.map((el) => el.textContent);
+        const hero = document.querySelector("[data-arrival]");
+        const tick = () => {
+          if (labels.some((el, i) => el.textContent !== real[i])) {
+            document.querySelector('header button[aria-label^="Switch to"]').click();
+            return resolve({ seen: true, now: labels.map((el) => el.textContent), real });
+          }
+          if (hero?.dataset.arrival === "done") return resolve({ seen: false });
+          requestAnimationFrame(tick);
+        };
+        tick();
+      })
+  );
+  expect(hud.seen).toBe(true);
+  expect(hud.now).toEqual(hud.real);
+  await page.waitForTimeout(700);
+  expect(await page.locator("[data-hud-decode]").allTextContents()).toEqual(hud.real);
+
+  // A link's hover/focus scramble (components/Scramble.jsx), mid-run.
+  const link = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const label = [...document.querySelectorAll("footer a span[aria-hidden]")].find((s) => s.textContent === "WhatsApp");
+        label.closest("a").focus({ preventScroll: true });
+        const tick = () => {
+          if (label.textContent === "WhatsApp") return requestAnimationFrame(tick);
+          document.querySelector('header button[aria-label^="Switch to"]').click();
+          resolve({ now: label.textContent, busy: label.hasAttribute("aria-busy") });
+        };
+        requestAnimationFrame(tick);
+      })
+  );
+  expect(link).toEqual({ now: "WhatsApp", busy: false });
+});
+
+test("a quick double click keeps crt-switch until the second flick finishes, then cleans everything up", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
   await settle(page);
@@ -148,32 +233,39 @@ test("a quick double click keeps ink-switch until the second flood finishes, the
 
   const btn = await toggle(page);
   await btn.click();
-  await page.waitForFunction(() => window.__finish.length === 1 && document.querySelector(".ink-edge"));
+  await page.waitForFunction(() => window.__finish.length === 1);
+  await flickRunning(page);
   await btn.click();
   await page.waitForFunction(() => window.__finish.length === 2);
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 
-  // The first transition finishing must not strip the class from the second flood.
+  // The first transition finishing must not strip the class from the second flick.
   await page.evaluate(() => window.__finish[0]());
   await page.waitForTimeout(150);
-  await expect(page.locator("html")).toHaveClass(/ink-switch/);
+  await expect(page.locator("html")).toHaveClass(/crt-switch/);
 
   // Only the latest transition's end clears it.
   await page.evaluate(() => window.__finish[1]());
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/);
-  expect(await page.locator(".ink-edge").count()).toBe(0);
+  await expect(page.locator("html")).not.toHaveClass(/crt-switch/);
+  await page.waitForTimeout(600);
+  expect(Object.keys(await flick(page))).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
   expect(errors).toEqual([]);
 });
 
-test("reduced motion switches without the flood", async ({ page }) => {
+test("reduced motion switches instantly, without the flick", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.waitForTimeout(1500);
-  await (await toggle(page)).click();
+  const btn = await toggle(page);
+  // The page's colours are final the moment the class flips: no fade.
+  const bg = await btn.evaluate((b) => {
+    b.click();
+    return getComputedStyle(document.body).backgroundColor;
+  });
+  expect(bg).toBe("rgb(6, 20, 42)");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const vt = await page.evaluate((p) => document.getAnimations().some((a) => a.effect?.pseudoElement === p), NEW_ROOT);
-  expect(vt).toBe(false);
-  expect(await page.locator(".ink-edge").count()).toBe(0);
-  await expect(page.locator("html")).not.toHaveClass(/ink-switch/);
+  expect(Object.keys(await flick(page))).toEqual([]);
+  await expect(page.locator("html")).not.toHaveClass(/crt-switch/);
+  await expect(page.locator("html")).not.toHaveClass(/theme-cut/);
 });

@@ -4,7 +4,7 @@ import { onReveal } from "@/lib/motion";
 import { ARRIVAL, EASE_CSS, FADE_S, RISE_EASE_CSS, lineWindow, riseFrom, timing } from "@/lib/heroArrival";
 import { EXIT, exitProgress } from "@/lib/heroExit";
 import { NAV_OFFSET } from "@/lib/scrollTarget";
-import { LABEL_MS, TICK_MS, scrambleText } from "@/lib/decode";
+import { LABEL_MS, THEME_SWITCH, TICK_MS, scrambleText } from "@/lib/decode";
 
 // Plays the hero's arrival (lib/heroArrival.js) once the curtain clears
 // (lib/motion.js → onReveal), on every arrival on Home.
@@ -42,6 +42,15 @@ export function useHeroArrival(ref) {
     let timers = [];
     let raf = 0;
     let live = true;
+    // A theme switch settles the HUD's decode (lib/decode.js → THEME_SWITCH):
+    // the labels go to their real text and a decode not yet started won't run.
+    let settled = false;
+    const settle = () => {
+      settled = true;
+      cancelAnimationFrame(raf);
+      for (const [el, text] of labels) el.textContent = text;
+    };
+    window.addEventListener(THEME_SWITCH, settle);
     // Animations let go to the scroll exit (name lines, HUD text): their
     // remaining time still counts toward "done" at the normal moment.
     const handed = new Map();
@@ -56,6 +65,7 @@ export function useHeroArrival(ref) {
 
     const stop = () => {
       unwatch();
+      window.removeEventListener(THEME_SWITCH, settle);
       for (const t of timers) clearTimeout(t);
       timers = [];
       cancelAnimationFrame(raf);
@@ -91,6 +101,7 @@ export function useHeroArrival(ref) {
 
     // The P1 tag and the status resolve out of noise (they're text).
     const decode = () => {
+      if (settled) return;
       const start = performance.now();
       let last = -Infinity;
       const step = (now) => {
