@@ -1,0 +1,128 @@
+import { test, expect } from "@playwright/test";
+
+// The image pass (2026-12-02): the project shots are <picture>s of sized
+// copies (components/Shot.jsx, lib/shots.js). Each one carries an AVIF source
+// and a WebP srcset; the copy the browser picks is never narrower than the
+// image is drawn (so it's never upscaled); the page's LCP image loads first
+// and everything below the fold loads lazily; and every image keeps its
+// width and height (no layout shift).
+
+const curtainIdle = (page) =>
+  page.waitForFunction(() => document.querySelector("[data-curtain]")?.dataset.curtain === "idle", null, { timeout: 30000 });
+
+// Down the whole page in steps, so every lazy image loads.
+async function scrollThrough(page) {
+  for (let i = 0; i < 200; i++) {
+    const done = await page.evaluate(() => {
+      const before = scrollY;
+      scrollBy({ top: innerHeight * 0.6, behavior: "instant" });
+      return scrollY === before;
+    });
+    // 250 ms a step: at 120 ms /services' phone rows are scrolled past
+    // before their lazy load starts (plain <img>s too).
+    await page.waitForTimeout(250);
+    if (done) break;
+  }
+}
+
+// Every shot <img> in a <picture>: what it picked and how wide it's drawn.
+const readShots = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("picture > img")].map((img) => {
+      const src = img.currentSrc;
+      // A sized copy names its width; else it's the original, the last
+      // width in the srcset (naturalWidth is density-corrected, so no use).
+      const m = /-(\d+)\.(avif|webp)$/.exec(src.split("?")[0]);
+      const last = Number(/(\d+)w$/.exec(img.getAttribute("srcset") ?? "")?.[1] ?? img.naturalWidth);
+      return {
+        alt: img.alt,
+        src,
+        avif: img.parentElement.querySelector('source[type="image/avif"]')?.getAttribute("srcset") ?? "",
+        srcset: img.getAttribute("srcset") ?? "",
+        intrinsic: m ? Number(m[1]) : last,
+        sizes: img.sizes,
+        vw: innerWidth,
+        complete: img.complete && img.naturalWidth > 0,
+        drawn: img.offsetWidth * devicePixelRatio,
+        width: img.getAttribute("width"),
+        height: img.getAttribute("height"),
+      };
+    })
+  );
+
+for (const path of ["/portfolio", "/work/aloys-travels", "/work/danella-de-cruz", "/services"]) {
+  test(`${path}: every shot is a sized <picture>, never upscaled`, async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto(path);
+    await curtainIdle(page);
+    await scrollThrough(page);
+    await page.waitForFunction(() => [...document.querySelectorAll("picture > img")].every((i) => i.complete));
+    const shots = await readShots(page);
+    expect(shots.length).toBeGreaterThan(2);
+    for (const s of shots) {
+      expect(s.avif, s.alt).toMatch(/\/projects\/sized\/[0-9a-f]{8}-\d+\.(avif|webp) \d+w/);
+      expect(s.srcset, s.alt).toMatch(/\/projects\/sized\/[0-9a-f]{8}-\d+\.webp \d+w/);
+      expect(s.complete, s.alt).toBe(true);
+      // The copy it picked is at least as wide as it's drawn, in device pixels.
+      expect(s.intrinsic, `${s.alt}: ${s.src} (${s.drawn} device px drawn, vw ${s.vw})`).toBeGreaterThanOrEqual(Math.floor(s.drawn));
+      expect(s.width && s.height, s.alt).toBeTruthy();
+    }
+  });
+}
+
+test("/portfolio: the first card is the LCP image, loaded first; later rows load lazily", async ({ page }) => {
+  await page.goto("/portfolio");
+  const imgs = page.locator("[data-work-card] img");
+  await expect(imgs.first()).toHaveAttribute("fetchpriority", "high");
+  await expect(imgs.first()).toHaveAttribute("loading", "eager");
+  for (const k of [1, 2]) {
+    await expect(imgs.nth(k)).toHaveAttribute("loading", "eager");
+    await expect(imgs.nth(k)).not.toHaveAttribute("fetchpriority", "high");
+  }
+  const n = await imgs.count();
+  for (let k = 3; k < n; k++) {
+    await expect(imgs.nth(k)).toHaveAttribute("loading", "lazy");
+    await expect(imgs.nth(k)).toHaveAttribute("decoding", "async");
+  }
+});
+
+test("a case study: the hero loads first; the media below it lazily", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  const hero = page.locator('img[data-zoom-target="aloys-travels"]');
+  await expect(hero).toHaveAttribute("fetchpriority", "high");
+  await expect(hero).toHaveAttribute("loading", "eager");
+  // The zoom's shared element is the hero's <picture>, a box of its own.
+  expect(await hero.evaluate((img) => img.parentElement.tagName + " " + getComputedStyle(img.parentElement).display)).toBe("PICTURE block");
+  const below = page.locator("[data-case-media] img, [data-more-projects] img");
+  expect(await below.count()).toBeGreaterThan(5);
+  for (const img of await below.all()) {
+    await expect(img).toHaveAttribute("loading", "lazy");
+    await expect(img).toHaveAttribute("decoding", "async");
+  }
+});
+
+test("/services: the rows' shots load lazily", async ({ page }) => {
+  await page.goto("/services");
+  const rows = page.locator("[data-row-frame] img");
+  expect(await rows.count()).toBeGreaterThan(2);
+  for (const img of await rows.all()) {
+    await expect(img).toHaveAttribute("loading", "lazy");
+    await expect(img).toHaveAttribute("decoding", "async");
+  }
+});
+
+test("hovering a card starts its case study's hero loading, at the hero's size", async ({ page, isMobile }) => {
+  test.skip(isMobile, "hover is desktop only");
+  await page.goto("/portfolio");
+  await curtainIdle(page);
+  const heroCopies = [];
+  page.on("request", (r) => /\/projects\/sized\//.test(r.url()) && heroCopies.push(r.url()));
+  await page.locator('[data-work-card][data-slug="aloys-travels"] a').hover();
+  await expect.poll(() => heroCopies.length).toBeGreaterThan(0);
+  // Then the case study's hero is that same file, already loaded.
+  const warmed = heroCopies.at(-1);
+  await page.locator('[data-work-card][data-slug="aloys-travels"] a').click();
+  const hero = page.locator('img[data-zoom-target="aloys-travels"]');
+  await expect(hero).toBeVisible();
+  await expect.poll(() => hero.evaluate((img) => img.currentSrc)).toBe(warmed);
+});

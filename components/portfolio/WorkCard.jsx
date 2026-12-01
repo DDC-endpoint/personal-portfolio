@@ -8,6 +8,8 @@ import { onReveal } from "@/lib/motion";
 import { whenInView } from "@/lib/inView";
 import ZoomLink, { ZoomCopy, ZoomShot } from "@/components/transition/ZoomLink";
 import { useArmed } from "@/components/transition/zoomState";
+import Shot from "@/components/Shot";
+import { SIZES } from "@/lib/shots";
 
 // One /portfolio card (docs/v5/design.md § 8). Grid: a full-bleed 8:5 shot (the shape of Home's arc cards)
 // (the case study's hero) under a navy veil with the title, categories and a
@@ -96,15 +98,22 @@ export default function WorkCard({ project: p, index }) {
         className="relative block focus-visible:outline-transparent!"
       >
         <div data-face="" className="relative aspect-[8/5] overflow-hidden bg-[#06142A]">
+          {/* The zoom's shared element is the <picture> (Shot), so it takes the
+              image's box and its hover zoom; the <img> fills it. The first row
+              (three on desktop) loads at once, the first card first: it's the
+              page's LCP. */}
           <ZoomShot slug={p.slug}>
-            <img
+            <Shot
               src={shotsFor(p.slug).hero}
+              sizes={SIZES.card}
+              pictureClassName="absolute inset-0 block transition-transform duration-700 ease-out group-hover:scale-[1.02] group-has-[a:focus-visible]:scale-[1.02]"
               alt={`${p.title} website, home page`}
               width={1440}
               height={900}
-              loading={index < 2 ? "eager" : "lazy"}
+              loading={index < 3 ? "eager" : "lazy"}
+              fetchPriority={index === 0 ? "high" : undefined}
               decoding="async"
-              className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.02] group-has-[a:focus-visible]:scale-[1.02]"
+              className="h-full w-full object-cover object-top"
             />
           </ZoomShot>
           <ZoomCopy slug={p.slug} className="absolute inset-0">

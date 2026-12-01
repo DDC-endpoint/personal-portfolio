@@ -3,6 +3,8 @@ import { useEffect, useRef } from "react";
 import { getLenis, onLenis } from "@/lib/lenis";
 import BrowserFrame from "@/components/projects/BrowserFrame";
 import Enter from "./Enter";
+import Shot from "@/components/Shot";
+import { SIZES } from "@/lib/shots";
 
 // The tilted mosaic of page shots (docs/v5/design.md § 9) inside ONE browser
 // window (three dots and the project's address, Q6; the shots carry no bars of
@@ -15,7 +17,9 @@ import Enter from "./Enter";
 const TILT = "rotateX(54deg) rotateZ(-16deg)";
 const DRIFT = 120; // px each way, across the mosaic's pass through the viewport
 
-export default function Mosaic({ shots, domain, title }) {
+// `sizes`: { src: sizes } for a tile whose page shows elsewhere on the page
+// too (CaseMedia), so both pick the same file; else SIZES.mosaic.
+export default function Mosaic({ shots, sizes = {}, domain, title }) {
   const frameRef = useRef(null);
   const gridRef = useRef(null);
 
@@ -80,8 +84,9 @@ export default function Mosaic({ shots, domain, title }) {
             >
               {shots.map((src, i) => (
                 <div key={src} className="relative aspect-[16/10] overflow-hidden rounded-md border border-rule bg-mist">
-                  <img
+                  <Shot
                     src={src}
+                    sizes={sizes[src] ?? SIZES.mosaic}
                     alt={`${title}, page ${i + 1}`}
                     width={1440}
                     height={900}

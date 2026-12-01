@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { shotsFor } from "@/lib/caseStudies";
+import { shotAtLeast } from "@/lib/shots";
 import { isLive } from "@/lib/projects";
 import UpcomingBuild from "./UpcomingBuild";
 
@@ -35,6 +36,9 @@ const W = 320;
 const H = 200;
 const GAP = 44; // clear of the cursor ring (36-60px)
 const EASE = 0.16;
+// The preview's shot: the smallest sized copy (lib/shots.js) at least its
+// box wide in device pixels, not the 1440 px original.
+const previewShot = (slug) => shotAtLeast(shotsFor(slug).hero, W * window.devicePixelRatio);
 
 export default function WorkList({ projects, reduced, ready, filter }) {
   const listRef = useRef(null);
@@ -106,7 +110,7 @@ function Preview({ listRef, reduced, filter }) {
       if (warm.length) return;
       for (const r of list.querySelectorAll("[data-row]:not([data-upcoming])")) {
         const im = new Image();
-        im.src = shotsFor(r.dataset.row).hero; // the URL the preview shows
+        im.src = previewShot(r.dataset.row); // the URL the preview shows
         warm.push(im);
       }
     };
@@ -155,7 +159,11 @@ function Preview({ listRef, reduced, filter }) {
         img.hidden = upcoming;
         const build = buildRef.current;
         if (build) build.hidden = !upcoming;
-        if (!upcoming) img.src = shotsFor(s).hero;
+        // data-shot names the project: the sized copy's URL carries a hash, not the slug.
+        if (!upcoming) {
+          img.src = previewShot(s);
+          img.dataset.shot = s;
+        }
         else if (build) build.querySelector("[data-build-note]").textContent = `loading… ${row.querySelector("[data-year]")?.textContent ?? ""} →`;
       }
       if (!shown) {

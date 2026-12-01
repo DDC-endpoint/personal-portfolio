@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ZOOM_TYPE, zoomName } from "@/lib/zoom";
 import { afterViewTransition, canZoom, getNav, takeLanding, useArmed } from "./zoomState";
+import { shotsFor } from "@/lib/caseStudies";
+import { SIZES, warmShot } from "@/lib/shots";
 
 // The card → case-study zoom (docs/v5/design.md § 5.4, plan Task 25): a
 // shared-element view transition, built on React's <ViewTransition> (Next 16
@@ -60,7 +62,13 @@ export function ZoomCopy({ slug, children, ...rest }) {
   );
 }
 
+// The case study's hero is a larger copy of the shot than a card's
+// (lib/shots.js): it starts loading as the pointer or focus reaches the card,
+// so the zoom lands on it already decoded, as when both were one file.
+const warmHero = (slug) => () => warmShot(shotsFor(slug).hero, SIZES.hero);
+
 export default function ZoomLink({ slug, href, children, ...rest }) {
+  const warm = warmHero(slug);
   const onNavigate = (e) => {
     const nav = getNav();
     if (!nav) return; // no page transition mounted: a plain client-side navigation
@@ -72,7 +80,7 @@ export default function ZoomLink({ slug, href, children, ...rest }) {
     if (!nav.zoom(href, slug)) e.preventDefault();
   };
   return (
-    <Link href={href} transitionTypes={TYPES} data-zoom={slug} onNavigate={onNavigate} {...rest}>
+    <Link href={href} transitionTypes={TYPES} data-zoom={slug} onNavigate={onNavigate} onPointerEnter={warm} onFocus={warm} onTouchStart={warm} {...rest}>
       {children}
     </Link>
   );

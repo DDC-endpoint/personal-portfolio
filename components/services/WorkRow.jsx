@@ -6,6 +6,8 @@ import VisitLive from "../case/VisitLive";
 import TiltFrame from "./TiltFrame";
 import ZoomLink, { ZoomShot } from "../transition/ZoomLink";
 import { shotsFor } from "@/lib/caseStudies";
+import { SIZES } from "@/lib/shots";
+import Shot from "../Shot";
 
 // One /services "Recent work" row (Damian's pick of three mock-ups,
 // spike/recent-work-mock.html → A): the project's browser frame holding its
@@ -41,9 +43,12 @@ export default function WorkRow({ project: p, index, linkNote }) {
         <TiltFrame end={flip}>
         <BrowserFrame domain={p.domain}>
           <Enter kind="mask" zoom={p.slug} className="absolute inset-0">
+            {/* The <picture> (the image's box) is the zoom's shared element. */}
             <ZoomShot slug={p.slug}>
-              <img
+              <Shot
                 src={shotsFor(p.slug).hero}
+                sizes={SIZES.row}
+                pictureClassName="block h-full w-full"
                 alt={`${p.title} website, home page`}
                 width={1440}
                 height={900}

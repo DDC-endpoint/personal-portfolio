@@ -2,6 +2,8 @@ import WipeLines from "@/components/WipeLines";
 import { shotsFor } from "@/lib/caseStudies";
 import Enter from "./Enter";
 import { ZoomShot } from "@/components/transition/ZoomLink";
+import Shot from "@/components/Shot";
+import { SIZES } from "@/lib/shots";
 
 // The case study's opening (docs/v5/design.md § 9, ivory): the title as the
 // page's h1, above the large site shot with no overlap (revisions R8 reversed
@@ -33,8 +35,12 @@ export default function CaseHero({ project: p, study: c }) {
         </div>
         <Enter kind="mask" zoom={p.slug} className="col-span-12 w-[80%] min-w-0 justify-self-center md:justify-self-end md:col-span-9 md:col-start-4 md:row-start-2">
           <div data-zoom-frame="" className="overflow-hidden rounded-md border border-rule bg-mist">
+            {/* The <picture> is the zoom's shared element (a block, the
+                image's own box); the page's LCP. */}
             <ZoomShot slug={p.slug} hero>
-              <img
+              <Shot
+                pictureClassName="block"
+                sizes={SIZES.hero}
                 data-zoom-target={p.slug}
                 src={shotsFor(p.slug).hero}
                 alt={`${p.title} website, home page`}

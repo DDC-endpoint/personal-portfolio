@@ -2,6 +2,8 @@ import WipeLines from "@/components/WipeLines";
 import { moreProjects, shotsFor } from "@/lib/caseStudies";
 import Enter from "./Enter";
 import ZoomLink, { ZoomShot } from "@/components/transition/ZoomLink";
+import Shot from "@/components/Shot";
+import { SIZES } from "@/lib/shots";
 
 // More projects (ivory): the next two in PROJECTS order, wrapping round. Each
 // card is one link to its own case study, a ZoomLink (Task 25: its shot zooms
@@ -30,15 +32,19 @@ export default function MoreProjects({ slug }) {
                   className="group block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden rounded-md border border-rule bg-[#06142A]">
+                    {/* The <picture> is the zoom's shared element: it takes the
+                        image's box and hover zoom, the <img> fills it. */}
                     <ZoomShot slug={q.slug}>
-                      <img
+                      <Shot
                         src={shotsFor(q.slug).hero}
+                        sizes={SIZES.more}
+                        pictureClassName="block h-full w-full transition-transform duration-700 ease-out group-hover:scale-[1.02]"
                         alt={`${q.title} website, home page`}
                         width={1440}
                         height={900}
                         loading="lazy"
                         decoding="async"
-                        className="h-full w-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                        className="h-full w-full object-cover object-top"
                       />
                     </ZoomShot>
                   </div>

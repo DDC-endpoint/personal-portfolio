@@ -220,7 +220,7 @@ test("desktop list: the preview follows the pointer and shows the hovered row's 
   const box = await row2.boundingBox();
   await page.mouse.move(300, box.y + box.height / 2);
   await page.mouse.move(420, box.y + box.height / 2, { steps: 4 });
-  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "aloys-travels");
   await expect(preview).toHaveCSS("opacity", "1");
   const at = () => preview.evaluate((el) => el.getBoundingClientRect().left);
   const x1 = await at();
@@ -231,7 +231,7 @@ test("desktop list: the preview follows the pointer and shows the hovered row's 
   await row5.scrollIntoViewIfNeeded();
   const b5 = await row5.boundingBox();
   await page.mouse.move(600, b5.y + b5.height / 2, { steps: 4 });
-  await expect(preview.locator("img")).toHaveAttribute("src", /kahatagaha-graphite/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "kahatagaha-graphite");
   await page.mouse.move(600, 20, { steps: 4 });
   await expect(preview).toHaveCSS("opacity", "0");
   // Back to the grid: no preview left behind.
@@ -282,7 +282,7 @@ test("desktop list: the preview survives a filter change", async ({ page, isMobi
   await page.mouse.move(300, box.y + box.height / 2);
   await page.mouse.move(420, box.y + box.height / 2, { steps: 4 });
   const preview = page.locator("[data-preview]");
-  await expect(preview.locator("img")).toHaveAttribute("src", /personal-dashboard/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "personal-dashboard");
   await expect(preview).toHaveCSS("opacity", "1");
 });
 
@@ -320,9 +320,9 @@ test("desktop list: a wheel scroll under a still pointer swaps the shot (scroll 
   await page.mouse.move(300, y);
   await page.mouse.move(420, y, { steps: 4 });
   const preview = page.locator("[data-preview] img");
-  await expect(preview).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview).toHaveAttribute("data-shot", "aloys-travels");
   await page.mouse.wheel(0, 76);
-  await expect(preview).not.toHaveAttribute("src", /aloys-travels/, { timeout: 4000 });
+  await expect(preview).not.toHaveAttribute("data-shot", "aloys-travels", { timeout: 4000 });
 });
 
 test("desktop list: keyboard focus shows that row's preview beside the row, blur hides it", async ({ page, isMobile }) => {
@@ -333,7 +333,7 @@ test("desktop list: keyboard focus shows that row's preview beside the row, blur
   await rowOf(page, "interact-district-3220").locator("a").focus();
   await page.keyboard.press("Tab");
   const preview = page.locator("[data-preview]");
-  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "aloys-travels");
   await expect(preview).toHaveCSS("opacity", "1");
   const rb = await rowOf(page, "aloys-travels").boundingBox();
   await expect
@@ -355,15 +355,15 @@ test("desktop list: the pointer leaving returns the preview to the focused row",
   const preview = page.locator("[data-preview]");
   await rowOf(page, "interact-district-3220").locator("a").focus();
   await page.keyboard.press("Tab"); // focus-visible on row 2
-  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "aloys-travels");
   const hover = rowOf(page, "kahatagaha-graphite");
   await hover.scrollIntoViewIfNeeded();
   const hb = await hover.boundingBox();
   await page.mouse.move(300, hb.y + hb.height / 2);
   await page.mouse.move(420, hb.y + hb.height / 2, { steps: 3 });
-  await expect(preview.locator("img")).toHaveAttribute("src", /kahatagaha-graphite/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "kahatagaha-graphite");
   await page.mouse.move(420, 20, { steps: 4 }); // out of the list
-  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "aloys-travels");
   await expect(preview).toHaveCSS("opacity", "1");
 });
 
@@ -375,7 +375,7 @@ test("desktop list: tabbing row to row never dips the preview's opacity", async 
   const preview = page.locator("[data-preview]");
   await rowOf(page, "interact-district-3220").locator("a").focus();
   await page.keyboard.press("Tab");
-  await expect(preview.locator("img")).toHaveAttribute("src", /aloys-travels/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "aloys-travels");
   await expect(preview).toHaveCSS("opacity", "1");
   await page.evaluate(() => {
     window.__ops = [];
@@ -387,7 +387,7 @@ test("desktop list: tabbing row to row never dips the preview's opacity", async 
     loop();
   });
   await page.keyboard.press("Tab");
-  await expect(preview.locator("img")).toHaveAttribute("src", /danella-de-cruz/);
+  await expect(preview.locator("img")).toHaveAttribute("data-shot", "danella-de-cruz");
   await page.waitForTimeout(300);
   const ops = await page.evaluate(() => (cancelAnimationFrame(window.__raf), window.__ops));
   expect(ops.length).toBeGreaterThan(3);
@@ -668,8 +668,10 @@ test("reduced motion: the trace shows at once", async ({ page, isMobile }) => {
 test("desktop: hovering a card zooms its shot, as More projects' do", async ({ page, isMobile }) => {
   test.skip(isMobile, "hover is a desktop pointer");
   const first = await risenFirst(page);
-  const img = first.locator("[data-face] img");
-  // Tailwind's scale-* sets the scale property, not transform.
+  // The scale is on the shot's <picture> (components/Shot.jsx): the zoom's
+  // shared element, so it carries the transform. Tailwind's scale-* sets the
+  // scale property, not transform.
+  const img = first.locator("[data-face] picture");
   await expect(img).toHaveCSS("scale", "none");
   await first.locator("[data-face]").hover();
   await expect(img).toHaveCSS("scale", "1.02", { timeout: 2000 });
