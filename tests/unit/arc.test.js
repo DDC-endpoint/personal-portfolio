@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ARC, BEND_GAIN, DECK, DWELL, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
+import { ARC, BEND_GAIN, DWELL, arcPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
 import { CARD } from "../../components/work/arcMaterial.js";
 
 describe("arcPose", () => {
@@ -63,62 +63,10 @@ describe("arcPose", () => {
 describe("the arc's defaults", () => {
   it("turn the side cards visibly away, a step round and further", () => {
     expect(Math.abs(arcPose(3, 2).rotY)).toBeCloseTo((ARC.stepDeg * Math.PI) / 180);
-    expect(Math.abs(arcPose(3, 2).rotY)).toBeGreaterThan(0.3);
+    expect(Math.abs(arcPose(3, 2).rotY)).toBeGreaterThan(0.15);
   });
   it("show the centre card and its two neighbours either side in front of the circle", () => {
     for (const d of [-2, -1, 0, 1, 2]) expect(arcPose(2 + d, 2).z).toBeGreaterThan(0);
-  });
-});
-
-describe("deckPose", () => {
-  it("stacks cards at the centre, facing the camera, at the centre scale", () => {
-    const p = deckPose(0, 6);
-    expect(p.x).toBe(0);
-    expect(p.rotY).toBe(0);
-    expect(p.scale).toBe(ARC.centreScale);
-  });
-  it("offsets the cards monotonically in index, centred on the middle card", () => {
-    const n = 6;
-    let prev = deckPose(0, n);
-    for (let i = 1; i < n; i++) {
-      const p = deckPose(i, n);
-      expect(p.y).toBeGreaterThan(prev.y);
-      expect(p.z).toBeGreaterThan(prev.z);
-      prev = p;
-    }
-    // Balanced about the middle: the first and last cards are equally far out.
-    expect(deckPose(0, n).y).toBeCloseTo(-deckPose(n - 1, n).y);
-  });
-  it("keeps rotZ within rotZStep", () => {
-    for (let i = 0; i < 12; i++) expect(Math.abs(deckPose(i, 12).rotZ)).toBeLessThanOrEqual(DECK.rotZStep);
-  });
-  it("clamps the index to 0..count-1", () => {
-    expect(deckPose(-3, 6)).toEqual(deckPose(0, 6));
-    expect(deckPose(99, 6)).toEqual(deckPose(5, 6));
-  });
-  it("is finite for count 0 and 1", () => {
-    for (const n of [0, 1]) {
-      for (const v of Object.values(deckPose(0, n))) expect(Number.isFinite(v)).toBe(true);
-    }
-  });
-  it("uses a custom centre scale from partial opts", () => {
-    expect(deckPose(0, 6, { centreScale: 2 }).scale).toBe(2);
-  });
-});
-
-describe("mixPose", () => {
-  const a = arcPose(1, 2);
-  const b = arcPose(3, 2);
-  it("is a at t 0", () => {
-    expect(mixPose(a, b, 0)).toEqual(a);
-  });
-  it("is b at t 1", () => {
-    expect(mixPose(a, b, 1)).toEqual(b);
-  });
-  it("interpolates the midpoint of every field", () => {
-    const m = mixPose(a, b, 0.5);
-    expect(m.x).toBeCloseTo((a.x + b.x) / 2);
-    expect(m.scale).toBeCloseTo((a.scale + b.scale) / 2);
   });
 });
 

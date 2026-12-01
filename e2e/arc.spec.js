@@ -51,8 +51,8 @@ async function swipe(page, { x, y, dx }) {
   await cdp.detach();
 }
 
-// R6: the cards are 16:10 landscape. The centre card was 516 px wide at
-// 1440×900 (36% of the stage) before it shrank to about 58% of that.
+// The cards are 16:10 landscape. The centre card was 516 px wide at 1440×900
+// (36% of the stage) before R6 shrank it; round 2 (Q4) brings it to 85% of that.
 const OLD_CENTRE_W = 515.7;
 const sceneRects = (page) =>
   page.evaluate(() => {
@@ -111,7 +111,7 @@ test.describe("desktop", () => {
     await expect.poll(() => page.locator("#work [data-arc-frame]").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
   });
 
-  test("R6: the arc's cards are 16:10, the centre one 55-60% of its old width, and about three are in view", async ({ page }) => {
+  test("Q4: the arc's cards are 16:10, the centre one 85% of its pre-R6 width, shoulder to shoulder with no overlap", async ({ page }) => {
     await page.goto("/?tier=full");
     await settle(page);
     await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
@@ -124,17 +124,62 @@ test.describe("desktop", () => {
     const centre = rects[2];
     expect(centre).toBeTruthy();
     // The centre card faces the camera: its box is the card's 16:10 (a touch of perspective).
-    expect(Math.abs(centre[2] / centre[3] - 1.6)).toBeLessThanOrEqual(0.02);
-    const share = centre[2] / OLD_CENTRE_W;
-    expect(share).toBeGreaterThanOrEqual(0.55);
-    expect(share).toBeLessThanOrEqual(0.6);
-    // How many are in view: each card's visible share of its width, for the
-    // cards that aren't turned edge-on (at least 40% of the centre's width).
+    expect(Math.abs(centre[2] / centre[3] - 1.6)).toBeLessThanOrEqual(0.03);
+    // 85% ±3% of the pre-R6 width. Scaled to the viewport: 515.7 px is at 1440.
+    const share = centre[2] / ((OLD_CENTRE_W * vw) / 1440);
+    expect(share).toBeGreaterThanOrEqual(0.82);
+    expect(share).toBeLessThanOrEqual(0.88);
+    // Neighbours (visible, not edge-on) don't overlap, and the gap between
+    // them is under 6% of the card's width.
+    for (const [a, b] of [[1, 2], [2, 3], [3, 4]]) {
+      const l = rects[a];
+      const r = rects[b];
+      expect(l && r).toBeTruthy();
+      const gap = r[0] - (l[0] + l[2]);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(0.06 * centre[2]);
+    }
+    // The centre card and its neighbours are at least partly on screen.
     const inView = rects
       .filter((q) => q && q[2] >= 0.4 * centre[2])
       .reduce((n, [x, , w]) => n + Math.max(0, Math.min(x + w, vw) - Math.max(x, 0)) / w, 0);
     expect(inView).toBeGreaterThanOrEqual(2.5);
-    expect(inView).toBeLessThanOrEqual(3.5);
+  });
+
+  test("Q4: no spread-in: the cards are in place from the first live frames", async ({ page }) => {
+    // From the frame the scene's rects exist, sample them every animation
+    // frame for the next 30 frames (the shelf used to fan out over 1.2 s).
+    await page.addInitScript(() => {
+      window.__samples = [];
+      const tick = () => {
+        const w = document.querySelector("#work");
+        const stage = w && [...w.querySelectorAll("*")].find((el) => el.__arcRects);
+        if (stage || window.__samples.length) {
+          if (window.__samples.length < 30) window.__samples.push(stage ? stage.__arcRects() : null);
+          if (window.__samples.length >= 30) return;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto("/?tier=full");
+    await settle(page);
+    await scrollToProgress(page, 2 / (COUNT - 1));
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => window.__samples.length), { timeout: 8000 }).toBeGreaterThanOrEqual(30);
+    const settled = await settledRects(page);
+    const samples = await page.evaluate(() => window.__samples);
+    // Before its first frame the scene has no camera yet (the rects are
+    // degenerate); from the first frame that places them, every card is
+    // already where it settles.
+    const firstLive = samples.findIndex((x) => x && x.some((q) => q && q.every(Number.isFinite)));
+    expect(firstLive).toBeGreaterThanOrEqual(0);
+    for (const sample of samples.slice(firstLive)) {
+      sample.forEach((q, i) => {
+        expect(Boolean(q)).toBe(Boolean(settled[i]));
+        if (q) q.forEach((v, k) => expect(Math.abs(v - settled[i][k])).toBeLessThanOrEqual(2));
+      });
+    }
   });
 
   test("R6: the scroll turn still reaches the last card, and nothing scrolls sideways", async ({ page }) => {

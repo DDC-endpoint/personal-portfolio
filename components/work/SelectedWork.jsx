@@ -76,7 +76,7 @@ const ArcScene = lazy(() => import("./ArcScene"));
 //   transitions, with reduced motion, for the end card or with no scene, a
 //   click follows the card's own link (the curtain).
 // - The scene reports the hovered card as data-arc-hover="<slug>" and the
-//   end of its fan-out as data-arc-arrived on #work.
+//   first drawn frame as data-arc-arrived on #work (no fan-out: the cards are in place).
 
 // An upcoming project in the strip (lib/projects.js → upcoming) has no case
 // study: its DOM card is UpcomingBuild's build loop in the window and isn't a
@@ -127,7 +127,7 @@ const LAYOUT = {
     stage: "relative",
     scene: "",
     list: "flex snap-x snap-mandatory gap-6 overflow-x-auto px-6 pb-6 md:px-10",
-    item: "w-[min(78vw,420px)] flex-none snap-center",
+    item: "w-[min(78vw,420px)] flex-none snap-center md:w-[min(30.4vw,438px)]",
     foot: "hidden",
   },
   arc: {
@@ -135,8 +135,8 @@ const LAYOUT = {
     frame: "sticky top-0 z-[35] h-svh overflow-clip",
     stage: "absolute inset-0",
     scene: "h-full w-full",
-    list: "absolute inset-0 flex items-center gap-[6vw]",
-    item: "w-[min(21vw,350px)] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
+    list: "absolute inset-0 flex items-center gap-[1.4vw]",
+    item: "w-[min(30.4vw,438px)] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
     foot: "pointer-events-none absolute inset-x-6 bottom-28 flex items-end justify-between gap-8 md:inset-x-10",
   },
   deck: {

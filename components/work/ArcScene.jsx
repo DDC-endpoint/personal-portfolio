@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { ImageBitmapLoader, Matrix4, Raycaster, Texture, Vector2, Vector3 } from "three";
-import { ARC, arcPose, bendFor, deckPose, mixPose } from "@/lib/arc";
+import { ARC, arcPose, bendFor } from "@/lib/arc";
 import { CARD, buildCards } from "./arcMaterial";
 
 // The arc shelf's 3D scene (docs/v5/design.md § 6.3), drawn by the one Stage
@@ -13,17 +13,16 @@ import { CARD, buildCards } from "./arcMaterial";
 // rotation (from the pinned scroll on desktop, from the deck's swipe on
 // phones), the mode ("arc" or "deck"), the focused card, the resting pointer,
 // the card a zoom's DOM bridge stands in for (hidden: its plane isn't drawn)
-// and whether the shelf is coming back from a zoom (returning: no arrival,
-// the cards are simply where they were); this writes back hooks (invalidate,
+// and whether the shelf is coming back from a zoom (returning: the cards are
+// simply where they were); this writes back hooks (invalidate,
 // pick, rectOf, centreRect, drawn) and reports the hovered card (onHover) and
 // the end of the arrival (onArrived).
 //
 // - Layout: lib/arc.js. The arc on desktop; the phone deck is the same curve,
 //   tighter (DECK_ARC), framed so the centre card fills most of the width.
 //   Cards more than 90° round are hidden (they'd sit behind the circle).
-// - Arrival: when the scene first has enough of its box on screen, the cards
-//   go from the stacked deck (deckPose, at the front, the centre card on top)
-//   to the arc over ARRIVE_MS, a little staggered.
+// - No spread-in (round 2, Q4): the cards are on the arc from the first frame.
+//   "Arrived" (onArrived) is just the first frame drawn with the box on screen.
 // - Bend: the rotation shown eases after the target; its speed (cards a
 //   second, smoothed) drives bendFor, which the vertex shader curves each
 //   card by. A frame with no time step (dt 0) leaves the speed alone.
@@ -44,14 +43,12 @@ import { CARD, buildCards } from "./arcMaterial";
 // real shelf at 1440×900, R6); the phone deck's is flatter, so the next card
 // peeks in at the edge, and overrides it.
 export const DECK_ARC = { radius: 6, stepDeg: 20 };
-const ARRIVE_MS = 1200;
-const STAGGER_MS = 50;
 const FOV = 30;
 // How the camera frames the centre card: its share of the box's width, at
 // most this share of its height, and the camera's lift (in units of its
 // distance) so the arc reads as a curve.
 const FRAMING = {
-  arc: { width: 0.212, height: 0.52, lift: 0.1 },
+  arc: { width: 0.304, height: 0.52, lift: 0.1 },
   deck: { width: 0.74, height: 0.86, lift: 0, opts: DECK_ARC },
 };
 // How fast the shown rotation follows the target (1/s), per mode: the deck
@@ -60,26 +57,16 @@ const FOLLOW = { arc: 9, deck: 18 };
 const TRACE_IN_S = 0.45;
 const TRACE_OUT_S = 0.25;
 const FADE_S = 0.3;
-const ARRIVE_SHARE = 0.35; // of the box on screen, to start the arrival
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
-const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-
-// A card's place in the stacked deck: the card at `centre` on top, then
-// alternately the ones after and before it.
-function stackSlot(i, centre, count) {
-  const d = i - centre;
-  const rank = d > 0 ? 2 * d - 1 : -2 * d;
-  return count - 1 - rank;
-}
 
 export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useRef(null);
   const [built, setBuilt] = useState(null);
-  const st = useRef({ rot: null, vel: 0, last: 0, arriveFrom: null, arrived: false, hover: null, trace: [], fade: [], loaded: [], frame: "" });
+  const st = useRef({ rot: null, vel: 0, last: 0, arrived: false, hover: null, trace: [], fade: [], loaded: [], frame: "" });
 
   // The cards: built in a commit, so a render React throws away never leaks
   // them; a layout effect, so they're in the scene before the first frame.
@@ -319,7 +306,6 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     c.last = now;
     const mode = s.mode === "deck" ? "deck" : "arc";
     const frame = FRAMING[mode];
-    const count = built.meshes.length;
 
     // The camera: far enough that the centre card takes its share of the
     // width, and no more than its share of the height.
@@ -353,15 +339,8 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
     }
     const bend = bendFor(c.vel);
 
-    // The arrival starts once enough of the box is on screen; coming back
-    // from a zoom, the cards are already in place.
-    if (c.arriveFrom === null && s.returning) c.arriveFrom = now - ARRIVE_MS;
-    if (c.arriveFrom === null) {
-      const shown = (Math.min(box.bottom, vh) - Math.max(box.top, 0)) / box.height;
-      if (shown >= ARRIVE_SHARE) c.arriveFrom = now;
-    }
-    const arrive = c.arriveFrom === null ? 0 : clamp01((now - c.arriveFrom) / ARRIVE_MS);
-    if (arrive >= 1 && !c.arrived) {
+    // No spread-in: the cards are in place at the first frame on screen.
+    if (!c.arrived) {
       c.arrived = true;
       s.onArrived?.();
     }
@@ -373,21 +352,11 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       s.onHover?.(hover);
     }
 
-    let busy = c.rot !== target || bend !== 0 || (c.arriveFrom !== null && arrive < 1);
-    const centre = Math.round(c.rot);
+    let busy = c.rot !== target || bend !== 0;
     const stepDeg = frame.opts?.stepDeg ?? ARC.stepDeg;
-    const span = ARRIVE_MS - (count - 1) * STAGGER_MS;
     built.meshes.forEach((m, i) => {
       const u = m.material.uniforms;
-      const arc = arcPose(i, c.rot, frame.opts);
-      let pose = arc;
-      let k = 1;
-      if (!c.arrived) {
-        k = easeInOut(clamp01((arrive * ARRIVE_MS - i * STAGGER_MS) / span));
-        const deck = deckPose(stackSlot(i, centre, count), count);
-        deck.z += radius; // the deck sits at the front of the circle
-        pose = k >= 1 ? arc : mixPose(deck, arc, k);
-      }
+      const pose = arcPose(i, c.rot, frame.opts);
       // Past 90° round, a card would face away behind the circle.
       const angle = Math.abs(i - c.rot) * stepDeg;
       m.visible = angle <= 90 && s.hidden !== i;
@@ -396,9 +365,8 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       m.scale.setScalar(pose.scale);
 
       const near = 1 - clamp01(Math.abs(i - c.rot));
-      // In the deck only the top card is lit; the light moves out with it.
-      u.uLight.value = c.arrived ? near : i === centre ? 1 : near * k;
-      u.uFogAmt.value = 0.62 * clamp01(angle / 90) * k;
+      u.uLight.value = near;
+      u.uFogAmt.value = 0.62 * clamp01(angle / 90);
       u.uBend.value = bend;
 
       // The outline: hovered or focused.
