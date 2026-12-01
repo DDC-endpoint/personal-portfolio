@@ -33,5 +33,5 @@ export default function Signature({ className = "", ...rest }) {
 }
 
 // Where the signature sits on About's 4:5 card, as shares of the card: across
-// its lower part, over the hoodie.
-export const SIGN_BOX = "absolute left-[17%] w-[60%] bottom-[2%]";
+// its lower part, over the hoodie, tilted 6° anticlockwise about its centre.
+export const SIGN_BOX = "absolute left-[11%] w-[75%] bottom-[4%] -rotate-6";

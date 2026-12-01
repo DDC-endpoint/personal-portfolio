@@ -121,9 +121,9 @@ export default function About() {
           at the <span className="italic">Informatics Institute of Technology</span>.
         </WipeLines>
 
-        {/* The columns sit on the 12-column grid, from column 4, in line with the page's other text columns. */}
-        <div className="grid grid-cols-12 gap-6">
-          <div className="col-span-12 md:col-span-9 md:col-start-4 mt-16 md:mt-24 grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16">
+        {/* The two columns, centred under the manifesto. */}
+        <div data-about-columns="" className="mx-auto mt-16 md:mt-24 max-w-4xl text-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-16">
             <Reveal delay={0.15}>
               <h3 className="section-label mb-4">What I build</h3>
               <p className="text-base md:text-lg leading-relaxed text-ink-soft">
