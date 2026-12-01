@@ -1,24 +1,18 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { TICK_MS, scrambleText } from "@/lib/decode";
 
 // One FAQ item (docs/v5/design.md § 5.1, § 10): native details/summary, so it
 // works without JS. With JS and motion allowed it opens with a smooth height
-// change and the answer decodes out of glyph noise over DECODE_MS (one of the
-// few places glyph noise is allowed, because it is text).
+// change and the answer rises and fades in. Body copy never decodes.
 //
 // - Height: where `interpolate-size` and `::details-content` are supported the
 //   CSS does it (globals.css, [data-faq]); otherwise it is a measured height,
 //   animated here with the Web Animations API (the item's closed and open
 //   heights are read in one synchronous step, so nothing paints between).
-// - Decode: the paragraph keeps its real text throughout (the JSON-LD, screen
-//   readers and a find-in-page all read it). While it decodes, the text is
-//   transparent and an aria-hidden overlay on top holds the noise, removed
-//   when it settles.
-// - Reduced motion: no height animation (CSS) and no decode (here); it just
+// - Reduced motion: no height animation (CSS) and no rise (here); it just
 //   opens.
 
-const DECODE_MS = 400;
+const RISE_MS = 450;
 const HEIGHT_MS = 400;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
@@ -37,67 +31,18 @@ export default function FaqItem({ q, a }) {
     anim.current?.cancel();
   }, []);
 
-  const decode = () => {
+  // Body copy never decodes (revision round 2, reversing round 1's ruling 56):
+  // the answer rises and fades in. Its text is real throughout.
+  const rise = () => {
     const p = textRef.current;
-    if (!p) return;
+    if (!p || typeof p.animate !== "function") return;
     stop.current();
-    // Each word's box is locked to the real word's width, so the overlay
-    // wraps exactly like the final text: nothing reflows or clips.
-    const text = p.firstChild;
-    const range = document.createRange();
-    const overlay = document.createElement("span");
-    overlay.setAttribute("aria-hidden", "true");
-    overlay.setAttribute("data-noise", "");
-    overlay.style.cssText = `position:absolute;inset:0;color:${getComputedStyle(p).color}`;
-    // A word that can break at its hyphen ("on-page") gets one box per part,
-    // each keeping its hyphen, so the box never spans two lines.
-    const words = [];
-    let prevEnd = 0;
-    for (const m of a.matchAll(/[^\s-]*-+|[^\s-]+/g)) {
-      range.setStart(text, m.index);
-      range.setEnd(text, m.index + m[0].length);
-      const w = document.createElement("span");
-      const width = range.getBoundingClientRect().width;
-      w.style.cssText = `display:inline-block;width:${width}px;overflow:clip;overflow-clip-margin:4px;white-space:nowrap`;
-      // the text sits in an inner span that gets scaled: a clip box clips in its
-      // own (unscaled) space, so scaling the box itself would still slice it
-      const inner = document.createElement("span");
-      inner.style.cssText = "display:inline-block;transform-origin:left";
-      w.appendChild(inner);
-      if (m.index > prevEnd) overlay.appendChild(document.createTextNode(a.slice(prevEnd, m.index)));
-      overlay.appendChild(w);
-      words.push({ el: inner, at: m.index, len: m[0].length, width });
-      prevEnd = m.index + m[0].length;
-    }
-    p.setAttribute("data-decoding", "");
-    p.appendChild(overlay);
-    const t0 = performance.now();
-    const draw = () => {
-      const noisy = scrambleText(a, Math.min(1, (performance.now() - t0) / DECODE_MS));
-      for (const w of words) {
-        const t = noisy.slice(w.at, w.at + w.len);
-        if (w.el.textContent !== t) w.el.textContent = t;
-        w.el.style.transform = ""; // measured unscaled
-      }
-      // Wide glyphs (# % W @) squeeze to fit their word's box rather than
-      // being cut: all reads after all writes, one layout.
-      // (a Range, not scrollWidth: an overflow:clip box reports its own width)
-      const fit = words.map((w) => {
-        range.selectNodeContents(w.el);
-        return Math.min(1, w.width / (range.getBoundingClientRect().width || 1));
-      });
-      words.forEach((w, i) => {
-        w.el.style.transform = fit[i] < 1 ? `scaleX(${fit[i]})` : "";
-      });
-    };
-    draw();
-    const id = setInterval(draw, TICK_MS);
-    const end = setTimeout(() => stop.current(), DECODE_MS);
+    const a2 = p.animate(
+      [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+      { duration: RISE_MS, easing: EASE },
+    );
     stop.current = () => {
-      clearInterval(id);
-      clearTimeout(end);
-      overlay.remove();
-      p.removeAttribute("data-decoding");
+      a2.cancel();
       stop.current = () => {};
     };
   };
@@ -137,7 +82,7 @@ export default function FaqItem({ q, a }) {
 
   const onToggle = () => {
     const d = ref.current;
-    if (d?.open && motionOk()) decode();
+    if (d?.open && motionOk()) rise();
     else stop.current();
   };
 

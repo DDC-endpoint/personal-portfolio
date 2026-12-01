@@ -92,7 +92,7 @@ test("a mono label decodes with no wipe block on it", async ({ page }) => {
 });
 
 test("site-wide: nothing that wipes is mono, nothing that decodes is serif", async ({ page }) => {
-  for (const path of ["/", "/services", "/portfolio", "/privacy"]) {
+  for (const path of ["/", "/services", "/work/aloys-travels", "/portfolio", "/privacy", "/no-such-page-q7"]) {
     await page.goto(path);
     // Let the page's sections mount: scroll through once.
     await page.evaluate(async () => {
@@ -111,6 +111,9 @@ test("site-wide: nothing that wipes is mono, nothing that decodes is serif", asy
       // Every decode surface: DecodeLabel, the HUD, the Timeline year, the YearCounter caption, the loader's text.
       const decode = "[data-letters], [data-hud-decode], [data-year], [data-counter-caption], [data-decode-text]";
       for (const el of document.querySelectorAll(decode)) if (serif(family(el))) out.push(`decode+serif: ${el.textContent.slice(0, 30)}`);
+      // Q7: body copy (Manrope) never decodes, whatever carries the attributes.
+      const bodyFont = (f) => !mono(f) && !serif(f);
+      for (const el of document.querySelectorAll(`${decode}, [data-noise], [data-decoding]`)) if (bodyFont(family(el))) out.push(`decode+body: ${el.textContent.slice(0, 30)}`);
       return out;
     });
     expect(bad, path).toEqual([]);

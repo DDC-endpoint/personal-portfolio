@@ -17,7 +17,7 @@ for (const path of ["/", "/portfolio", "/services", "/privacy"]) {
     const card = footer.locator("[data-footer-card]");
     await expect(card).toHaveCount(1);
     for (const l of NAV_LINKS) await expect(card.locator(`a[href="${l.href}"]`)).toHaveText(l.label);
-    for (const s of SOCIALS) await expect(card.locator(`a[href="${s.href}"]`)).toHaveText(s.label);
+    for (const s of SOCIALS) await expect(card.locator(`a[href="${s.href}"]`)).toContainText(s.label);
     const mail = card.locator('a[href^="mailto:hello@damiandc.com"]');
     await expect(mail.filter({ hasText: "Request CV" })).toHaveCount(1);
     await expect(card.locator('a[href="mailto:hello@damiandc.com"]')).toHaveText("hello@damiandc.com");
@@ -84,3 +84,39 @@ test.describe("reduced motion", () => {
     await expect.poll(() => insideMask(page)).toBe(true);
   });
 });
+
+// Q7: the socials are pills with a monochrome logo and the network's name,
+// distinct from the plain mono nav links (their own border box).
+for (const path of ["/", "/services"]) {
+  test(`${path}: each footer social is a bordered pill with an svg logo and its name`, async ({ page }) => {
+    await page.goto(path);
+    const card = page.locator("footer [data-footer-card]");
+    const navLink = card.locator("nav a").first();
+    const navBorder = await navLink.evaluate((el) => getComputedStyle(el).borderTopWidth);
+    expect(navBorder).toBe("0px");
+    for (const s of SOCIALS) {
+      const a = card.locator(`a[href="${s.href}"]`);
+      await expect(a).toHaveCount(1);
+      await expect(a).toHaveAccessibleName(new RegExp(`^${s.label}`));
+      await expect(a).toHaveAttribute("target", "_blank");
+      await expect(a).toHaveAttribute("rel", /noopener/);
+      const svg = a.locator("svg");
+      await expect(svg).toHaveCount(1);
+      await expect(svg).toHaveAttribute("aria-hidden", "true");
+      // monochrome: the mark paints with the pill's own text colour (fill or stroke)
+      const paint = await svg.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { fill: c.fill, stroke: c.stroke, color: getComputedStyle(el.parentElement).color };
+      });
+      expect([paint.fill, paint.stroke]).toContain(paint.color);
+      const css = await a.evaluate((el) => {
+        const c = getComputedStyle(el);
+        return { w: c.borderTopWidth, r: parseFloat(c.borderTopLeftRadius) };
+      });
+      expect(css.w).toBe("1px");
+      expect(css.r).toBeGreaterThan(10);
+      const box = await a.boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(36);
+    }
+  });
+}

@@ -1,5 +1,6 @@
 import { EMAIL, NAV_LINKS, SOCIALS, VERSION, WHATSAPP_LINK, YEAR } from "@/lib/site";
 import { cvRequestHref } from "@/lib/contact";
+import SocialIcon from "./SocialIcons";
 import FooterWordmark from "./FooterWordmark";
 import { ScrambleText } from "./Scramble";
 
@@ -56,10 +57,18 @@ export default function Footer({ credit = "" }) {
               </a>
             </div>
           </div>
-          <ul className={`${mono} col-span-12 md:col-span-6 flex flex-wrap md:justify-end content-start gap-x-6 gap-y-3 text-ink`}>
+          <ul aria-label="Social profiles" className="col-span-12 md:col-span-6 flex flex-wrap md:justify-end content-start gap-3">
             {SOCIALS.map((s) => (
               <li key={s.label}>
-                <a href={s.href} target="_blank" rel="noopener noreferrer" className={link}>{s.label}</a>
+                <a
+                  href={s.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${mono} inline-flex items-center gap-2.5 rounded-full border border-ink/40 px-4 py-2.5 text-ink hover:border-ink hover:bg-ink hover:text-ivory transition-colors duration-500`}
+                >
+                  <SocialIcon name={s.label} />
+                  {s.label}
+                </a>
               </li>
             ))}
           </ul>

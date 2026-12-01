@@ -623,84 +623,30 @@ test.describe("FAQ open", () => {
     expect(await item.getAttribute("open")).not.toBeNull();
   });
 
-  test("the answer decodes: noise shows early, the paragraph's own text stays real, and it settles", async ({ page }) => {
+  // Q7 (reverses ruling 56): body copy never decodes. The answer rises in.
+  test("the answer never decodes: no noise overlay, the text stays real, and it rises and fades in", async ({ page }) => {
     await page.goto("/services");
     const item = faq(page, 0);
     await item.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1200);
     await item.evaluate((el) => {
-      window.__noise = false;
-      window.__ariaHidden = null;
-      new MutationObserver(() => {
-        const o = el.querySelector("p [data-noise]");
-        if (o && o.textContent.trim()) {
-          window.__noise = true;
-          window.__ariaHidden = o.getAttribute("aria-hidden");
-        }
-      }).observe(el, { subtree: true, childList: true, characterData: true });
-    });
-    await item.locator("summary").click();
-    await expect.poll(() => page.evaluate(() => window.__noise), { timeout: 2000 }).toBe(true);
-    expect(await page.evaluate(() => window.__ariaHidden)).toBe("true");
-    await expect(item.locator("p [data-noise]")).toHaveCount(0, { timeout: 2000 });
-    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
-  });
-
-  // Hyphenated words ("on-page") break at the hyphen at some widths, so the
-  // sample runs at several, including the ones where a hyphen wraps.
-  for (const width of WIDTHS)
-  for (const n of [0, 1])
-  test(`the decode of answer ${n + 1} keeps its line breaks at ${width}px: no overlay word moves or is sliced`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto("/services");
-    const item = faq(page, n);
-    await item.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1200);
-    await item.evaluate((el) => {
-      window.__bad = [];
-      window.__samples = 0;
+      window.__noise = 0;
+      window.__ops = [];
       const p = el.querySelector("p");
-      const t0 = performance.now();
       const tick = () => {
-        const o = p.querySelector("[data-noise]");
-        if (o) {
-          window.__samples++;
-          const text = p.firstChild;
-          const words = [...o.children];
-          const src = [...text.data.matchAll(/[^\s-]*-+|[^\s-]+/g)];
-          const r = document.createRange(), r2 = document.createRange();
-          if (o.getBoundingClientRect().height > p.getBoundingClientRect().height + 1) window.__bad.push("taller");
-          if (words.length !== src.length) window.__bad.push("count");
-          words.forEach((w, i) => {
-            r.setStart(text, src[i].index);
-            r.setEnd(text, src[i].index + src[i][0].length);
-            const a = r.getBoundingClientRect();
-            r2.selectNodeContents(w.firstChild);
-            const b = r2.getBoundingClientRect(); // the noise's own text box, as the real word's is
-            r2.selectNodeContents(w.firstChild);
-            if (r2.getBoundingClientRect().width > w.clientWidth + 1.5) window.__bad.push(`sliced${i}`);
-            if (Math.abs(a.left - b.left) > 1 || Math.abs(a.top - b.top) > 1) window.__bad.push(`${i}:${a.left - b.left},${a.top - b.top}`);
-          });
-        }
-        if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+        if (el.querySelector("[data-noise]") || p.hasAttribute("data-decoding") || p.textContent !== p.textContent.trim()) window.__noise++;
+        window.__ops.push(Number(getComputedStyle(p).opacity));
+        if (window.__ops.length < 90) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await item.locator("summary").click();
-    await page.waitForTimeout(1700);
-    expect(await page.evaluate(() => window.__samples)).toBeGreaterThan(3);
-    expect(await page.evaluate(() => window.__bad)).toEqual([]);
-  });
-
-  test("while it decodes the answer can't be selected", async ({ page }) => {
-    await page.goto("/services");
-    const item = faq(page, 0);
-    await item.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1200);
-    await item.locator("summary").click();
-    await expect(item.locator("p[data-decoding]")).toHaveCount(1);
-    expect(await item.locator("p").evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
-    await expect(item.locator("p[data-decoding]")).toHaveCount(0, { timeout: 2000 });
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__noise)).toBe(0);
+    const ops = await page.evaluate(() => window.__ops);
+    expect(ops.some((o) => o > 0.02 && o < 0.98), "opacity passes through intermediate values").toBe(true);
+    expect(ops.at(-1)).toBe(1);
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
     expect(await item.locator("p").evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
   });
 
@@ -749,7 +695,7 @@ test.describe("FAQ open", () => {
     await expect.poll(() => item.getAttribute("open"), { timeout: 3000 }).toBeNull();
   });
 
-  test("reduced motion: opens at once, no decode", async ({ page }) => {
+  test("reduced motion: opens at once, no rise", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/services");
     const item = faq(page, 0);
