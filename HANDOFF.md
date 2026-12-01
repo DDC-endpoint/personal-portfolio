@@ -14,7 +14,7 @@ What replaced what:
 - **Nav availability pill:** replaced by the HUD status ("ONLINE / Building websites", `lib/site.js`). The `Availability` component is deleted. The `AVAILABILITY` string stays, because the Contact section shows it.
 - **Selected Work:** the card grid with decode and skeletons (`useCardDecode`, `lib/cardDecode.js`, `skeletons.jsx`, `lib/miniPortrait.js`) is replaced by a 3D arc shelf and the `/work/<slug>` case studies.
 - **Leadership and Résumé sections:** gone. The four leadership roles are Timeline milestones with a "Leadership" badge. The CV is by request only.
-- **Photography:** the Lens is a drifting collage.
+- **Photography:** the Lens is a DOM camera viewfinder: one photo at a time, a shutter blink, then the halftone develop, pinned for 10 frames. The 3D is only in the hero and the Selected Work arc.
 - **Cursor ring position (`lib/cursor.js`) and `onCover`:** removed, nobody read them after the lens went.
 
 Commands and flags added in V5:
@@ -317,7 +317,7 @@ All tokens are CSS-variable-backed (`rgb(var(--c-*) / <alpha-value>)`) so `/opac
 Plan: `docs/v3/plan-phase-1.md`; spec: `docs/v3/design.md` + `docs/v3/hero-portrait.md`.
 - **Hero portrait (retired in V5; `process-portrait` and `lib/portrait.js` are gone, the file stays for structured data):** `public/hero/portrait.webp` (800×1000, EXIF-free) was made by the old `process-portrait` script. The original headshot stays outside the repo. The canvas samples it with `createImageBitmap` (off the main thread). Don't switch back to `drawImage` + `getImageData` on the full image: that readback was a ~65 ms task on a throttled phone.
 - **Loader:** `IntroStamp` stays (every load of Home). As it lifts (`INTRO_OFFSET`), the portrait plays a 2.4 s wave from the face and the hero text floats in as before. Its states are exposed as `data-state` on `[data-portrait]`: `loading → wave → static`, `skipped` (late) or `error`.
-- **Lens (V3, replaced in V5 by the drifting collage, design § 6.6: `components/lens/`, 10 photos from `lib/lens.js`; `lib/cursor.js` is gone):** over the portrait, the cursor ring (`.cursor-ring.is-lens`, 240 px) grows into a lens over the full-colour photo. On touch, dragging moves a canvas-drawn lens.
+- **Lens (V3, replaced in V5 by the camera viewfinder (round 2, Q5): `components/lens/`, 10 photos from `lib/lens.js`; `lib/cursor.js` is gone):** over the portrait, the cursor ring (`.cursor-ring.is-lens`, 240 px) grows into a lens over the full-colour photo. On touch, dragging moves a canvas-drawn lens.
 - **Decode language:** the 8 § labels on Home decode on entry. Mono buttons (the hero SERVICES buttons, "Request CV") scramble on hover and focus. Underlined links (nav, "Services & pricing") don't (Damian). `/services` gets these in Phase 4.
 - **Lighthouse (prod builds, devtools throttling):** at parity with `main`. Desktop scores 100, and mobile is 79–81 with LCP about 2.1 s on both.
 - **Fixed in V3 (in `main` since 2026-10-28):** under reduced motion, components that branched markup on framer's `useReducedMotion()` (`SplitLines`, `Parallax`, `Timeline`, `ScrollProgress`) failed hydration (React #418), and the rebuild reset the theme to light. They now use `lib/useReducedMotion.js`, a hydration-safe hook. Any new component that changes its markup for reduced motion must use it too. The fix reaches the live site with the first deploy after the merge; check it then (see `docs/v3/README.md` → "After the merge to `main`").
@@ -383,7 +383,7 @@ components/
   GlitchField.jsx       — canvas glitch/decrypt field behind "soon" cards (aria-hidden, JetBrains Mono, IntersectionObserver-gated)
   Reveal.jsx            — scroll-reveal wrapper; `as` prop renders it as a semantic tag (e.g. <li>) instead of a div
   Timeline.jsx          — chronological milestones
-  Lens.jsx              — (V5) § Lens: the drifting collage (components/lens/); photos in lib/lens.js
+  Lens.jsx              — (V5) § Lens: the camera viewfinder (components/lens/Viewfinder.jsx); photos in lib/lens.js
   Footer.jsx            — v:03 / Always evolving
 
   SplitLines.jsx        — masked line reveals for headings (fonts.ready + offsetTop grouping; sr-only a11y text)
@@ -519,7 +519,7 @@ Note (2026-08-26): Ranmal Flora (formerly `03`) removed from Projects and Servic
 5. Club President — SJC Interact (2022–23)
 
 ### Lens (§ 07) (V3, replaced in V5)
-V5 Lens is a drifting 3D collage of the 10 photos in `lib/lens.js` (design § 6.6, `components/lens/`), with a DOM grid as the fallback. Photos are added to `FRAMES` in `lib/lens.js`, not to `components/Lens.jsx`. The notes below are V3.
+V5 Lens is a DOM camera viewfinder over the 10 photos in `lib/lens.js` (`components/lens/Viewfinder.jsx`, maths in `lib/viewfinder.js`): one photo at a time, a shutter blink, then the halftone develop, the section pinned for 10 frames. No 3D (that is only the hero and the Selected Work arc); a static strip is the no-JS fallback. Photos are added to `FRAMES` in `lib/lens.js`, not to `components/Lens.jsx`. The notes below are V3.
 
 - Private IG mirror — curated phone photography hosted on the site itself (IG account `@nothing._.ddc` stays private)
 - Photo entries live in the `photos` array at the top of `components/Lens.jsx` — `{ n, src, caption, location }`. Set `src: null` for a placeholder card.

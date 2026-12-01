@@ -7,7 +7,7 @@ Personal portfolio + landing page, plus a freelance **`/services`** page. Built 
 - **Aesthetic:** Editorial / Swiss-modern — light, minimalist, professional, with a full **dark mode** (navy palette) toggled from the nav and persisted to `localStorage` (no-flash inline script sets it before first paint).
 - **Palette:** Ivory (`#F6F6F1`) + deep ink blue (`#0B1F3A`) + electric blue (`#2563EB`) + sky tint. All colours are CSS-variable-backed tokens, so the whole site re-themes by flipping one class.
 - **Typography:** Instrument Serif (display, italic accents) + Manrope (body) + JetBrains Mono (labels). All via `next/font/google`.
-- **Motion:** A 3D wireframe headset and visor over the hoodie cut-out in the hero, a cursor trail, a 3D arc shelf for Selected Work, a drifting 3D photo collage for the Lens, section labels and mono buttons that decode, scroll reveals, a custom cursor, a curtain between pages, Lenis smooth scroll. The 3D has two tiers: `full` (WebGL) and `lite` (no canvas, DOM fallbacks). Reduced motion gets the finished state.
+- **Motion:** A 3D wireframe headset and visor over the hoodie cut-out in the hero, a cursor trail, a 3D arc shelf for Selected Work, a DOM camera viewfinder for the Lens (one photo at a time, shutter blink, halftone develop, pinned for 10 frames), section labels and mono buttons that decode, scroll reveals, a custom cursor, a curtain between pages, Lenis smooth scroll. The 3D has two tiers: `full` (WebGL) and `lite` (no canvas, DOM fallbacks). Reduced motion gets the finished state.
 - **Lighthouse:** Accessibility / Best Practices / SEO all **100**; Performance **100 on desktop** for both pages (verified on a production build).
 
 ## Run locally
@@ -76,7 +76,7 @@ V5 replaces most of the V3 home page and ships as one launch. The plan and build
 - **Hero:** a 3D wireframe headset and visor over a hoodie cut-out photo, with a HUD and a cursor trail. The ASCII portrait and its lens are removed.
 - **Selected Work:** a 3D arc shelf, with a case study per project at `/work/<slug>`.
 - **Timeline:** includes the leadership roles. There are no separate Leadership or Résumé sections.
-- **Photography:** a drifting collage.
+- **Photography:** a camera viewfinder (DOM, no 3D): one photo at a time, a shutter blink, then the halftone develop, pinned for 10 frames. The 3D is only in the hero and the Selected Work arc.
 - **Commands:**
   - `npm run process-hoodie` makes the hero cut-out from the hoodie photo.
   - `npm run build-headset` builds the headset model.

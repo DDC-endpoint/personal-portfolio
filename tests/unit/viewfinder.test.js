@@ -71,7 +71,7 @@ describe("counterLabel", () => {
 
 describe("VIEWFINDER", () => {
   it("keeps the photo to at most 60% of the viewport's height (spec § 4)", () => {
-    expect(VIEWFINDER.maxPhotoShare).toBeLessThanOrEqual(0.6);
+    expect(VIEWFINDER.photoShare).toBeLessThanOrEqual(0.6);
   });
 
   it("blinks quickly: the whole shutter under a quarter of a second", () => {

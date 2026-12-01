@@ -157,13 +157,25 @@ test("a mid-blink frame: the blades cover the photo", async ({ page }) => {
     const v = document.querySelector("#lens [data-viewfinder]");
     new MutationObserver(() => {
       if (!v.hasAttribute("data-blink")) return;
-      for (const a of document.getAnimations()) if (a.effect?.target?.closest?.("[data-shutter]")) a.pause();
+      for (const a of document.getAnimations()) {
+        if (!a.effect?.target?.closest?.("[data-shutter]")) continue;
+        a.pause();
+        a.currentTime = a.effect.getTiming().duration; // held at the end of the close
+      }
     }).observe(v, { attributes: true, attributeFilter: ["data-blink"] });
   });
   await pinTo(page, progressForFrame(1, N));
   await expect(vf(page)).toHaveAttribute("data-blink", "");
   const blades = await vf(page).locator("[data-shutter] > *").count();
   expect(blades).toBeGreaterThanOrEqual(2);
+  // Coverage: the two blades meet and together cover the photo's box.
+  const scales = await vf(page).locator("[data-shutter] > *").evaluateAll((els) => els.map((el) => new DOMMatrix(getComputedStyle(el).transform).d));
+  for (const sy of scales) expect(sy).toBeGreaterThanOrEqual(0.5);
+  const photo = await shot(page).locator("[data-photo]").boundingBox();
+  const [top, bottom] = await vf(page).locator("[data-shutter] > *").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  expect(top.top).toBeLessThanOrEqual(photo.y + 1);
+  expect(bottom.bottom).toBeGreaterThanOrEqual(photo.y + photo.height - 1);
+  expect(top.bottom).toBeGreaterThanOrEqual(bottom.top - 2);
 });
 
 test("the pin holds through frame 10, then releases with the note after it", async ({ page }) => {
@@ -244,6 +256,39 @@ test("keyboard: the arrow keys step through the frames, Enter opens the one show
   await expect.poll(() => progress(page), { timeout: 4000 }).toBeCloseTo(progressForFrame(1, N), 1);
   await page.keyboard.press("Enter");
   await expect(dialog(page).locator("[data-viewer-caption]")).toContainText("FRAME 02");
+});
+
+test("keyboard: a step announces the new frame in a polite live region", async ({ page }) => {
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  const status = page.locator("#lens [data-lens-status]");
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await shot(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText(`Frame 02 of ${N}: ${FRAMES[1].caption}`, { timeout: 4000 });
+});
+
+test("keyboard: a wheel scroll interrupting an arrow step doesn't leave a stale aim", async ({ page }, info) => {
+  desktopOnly(info); // a wheel
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  await expect(counter(page)).toHaveText("01 / 10");
+  await shot(page).focus();
+  // The key aims at 02, and a wheel back up lands in the same task, before the
+  // scroll has left frame 01 (so nothing has cleared the aim).
+  await page.evaluate(() => {
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(new WheelEvent("wheel", { deltaY: -3000, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(1500);
+  await expect(counter(page)).toHaveText("01 / 10", { timeout: 4000 });
+  await expect(vf(page)).not.toHaveAttribute("data-blink", "");
+  // The next step is one frame from the shown one: 02, not 03.
+  await shot(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(counter(page)).toHaveText("02 / 10", { timeout: 4000 });
+  await page.waitForTimeout(1200);
+  await expect(counter(page)).toHaveText("02 / 10");
 });
 
 test("keyboard: Tab into the Lens brings the viewfinder in to its pin", async ({ page }, info) => {

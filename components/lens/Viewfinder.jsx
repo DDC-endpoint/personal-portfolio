@@ -32,9 +32,9 @@ import { getLenis, onLenis } from "@/lib/lenis";
 
 const COUNT = FRAMES.length;
 const PIN = `${pinSvh(COUNT)}svh`;
-// The photo: 3:4, about 56% of the screen's height (VIEWFINDER.maxPhotoShare
-// caps it at 60%), and on phones at most 76% of the width.
-const PHOTO_W = "w-[min(76vw,calc(56svh*0.75))]";
+// The photo: 3:4, VIEWFINDER.photoShare of the screen's height (spec § 4 caps
+// it at 60%), and on phones at most 76% of the width.
+const PHOTO_STYLE = { width: `min(76vw, calc(${VIEWFINDER.photoShare * 100}svh * 0.75))` };
 const SIZES = "(min-width: 768px) 42vh, 76vw";
 const CLOSE_EASE = "cubic-bezier(.55,0,1,.45)";
 const OPEN_EASE = "cubic-bezier(0,.55,.45,1)";
@@ -55,6 +55,8 @@ export default function Viewfinder({ onOpen, restoring }) {
   // The other photos load once the track is within two screens, so each
   // shutter click finds its photo in the cache.
   const [near, setNear] = useState(false);
+  // What the live region announces: set when the shown frame changes.
+  const [said, setSaid] = useState("");
   const trackRef = useRef(null);
   const frameRef = useRef(null);
   const vfRef = useRef(null);
@@ -200,6 +202,28 @@ export default function Viewfinder({ onOpen, restoring }) {
     if (ctl.current.shown === shown) api.current?.committed();
   }, [shown]);
 
+  // Announced politely (the focused button's label changes, but the caption
+  // is aria-hidden). Not on the first frame.
+  useEffect(() => {
+    if (shown === 0 && !ctl.current.announced) return;
+    ctl.current.announced = true;
+    setSaid(`Frame ${FRAMES[shown].n} of ${COUNT}: ${FRAMES[shown].caption}`);
+  }, [shown]);
+
+  // A wheel or a touch interrupts an arrow key's scroll (Lenis drops it), so
+  // the key's aim is stale: the next step starts from the frame the scroll is on.
+  useEffect(() => {
+    const drop = () => {
+      ctl.current.aim = null;
+    };
+    window.addEventListener("wheel", drop, { passive: true });
+    window.addEventListener("touchstart", drop, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", drop);
+      window.removeEventListener("touchstart", drop);
+    };
+  }, []);
+
   useEffect(() => {
     if (near) return;
     const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "200% 0px 200% 0px" });
@@ -282,7 +306,7 @@ export default function Viewfinder({ onOpen, restoring }) {
     const top = t.getBoundingClientRect().top + window.scrollY;
     const y = Math.round(top + progressForFrame(i, COUNT) * (t.offsetHeight - f.offsetHeight));
     const lenis = getLenis();
-    if (lenis) lenis.scrollTo(y, immediate ? { immediate: true } : { duration: STEP_S });
+    if (lenis) lenis.scrollTo(y, immediate ? { immediate: true } : { duration: STEP_S, onComplete: () => { if (ctl.current.aim === i) ctl.current.aim = null; } });
     else window.scrollTo({ top: y, behavior: "instant" });
   }, []);
 
@@ -341,7 +365,8 @@ export default function Viewfinder({ onOpen, restoring }) {
               onClick={() => onOpen(ctl.current.shown)}
               onKeyDown={onKeyDown}
               onFocus={onFocus}
-              className={`group relative block aspect-3/4 cursor-pointer overflow-hidden bg-mist ${PHOTO_W}`}
+              style={PHOTO_STYLE}
+              className="group relative block aspect-3/4 cursor-pointer overflow-hidden bg-mist"
             >
               <span data-photo="" className="absolute inset-0 overflow-hidden">
                 <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />
@@ -395,6 +420,10 @@ export default function Viewfinder({ onOpen, restoring }) {
           </span>
         </p>
       </div>
+
+      <p role="status" aria-live="polite" data-lens-status="" className="sr-only">
+        {said}
+      </p>
 
       {/* The rest of the photos, for the cache (the same sizes as the shown one). */}
       {near && (
