@@ -162,6 +162,13 @@ test("on phones the steps stack and the line runs vertically", async ({ page, is
   await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeGreaterThan(0.97);
 });
 
+test("before hydration the line starts undrawn (no flash of the finished line)", async ({ page }) => {
+  await page.route("**/_next/static/**/*.js", (r) => r.abort()); // the inline js class stays; the app never hydrates
+  await page.goto("/services#process");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("js"))).toBe(true);
+  expect(await drawnOf(page)).toBe(0);
+});
+
 test("reduced motion: the line is fully drawn and the steps are in place", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/services");
@@ -553,7 +560,8 @@ test.describe("offer card hover (desktop)", () => {
     expect(over.transform).not.toBe(rest.transform);
     expect(over.lift).toBeLessThan(-1);
     expect(over.border).not.toBe(rest.border);
-    expect(over.border).toBe("rgb(37, 99, 235)");
+    const electric = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue("--c-electric").trim().split(/\s+/).join(", ")})`);
+    expect(over.border).toBe(electric);
   });
 
   test("reduced motion: the card does not lift on hover", async ({ page }) => {
@@ -564,23 +572,6 @@ test.describe("offer card hover (desktop)", () => {
     await card.hover();
     await page.waitForTimeout(500);
     expect((await probe(card)).lift).toBe(0);
-  });
-
-  test("keyboard focus within a card shows a visible state", async ({ page }) => {
-    await page.goto("/services");
-    const card = offers(page).nth(2);
-    const body = card.locator("[data-offer-body]");
-    await card.scrollIntoViewIfNeeded();
-    await expect(card).toHaveAttribute("data-in", "", { timeout: 8000 }); // the card has settled, so a re-render can't drop the probe
-    await body.evaluate((el) => {
-      const b = document.createElement("button");
-      b.textContent = "probe";
-      el.appendChild(b);
-    });
-    await body.locator("button").focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect.poll(() => body.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe("rgb(37, 99, 235)");
   });
 });
 

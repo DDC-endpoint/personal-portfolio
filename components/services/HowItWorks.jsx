@@ -9,7 +9,7 @@ import { STEPS } from "@/lib/services";
 // /services § 02 How it works (revisions R11): a four-column step band. Each
 // step has a big serif number, its title and its line of copy; one electric
 // line joins the four nodes and draws left to right as the band scrolls in.
-// Phones stack the steps and the same line runs down the left edge.
+// Below lg (phones and tablets) the steps stack and the same line runs down the left edge.
 //
 // Nothing pins and nothing is measured on scroll: Framer's useScroll (fed by
 // Lenis, the only scroll source) drives one sprung value, written as --d on
@@ -37,18 +37,18 @@ export default function HowItWorks() {
 
       <motion.div ref={bandRef} data-steps style={{ "--d": drawn }} className="relative">
         {/* the line: a faint rail, and the electric line over it, scaled by --d */}
-        <div aria-hidden className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] bg-rule md:bottom-auto md:left-0 md:right-0 md:top-[5px] md:h-[2px] md:w-auto" />
+        <div aria-hidden className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] bg-rule lg:bottom-auto lg:left-0 lg:right-0 lg:top-[5px] lg:h-[2px] lg:w-auto" />
         <div
           aria-hidden
           data-step-line
-          className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] origin-top bg-electric will-change-transform md:bottom-auto md:left-0 md:right-0 md:top-[5px] md:h-[2px] md:w-auto md:origin-left js:motion-safe:max-md:[transform:scaleY(var(--d,1))] js:motion-safe:md:[transform:scaleX(var(--d,1))]"
+          className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] origin-top bg-electric will-change-transform lg:bottom-auto lg:left-0 lg:right-0 lg:top-[5px] lg:h-[2px] lg:w-auto lg:origin-left js:motion-safe:max-lg:[transform:scaleY(var(--d,0))] js:motion-safe:lg:[transform:scaleX(var(--d,0))]"
         />
-        <ol className="relative grid gap-10 md:grid-cols-4 md:gap-8">
+        <ol className="relative grid gap-10 lg:grid-cols-4 lg:gap-8">
           {STEPS.map((st) => (
-            <li key={st.n} data-step className="relative pl-9 md:pl-0 md:pt-10">
-              <span aria-hidden className="absolute left-0 top-1.5 h-3 w-3 rounded-full border-2 border-electric bg-paper md:top-0" />
-              <div className="font-display text-5xl md:text-7xl italic text-electric leading-none">{st.n}</div>
-              <h3 className="mt-4 font-display text-2xl md:text-3xl text-ink">{st.title}</h3>
+            <li key={st.n} data-step className="relative pl-9 lg:pl-0 lg:pt-10">
+              <span aria-hidden className="absolute left-0 top-1.5 h-3 w-3 rounded-full border-2 border-electric bg-paper lg:top-0" />
+              <div className="font-display text-5xl lg:text-7xl italic text-electric leading-none">{st.n}</div>
+              <h3 className="mt-4 font-display text-2xl lg:text-3xl text-ink">{st.title}</h3>
               <p className="mt-2 max-w-xs text-base text-ink-soft leading-relaxed">{st.desc}</p>
             </li>
           ))}

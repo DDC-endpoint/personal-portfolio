@@ -18,10 +18,10 @@ export default function NoteBody() {
           target="_blank"
           rel="noopener noreferrer"
           data-hover
-          className="group mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/50 bg-paper px-5 py-2 font-display text-2xl italic text-ink outline-offset-4 transition-colors duration-300 hover:border-electric hover:text-electric"
+          className="group mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/60 bg-paper px-5 py-2 font-display text-2xl italic text-ink outline-offset-4 transition-colors duration-300 hover:border-electric hover:text-electric"
         >
           <span>{LENS_NOTE.handle}</span>
-          <span className="font-sans text-sm not-italic transition-transform duration-500 group-hover:translate-x-1">↗</span>
+          <span aria-hidden="true" className="font-sans text-sm not-italic transition-transform duration-500 group-hover:translate-x-1">↗</span>
         </a>
       </div>
     </>

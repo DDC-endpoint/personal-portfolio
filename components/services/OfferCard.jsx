@@ -5,16 +5,15 @@ import Enter from "../case/Enter";
 // timeline at the foot. The card rises in (Enter, "rise") and its text comes
 // with it: nothing inside wipes or decodes on its own.
 //
-// Hover lifts the body and gives it an electric edge; keyboard focus inside
-// the card gives the same edge plus a ring. The lift is transforms only, and
-// stays still under reduced motion and on touch (the same media rules as the
+// Hover lifts the body and gives it an electric edge. The lift is a transform
+// only, and stays still under reduced motion and on touch (the same media rules as the
 // Recent Work frame's TiltFrame: no hover or a coarse pointer gets nothing).
 export default function OfferCard({ s, delay }) {
   return (
     <Enter data-offer="" delay={delay} className="h-full">
       <div
         data-offer-body=""
-        className="flex h-full flex-col border border-rule bg-paper p-6 transition-[transform,border-color,box-shadow] duration-300 ease-out focus-within:border-electric focus-within:ring-2 focus-within:ring-electric/40 can-hover:hover:border-electric can-hover:hover:shadow-[0_18px_30px_-20px_rgb(var(--c-electric)/0.55)] motion-safe:can-hover:hover:-translate-y-1"
+        className="flex h-full flex-col border border-rule bg-paper p-6 transition-[transform,border-color,box-shadow] duration-300 ease-out can-hover:hover:border-electric can-hover:hover:shadow-[0_18px_30px_-20px_rgb(var(--c-electric)/0.55)] motion-safe:can-hover:hover:-translate-y-1"
       >
         <span className="font-mono text-[11px] tracking-[0.2em] text-ink-soft">({s.n})</span>
         <h4 className="mt-3 font-display text-2xl leading-tight text-ink md:text-[1.7rem]">{s.title}</h4>
