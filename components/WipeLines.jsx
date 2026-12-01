@@ -1,9 +1,10 @@
 "use client";
 import { useInView } from "framer-motion";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { VIEWPORT, isRevealed, onReveal } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { lineTiming, wipeState, wipeText } from "@/lib/wipe";
+import { THEME_SWITCH } from "@/lib/decode";
 import { groupLines, tokenize, wordsText } from "./splitMeasure";
 import { WordSpan } from "./SplitLines";
 
@@ -27,6 +28,9 @@ import { WordSpan } from "./SplitLines";
 //   server's, so a later resize wraps like any heading.
 // - The root's data-wipe is idle, running or done. Other props (a data-
 //   attribute, an id) go to the root as they are.
+// - A theme switch (lib/decode.js → THEME_SWITCH) settles a wipe that is
+//   measuring or running: the real text is written at once, before the old
+//   page is captured, and it goes to done.
 // - Screen readers always get the real text: an sr-only copy comes first and
 //   the whole visual layer (hidden, wiping or done) is aria-hidden. The same
 //   pattern as SplitLines; aria-label would name nothing on a p, div or span.
@@ -98,6 +102,12 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
     if (!go) return;
     let cancelled = false;
     let raf;
+    const settle = () => {
+      cancelled = true;
+      if (raf) cancelAnimationFrame(raf);
+      setPhase("done");
+    };
+    window.addEventListener(THEME_SWITCH, settle);
     (async () => {
       try {
         await document.fonts.ready;
@@ -114,13 +124,15 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
     return () => {
       cancelled = true;
       if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener(THEME_SWITCH, settle);
     };
     // words is read once, when the run is measured.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [go]);
 
-  // The wipe itself.
-  useEffect(() => {
+  // The wipe itself. A layout effect, so its theme-switch listener is live
+  // from the commit that renders the overlay (still empty) on.
+  useLayoutEffect(() => {
     if (state !== "running" || !run) return;
     const { lines, words } = run;
     const data = [...ref.current.querySelectorAll("[data-wipe-line]")].map((box, i) => {
@@ -172,8 +184,22 @@ export default function WipeLines({ children, as: Tag = "h2", className = "", de
       });
       raf = requestAnimationFrame(frame);
     };
+    // Settled by a theme switch: every line's real text, unclipped, no block.
+    const settle = () => {
+      cancelAnimationFrame(raf);
+      for (const d of data) {
+        writeSegments(d.segs, d.text);
+        d.overlay.style.clipPath = "";
+        d.block.style.visibility = "hidden";
+      }
+      setPhase("done");
+    };
+    window.addEventListener(THEME_SWITCH, settle);
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener(THEME_SWITCH, settle);
+    };
     // delay is read once, at the start.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, run]);

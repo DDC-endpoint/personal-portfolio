@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ENTRIES, counterYear } from "@/lib/timeline";
-import { scrambleText, TICK_MS } from "@/lib/decode";
+import { scrambleText, THEME_SWITCH, TICK_MS } from "@/lib/decode";
 
 // The Timeline's pinned year (Damian): the first year of the latest lit
 // milestone, in large serif digits that roll like an odometer, the entry's
@@ -53,7 +53,8 @@ export default function YearCounter({ index, reduce, variant }) {
   }, [variant]);
 
   // The caption is written only here (never as a React child), so the
-  // decode can rewrite it freely. It resolves left to right out of noise.
+  // decode can rewrite it freely. It resolves left to right out of noise; a
+  // theme switch (lib/decode.js → THEME_SWITCH) settles it at once.
   useEffect(() => {
     const el = captionRef.current;
     if (!el) return;
@@ -63,12 +64,15 @@ export default function YearCounter({ index, reduce, variant }) {
     }
     let raf = 0, last = -Infinity;
     const start = performance.now();
+    const settle = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener(THEME_SWITCH, settle);
+      el.textContent = caption;
+    };
+    window.addEventListener(THEME_SWITCH, settle);
     const step = (now) => {
       const t = now - start;
-      if (t >= CAPTION_MS) {
-        el.textContent = caption;
-        return;
-      }
+      if (t >= CAPTION_MS) return settle();
       if (now - last >= TICK_MS) {
         last = now;
         el.textContent = scrambleText(caption, t / CAPTION_MS);
@@ -76,10 +80,7 @@ export default function YearCounter({ index, reduce, variant }) {
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(raf);
-      el.textContent = caption;
-    };
+    return settle;
   }, [caption, index, reduce]);
 
   return (

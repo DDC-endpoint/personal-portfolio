@@ -147,6 +147,10 @@ test("no text changes during a switch", async ({ page }) => {
   await page.waitForFunction(() => document.querySelector("[data-arrival]")?.dataset.arrival === "done", null, { timeout: 15_000 });
   const btn = await toggle(page);
   for (const theme of ["dark", "light"]) {
+    // On phones toggle() has just opened the menu, whose links wipe in: the
+    // baseline is taken once that's done (settling a wipe in flight is the
+    // next test's job).
+    await page.waitForFunction(() => !document.querySelector('#site-menu [data-wipe]:not([data-wipe="done"]), [data-wipe="running"]'));
     await page.evaluate(() => {
       const leaves = () =>
         [...document.body.querySelectorAll("*")]
@@ -210,6 +214,31 @@ test("a switch settles a text decode in flight at once", async ({ page }) => {
       })
   );
   expect(link).toEqual({ now: "WhatsApp", busy: false });
+
+  // Phones: the menu's links wipe in as it opens (WipeLines); a switch from
+  // the menu's own toggle mid-wipe writes their real text at once.
+  const menuButton = page.locator('header button[aria-controls="site-menu"]');
+  if (!(await menuButton.isVisible())) return;
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await menuButton.click();
+  const menu = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const tick = () => {
+          const running = document.querySelector('#site-menu [data-wipe="running"]');
+          if (!running) return requestAnimationFrame(tick);
+          document.querySelector('#site-menu button[aria-label^="Switch to"]').click();
+          // The settled text is written in the click's own task, before the
+          // old page is captured.
+          const now = [...document.querySelectorAll("#site-menu [data-wipe] [data-overlay]")].map((o) => o.textContent);
+          resolve({ now });
+        };
+        tick();
+      })
+  );
+  expect(menu.now.length).toBeGreaterThan(0);
+  for (const t of menu.now) expect(t).toMatch(/^(Home|Work|Services|Privacy)$/i);
+  await expect(page.locator('#site-menu [data-wipe]:not([data-wipe="done"])')).toHaveCount(0);
 });
 
 test("a quick double click keeps crt-switch until the second flick finishes, then cleans everything up", async ({ page }) => {
@@ -222,8 +251,10 @@ test("a quick double click keeps crt-switch until the second flick finishes, the
   await page.evaluate(() => {
     const real = document.startViewTransition.bind(document);
     window.__finish = [];
+    window.__real = [];
     document.startViewTransition = (cb) => {
       const t = real(cb);
+      window.__real.push(t.finished.catch(() => {}));
       let resolve;
       const finished = new Promise((r) => (resolve = r));
       window.__finish.push(resolve);
@@ -247,7 +278,9 @@ test("a quick double click keeps crt-switch until the second flick finishes, the
   // Only the latest transition's end clears it.
   await page.evaluate(() => window.__finish[1]());
   await expect(page.locator("html")).not.toHaveClass(/crt-switch/);
-  await page.waitForTimeout(600);
+  // The hand-resolved promises run ahead of the real transitions (slow phone
+  // captures can still be animating): clean-up is checked once they've ended.
+  await page.evaluate(() => Promise.all(window.__real));
   expect(Object.keys(await flick(page))).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
   expect(errors).toEqual([]);

@@ -8,7 +8,7 @@ import { useCircuit } from "./circuit/useCircuit";
 import CircuitTrace from "./circuit/CircuitTrace";
 import CircuitPad from "./circuit/CircuitPad";
 import { ENTRIES } from "@/lib/timeline";
-import { scrambleDigits, TICK_MS } from "@/lib/decode";
+import { scrambleDigits, THEME_SWITCH, TICK_MS } from "@/lib/decode";
 import { DecodeLabel } from "./Scramble";
 
 // § 05 Timeline — a circuit (Damian). An electric trace runs down the list as
@@ -26,18 +26,24 @@ import { DecodeLabel } from "./Scramble";
 
 const YEAR_MS = 500;
 
-// Decodes one year in place: digits scramble and resolve left to right.
+// Decodes one year in place: digits scramble and resolve left to right. A
+// theme switch (lib/decode.js → THEME_SWITCH) settles it at once.
 function decodeYear(el, year, raf) {
   if (!el) return;
-  cancelAnimationFrame(raf.current);
+  raf.finish?.();
   const start = performance.now();
   let last = -Infinity;
+  const finish = () => {
+    cancelAnimationFrame(raf.current);
+    window.removeEventListener(THEME_SWITCH, finish);
+    raf.finish = null;
+    el.textContent = year;
+  };
+  raf.finish = finish;
+  window.addEventListener(THEME_SWITCH, finish);
   const step = (now) => {
     const t = now - start;
-    if (t >= YEAR_MS) {
-      el.textContent = year;
-      return;
-    }
+    if (t >= YEAR_MS) return finish();
     if (now - last >= TICK_MS) {
       last = now;
       el.textContent = scrambleDigits(year, t / YEAR_MS);
@@ -57,7 +63,7 @@ export default function Timeline() {
 
   useEffect(() => {
     const rafs = yearRafs.current;
-    return () => rafs.forEach((r) => cancelAnimationFrame(r.current));
+    return () => rafs.forEach((r) => r.finish?.());
   }, []);
 
   // A milestone that lights up decodes its year; one that goes dark is
@@ -67,7 +73,7 @@ export default function Timeline() {
     if (reduce) return;
     for (let i = prevLit.current; i < lit; i++) decodeYear(yearRefs.current[i], ENTRIES[i].year, yearRafs.current[i]);
     for (let i = lit; i < prevLit.current; i++) {
-      cancelAnimationFrame(yearRafs.current[i].current);
+      yearRafs.current[i].finish?.();
       if (yearRefs.current[i]) yearRefs.current[i].textContent = ENTRIES[i].year;
     }
     prevLit.current = lit;
