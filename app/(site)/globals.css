@@ -625,12 +625,21 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
 /* The scroll exit (components/hero/useHeroExit.js; round 2 spec § 1): the
    travelling layer scales from its top left, and the card's surface behind
    the photo is off at rest. While the photo is out on its way to About's
-   centred card, the hero lets it show below its own box (sideways stays
-   clipped). */
+   centred card, the layer is fixed on the stage's box as it sat on screen at
+   the start (the hero's --exit-* properties, set at layout time), so the
+   compositor holds it whatever the scroll does; the exit only shrinks it. */
 [data-hero-exit] { transform-origin: 0 0; }
 [data-hero-card] { opacity: 0; }
-[data-hero][data-exit] { overflow-x: clip; overflow-y: visible; }
-[data-hero][data-exit] [data-hero-exit] { will-change: transform; }
+[data-hero][data-exit] [data-hero-exit] {
+  position: fixed;
+  left: var(--exit-x);
+  top: var(--exit-y);
+  right: auto;
+  bottom: auto;
+  width: var(--exit-w);
+  height: var(--exit-h);
+  will-change: transform;
+}
 /* About's card (components/About.jsx): small, the photo's own 4:5. */
 #about { --about-card-w: min(32svh, 54vw); }
 /* One photo at a time, with JS and motion allowed: About's card waits

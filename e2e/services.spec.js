@@ -196,7 +196,9 @@ test("no other section label pins", async ({ page, isMobile }) => {
       // (About's pin holds the hero's card, not a label: round 2 spec § 1.)
       const sticky = await page
         .locator(`#${id} *`)
-        .evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky" && el.querySelector(".section-label")).length);
+        .evaluateAll(
+          (els) => els.filter((el) => getComputedStyle(el).position === "sticky" && (el.matches(".section-label") || el.querySelector(".section-label"))).length
+        );
       expect(sticky, `#${id}`).toBe(0);
     }
   }

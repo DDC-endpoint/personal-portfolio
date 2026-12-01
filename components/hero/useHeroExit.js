@@ -2,18 +2,24 @@
 import { useEffect } from "react";
 import { getLenis, onLenis } from "@/lib/lenis";
 import { useReducedMotion } from "@/lib/useReducedMotion";
-import { SIGN_CLEAR, SINK, exitAt, exitProgress, isLanded, layerAt, strokeTimes } from "@/lib/heroExit";
+import { SIGN_CLEAR, SINK, exitAt, exitProgress, isLanded, layerAt, layerFrame, nameSink, strokeTimes } from "@/lib/heroExit";
 
 // The hero's exit, scrubbed by the scroll (lib/heroExit.js holds the windows
 // and the geometry; round 2 spec § 1): the HUD fades, the headset draws down
-// and fades, the name sinks behind its masks, and the photo, held on screen,
+// and fades, the name sinks behind its masks at the scroll's pace (holding
+// still on screen), and the photo, held on screen,
 // shrinks (its own 4:5) onto About's small card in the centre of the screen
 // ([data-about-card], held there by About's sticky pin) while the card's
 // surface fades in behind it. Scrolling back up reverses all of it.
 //
 // - What travels is the stage's [data-hero-exit] layer (the photo, the glow,
-//   the headset and the card's surface): one transform (translate, then
-//   scale from its top left) and one clip (the card's rounded corners).
+//   the headset and the card's surface). While the photo is out it is
+//   position: fixed on the stage's box as it sat on screen at the start
+//   (lib/heroExit.js → layerFrame; the hero's --exit-* properties, set at
+//   layout time), so the compositor holds it on any scroll, touch momentum
+//   included, and the scroll only writes its screen-space shrink: one
+//   transform (translate, then scale from its top left) and one clip (the
+//   card's rounded corners).
 // - Landing: once the scroll reaches About's pin (the card held in the
 //   centre), the hero's layer hides and About's card shows, in the same
 //   frame (the hero's data-exit="landed", the card's data-landed): the pin
@@ -77,12 +83,13 @@ export function useHeroExit(ref, exit) {
 
     // Layout: where p starts and ends (page px), the stage's box (page px)
     // and the card's box on screen while the pin holds it (viewport px).
-    const m = { geo: null, start: 0, end: 0 };
+    const m = { geo: null, start: 0, end: 0, lineH: 0 };
     const measure = () => {
       const x = window.scrollX, y = window.scrollY;
       const h = hero.getBoundingClientRect();
       m.start = h.top + y;
       m.end = m.start + h.height;
+      m.lineH = el.lines[0]?.offsetHeight ?? 0;
       m.geo = null;
       if (!el.stage || !runway || !pin || !target) return;
       const stickyTop = parseFloat(getComputedStyle(pin).top) || 0;
@@ -91,12 +98,16 @@ export function useHeroExit(ref, exit) {
       const c = target.getBoundingClientRect();
       const p = pin.getBoundingClientRect();
       m.geo = {
-        stage: { x: s.left + x, y: s.top + y, w: s.width },
+        stage: { x: s.left + x, y: s.top + y, w: s.width, h: s.height },
         // The card's place in the pin, with the pin at its sticky top.
         card: { x: c.left, y: c.top - p.top + stickyTop, w: c.width },
         start: m.start,
         end: m.end,
       };
+      // The held layer's fixed frame (globals.css reads these while the
+      // photo is out). Layout-time only: never written on the scroll.
+      const f = layerFrame(m.geo);
+      for (const [k, v] of [["x", f.x], ["y", f.y], ["w", f.w], ["h", f.h]]) hero.style.setProperty(`--exit-${k}`, px(v));
     };
 
     const written = new Map();
@@ -150,16 +161,17 @@ export function useHeroExit(ref, exit) {
     let lastP = null;
     const apply = (p, y) => {
       const e = exitAt(p);
+      const nameY = nameSink(y - m.start, m.lineH);
       // The HUD and the name's lines, once the arrival has let them go.
       if (hero.dataset.arrival === "done" || hero.dataset.handoff !== undefined) {
         put(el.hud, "opacity", e.hud < 1 ? String(e.hud) : REST);
-        const sink = e.nameY > 0 ? `translateY(${e.nameY * SINK * 100}%)` : REST;
+        const sink = nameY > 0 ? `translateY(${Math.round(nameY * SINK * 1e4) / 100}%)` : REST;
         for (const line of el.lines) put(line, "transform", sink);
       }
       put(el.headset, "opacity", e.draw < 1 ? String(e.draw) : REST);
       // The photo's way to the card (none if there's no card to land on).
       const out = e.out && m.geo !== null;
-      const l = out ? layerAt(m.geo, e.move, y) : null;
+      const l = out ? layerAt(m.geo, e.move) : null;
       put(el.layer, "transform", out ? `translate(${px(l.tx)}, ${px(l.ty)}) scale(${Math.round(l.scale * 1e4) / 1e4})` : REST);
       put(el.layer, "clipPath", out && l.radius > 0 ? `inset(0px round ${px(l.radius)})` : REST);
       put(el.card, "opacity", out && e.card > 0 ? String(e.card) : REST);
@@ -169,7 +181,10 @@ export function useHeroExit(ref, exit) {
       flag(target, "landed", landed ? "" : undefined);
       if (landed && !landedNow) {
         // A jump onto it (from the hero's first half, or the first frame)
-        // lands on the finished signature; a scroll onto it draws it.
+        // lands on the finished signature; a scroll onto it draws it. With
+        // no Lenis (the native fallback), one coarse scroll from p < 0.5
+        // past the end (a long fling, a scrollbar drag) also counts as a
+        // jump, and lands on the finished signature with no draw.
         if (target?.dataset.sign === undefined) {
           if (lastP === null || lastP < SIGN_CLEAR) finishSign();
           else draw();
@@ -238,6 +253,7 @@ export function useHeroExit(ref, exit) {
       // Leave the hero and the card on their plain styles.
       delete hero.dataset.exit;
       delete hero.dataset.handoff;
+      for (const k of ["x", "y", "w", "h"]) hero.style.removeProperty(`--exit-${k}`);
       if (target) {
         delete target.dataset.landed;
         delete target.dataset.sign;

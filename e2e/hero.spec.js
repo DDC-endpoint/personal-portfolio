@@ -896,6 +896,35 @@ test.describe("the exit", () => {
     expect(errors).toEqual([]);
   });
 
+  // The held photo is position: fixed (the compositor holds it on any
+  // scroll, touch momentum included); the scroll handler only writes its
+  // screen-space shrink. Read right after a scroll, before any scroll event
+  // or frame has run, its box hasn't moved.
+  test("the held photo stays put on screen between a scroll and the next frame", async ({ page }) => {
+    await page.goto("/");
+    await arrived(page);
+    const r = await page.evaluate(async () => {
+      const end = document.getElementById("about").getBoundingClientRect().top + scrollY - 80;
+      const layer = document.querySelector("[data-hero-exit]");
+      const out = [];
+      for (const p of [0.05, 0.3, 0.6, 0.9]) {
+        scrollTo({ top: Math.round(end * p), behavior: "instant" });
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(res))));
+        const a = layer.getBoundingClientRect();
+        scrollBy({ top: 40, behavior: "instant" });
+        const b = layer.getBoundingClientRect();
+        out.push({ p, dx: b.left - a.left, dy: b.top - a.top, dw: b.width - a.width, position: getComputedStyle(layer).position });
+      }
+      return out;
+    });
+    for (const o of r) {
+      expect(o.position, `p ${o.p}`).toBe("fixed");
+      expect(Math.abs(o.dy), `p ${o.p}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(o.dx), `p ${o.p}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(o.dw), `p ${o.p}`).toBeLessThanOrEqual(0.5);
+    }
+  });
+
   test("the card is held while About's big lines pass behind it, then it scrolls away and the manifesto is centred", async ({ page }) => {
     await page.goto("/");
     await arrived(page);
