@@ -4,7 +4,7 @@ For Damian. Part 1 lists every draft string the site shows, exactly as it reads 
 
 How to use it: say "ok" or give the new wording for each item. Lines marked **CONFIRM** are facts I read off the live sites or guessed; check that they are true.
 
-Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 8 files. Round 1 (R1–R11) added none. Round 2 added two marked drafts (the Lens viewfinder's words and the About big lines) and replaced the Lens strip's marker with one for the viewfinder's strip name. Unmarked new wording is listed under "New wording from the revisions" in Part 1. Round 2's open calls are in Part 2, under "Round 2 (for your gate)".
+Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (Damian)` notes, in 8 files. Round 1 (R1–R11) added none. Against `91faa56`, `git diff` shows four markers added and two removed. The net is +2: the About big lines (new) and the Lens viewfinder's words (new). The other two added markers replace two removed ones: the Lens strip's name in `Lens.jsx` replaces the one in the deleted `LensCollage.jsx`, and the About manifesto's marker only moved (it is the same draft, re-indented when the section was rebuilt). Unmarked new wording is listed under "New wording from the revisions" in Part 1. Round 2's open calls are in Part 2, under "Round 2 (for your gate)".
 
 ---
 
@@ -12,7 +12,7 @@ Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (
 
 ### Home
 
-**Hero lede** (`components/Hero.jsx:173`)
+**Hero lede** (`components/Hero.jsx`, the `Hud` `lede` prop)
 
 > Creative technologist · Colombo
 
@@ -21,11 +21,11 @@ Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (
 > Online · Building websites
 > P1 · Level 2 · Year 2, BSc (Hons) Computer Science
 
-**§ 01 About, manifesto** (`components/About.jsx:70-72`)
+**§ 01 About, manifesto** (`components/About.jsx`, the `WipeLines` manifesto)
 
 > I’m Damian, a creative technologist and freelance web designer in Colombo, in my second year of BSc (Hons) Computer Science at the Informatics Institute of Technology.
 
-**§ 01 About, the big lines** (`components/About.jsx:48`). Round 2 (Q3). They pass behind the minimised hero card as you scroll. Read top to bottom:
+**§ 01 About, the big lines** (`components/About.jsx`, the `LINES` array). Round 2 (Q3). They pass behind the minimised hero card as you scroll. Read top to bottom:
 
 > Creative
 > *technologist* (italic, electric)
@@ -34,7 +34,7 @@ Counts (refreshed after round 2, Q1–Q9): 20 `COPY DRAFT` markers, 9 `CONFIRM (
 
 About holds for about 1.5 screens on desktop while they pass.
 
-**§ 07 Lens, the viewfinder** (`components/lens/Viewfinder.jsx:47`). Round 2 (Q5). It replaces the R7 strip's labels, which are gone. The HUD words are decorative:
+**§ 07 Lens, the viewfinder** (`components/lens/Viewfinder.jsx`, `AF`, `EXPOSURE`, `METER` and `label`). Round 2 (Q5). It replaces the R7 strip's labels, which are gone. The HUD words are decorative:
 
 > AF (the autofocus mark, lit once the photo has developed)
 > 01 / 10 (the counter, one per frame)
@@ -45,7 +45,7 @@ Under the photo, the shown frame's caption in the viewer's style: "Frame 01 · M
 
 Screen readers hear the button's name, for example "Frame 01 of 10: Sigiriya, from Pidurangala, May 2026. Open viewer. Arrow keys step through the frames." A polite status line says "Frame 02 of 10: Small tenant" on each change.
 
-**§ 07 Lens, the strip's name** (`components/Lens.jsx:38`). Not seen on screen. It names the plain strip that no-JS visitors, reduced-motion visitors and devices with no WebGL get.
+**§ 07 Lens, the strip's name** (`components/Lens.jsx`, `LIST_LABEL`). Not seen on screen. It names the plain strip that no-JS visitors, reduced-motion visitors and devices with no WebGL get.
 
 > Lens photographs
 
