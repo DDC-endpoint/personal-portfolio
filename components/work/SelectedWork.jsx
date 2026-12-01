@@ -135,8 +135,8 @@ const LAYOUT = {
     frame: "sticky top-0 z-[35] h-svh overflow-clip",
     stage: "absolute inset-0",
     scene: "h-full w-full",
-    list: "absolute inset-0 flex items-center gap-[4vw]",
-    item: "w-[min(36vw,600px)] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
+    list: "absolute inset-0 flex items-center gap-[6vw]",
+    item: "w-[min(21vw,350px)] flex-none transition-opacity duration-500 [&:not([data-near])]:opacity-40",
     foot: "pointer-events-none absolute inset-x-6 bottom-28 flex items-end justify-between gap-8 md:inset-x-10",
   },
   deck: {
@@ -587,6 +587,7 @@ export default function SelectedWork() {
                             data-arc-card={card.slug}
                             data-arc-index={i}
                             aria-label={`${END_CARD.line} ${END_CARD.cta}`}
+                            fill
                             className="rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
                           />
                         ) : (
@@ -644,7 +645,7 @@ function ArcCard({ card, index, caption }) {
   if (card.upcoming) {
     return (
       <div data-arc-card={card.slug} data-upcoming="" className="block rounded-md">
-        <BrowserFrame domain={card.domain}>
+        <BrowserFrame domain={card.domain} fill>
           <UpcomingBuild year={card.year} />
         </BrowserFrame>
         {label}
@@ -659,7 +660,7 @@ function ArcCard({ card, index, caption }) {
       aria-label={`${card.title}, ${card.year}: case study`}
       className="group block rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
     >
-      <BrowserFrame domain={card.domain}>
+      <BrowserFrame domain={card.domain} fill>
         <img
           src={card.shot}
           alt={`${card.title} website, home page`}

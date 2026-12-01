@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ARC, BEND_GAIN, DECK, DWELL, arcPose, deckPose, mixPose, rotationForProgress, centreIndex, bendFor, dwell, progressForRotation } from "../../lib/arc.js";
+import { CARD } from "../../components/work/arcMaterial.js";
 
 describe("arcPose", () => {
   it("puts the card at the rotation at the front centre, facing the camera", () => {
@@ -232,5 +233,16 @@ describe("progressForRotation", () => {
     expect(progressForRotation(99, 6)).toBeCloseTo(1, 6);
     expect(progressForRotation(NaN, 6)).toBeCloseTo(0, 9);
     expect(progressForRotation(2, 1)).toBe(0);
+  });
+});
+
+describe("the card shape and spacing (revisions R6)", () => {
+  it("the card is 16:10 landscape", () => {
+    expect(CARD.w / CARD.h).toBeCloseTo(1.6, 2);
+  });
+  it("the neighbours clear the centre card, so about three cards read on the arc", () => {
+    const gap = arcPose(1, 0).x - arcPose(0, 0).x;
+    const halves = ((ARC.centreScale + ARC.sideScale) * CARD.w) / 2;
+    expect(gap).toBeGreaterThan(halves);
   });
 });

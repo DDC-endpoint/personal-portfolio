@@ -41,7 +41,7 @@ import { CARD, buildCards } from "./arcMaterial";
 //   is on screen). GPU resources are built in effects and freed in their
 //   cleanups.
 // The curve per mode: desktop uses lib/arc.js's ARC as it is (tuned on the
-// real shelf at 1440×900); the phone deck's is flatter, so the next card
+// real shelf at 1440×900, R6); the phone deck's is flatter, so the next card
 // peeks in at the edge, and overrides it.
 export const DECK_ARC = { radius: 6, stepDeg: 20 };
 const ARRIVE_MS = 1200;
@@ -51,7 +51,7 @@ const FOV = 30;
 // most this share of its height, and the camera's lift (in units of its
 // distance) so the arc reads as a curve.
 const FRAMING = {
-  arc: { width: 0.36, height: 0.52, lift: 0.1 },
+  arc: { width: 0.212, height: 0.52, lift: 0.1 },
   deck: { width: 0.74, height: 0.86, lift: 0, opts: DECK_ARC },
 };
 // How fast the shown rotation follows the target (1/s), per mode: the deck
@@ -404,6 +404,15 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       }
       u.uFade.value = c.fade[i];
     });
+    // Where each shown card sits on screen ("x,y,w,h" in client px, "" for a
+    // hidden one), for the e2e checks of the card size and how many are in view.
+    built.group.updateMatrixWorld();
+    boxEl.dataset.arcRects = built.meshes
+      .map((m) => {
+        const r = m.visible ? project(m.matrixWorld) : null;
+        return r ? [r.x, r.y, r.width, r.height].map((v) => v.toFixed(1)).join(",") : "";
+      })
+      .join("|");
     if (busy) invalidate();
     else c.last = 0; // after an idle the next frame starts with no time step
   });

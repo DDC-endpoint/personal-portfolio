@@ -51,6 +51,20 @@ async function swipe(page, { x, y, dx }) {
   await cdp.detach();
 }
 
+// R6: the cards are 16:10 landscape. The centre card was 516 px wide at
+// 1440×900 (36% of the stage) before it shrank to about 58% of that.
+const OLD_CENTRE_W = 515.7;
+const sceneRects = (page) =>
+  page.evaluate(() => {
+    const raw = document.querySelector("#work [data-arc-rects]")?.dataset.arcRects ?? "";
+    return raw.split("|").map((q) => (q ? q.split(",").map(Number) : null));
+  });
+// Every card's box has a 1.6 aspect (±0.02), whichever mode draws it.
+const expectLandscape = async (locator) => {
+  const b = await locator.locator(":scope > div").first().boundingBox(); // the window, not the caption under it
+  expect(Math.abs(b.width / b.height - 1.6)).toBeLessThanOrEqual(0.02);
+};
+
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "the pinned arc is desktop's");
 
@@ -82,6 +96,62 @@ test.describe("desktop", () => {
     // The frame sticks while the track scrolls past.
     await scrollToProgress(page, 0.5);
     await expect.poll(() => page.locator("#work [data-arc-frame]").evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(0);
+  });
+
+  test("R6: the arc's cards are 16:10, the centre one 55-60% of its old width, and about three are in view", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    // Card 2 (of 0..5) square in the middle, so both neighbours show.
+    await scrollToProgress(page, 2 / (COUNT - 1));
+    await expect(work(page).locator("[data-scene]")).toHaveAttribute("data-scene", "live", { timeout: 20_000 });
+    await expect(work(page)).toHaveAttribute("data-arc-arrived", "", { timeout: 8000 });
+    await expect.poll(() => page.evaluate(() => document.querySelector("[data-stage] canvas") !== null)).toBe(true);
+    await page.waitForTimeout(1500);
+    const rects = await sceneRects(page);
+    const vw = await page.evaluate(() => innerWidth);
+    const centre = rects[2];
+    expect(centre).toBeTruthy();
+    // The centre card faces the camera: its box is the card's 16:10 (a touch of perspective).
+    expect(Math.abs(centre[2] / centre[3] - 1.6)).toBeLessThanOrEqual(0.02);
+    const share = centre[2] / OLD_CENTRE_W;
+    expect(share).toBeGreaterThanOrEqual(0.55);
+    expect(share).toBeLessThanOrEqual(0.6);
+    // How many are in view: each card's visible share of its width, for the
+    // cards that aren't turned edge-on (at least 40% of the centre's width).
+    const inView = rects
+      .filter((q) => q && q[2] >= 0.4 * centre[2])
+      .reduce((n, [x, , w]) => n + Math.max(0, Math.min(x + w, vw) - Math.max(x, 0)) / w, 0);
+    expect(inView).toBeGreaterThanOrEqual(2.5);
+    expect(inView).toBeLessThanOrEqual(3.5);
+  });
+
+  test("R6: the scroll turn still reaches the last card, and nothing scrolls sideways", async ({ page }) => {
+    await page.goto("/?tier=full");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await scrollToProgress(page, 1);
+    await expect(counter(page)).toHaveText(`0${COUNT} / 0${COUNT}`);
+    await expect(label(page)).toContainText(TITLES[COUNT - 1]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("R6: a hash link to /#work lands on the section after the layout switch", async ({ page }) => {
+    await page.goto("/?tier=full#work");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "arc");
+    await page.waitForTimeout(800);
+    const top = await work(page).evaluate((el) => el.getBoundingClientRect().top);
+    expect(Math.abs(top)).toBeLessThan(120);
+  });
+
+  test("R6: the DOM deck's cards (?tier=lite) are 16:10", async ({ page }) => {
+    await page.goto("/?tier=lite");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+    await page.locator("#work").scrollIntoViewIfNeeded();
+    await expectLandscape(links(page).first());
+    await expectLandscape(links(page).last());
   });
 
   test("scrolling through #work turns the label from Aloys Travels to the second project", async ({ page }) => {
@@ -355,6 +425,14 @@ test.describe("phones", () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test("R6: the phone deck's cards are 16:10", async ({ page }) => {
+    await page.goto("/?tier=lite");
+    await settle(page);
+    await expect(work(page)).toHaveAttribute("data-arc-mode", "deck");
+    await page.locator("#work [data-arc-deck]").scrollIntoViewIfNeeded();
+    await expectLandscape(links(page).first());
+  });
 });
 
 test.describe("reduced motion", () => {
@@ -369,6 +447,7 @@ test.describe("reduced motion", () => {
     await expect(links(page)).toHaveCount(COUNT);
     await links(page).first().scrollIntoViewIfNeeded();
     await expect(links(page).first()).toBeVisible();
+    await expectLandscape(links(page).first());
     expect(errors).toEqual([]);
   });
 });
@@ -386,6 +465,7 @@ test.describe("no JS", () => {
     // A row: the second card sits beside the first.
     const [a, b] = [await links(page).nth(0).boundingBox(), await links(page).nth(1).boundingBox()];
     expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    await expectLandscape(links(page).first());
     expect(b.x).toBeGreaterThan(a.x + a.width - 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });

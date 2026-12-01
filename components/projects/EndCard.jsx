@@ -15,7 +15,7 @@ import { END_CARD } from "@/lib/projects";
 
 const TYPE_MS = 70;
 
-export default function EndCard({ className = "", ...rest }) {
+export default function EndCard({ className = "", fill = false, ...rest }) {
   const rootRef = useRef(null);
   const addressRef = useRef(null);
 
@@ -46,7 +46,7 @@ export default function EndCard({ className = "", ...rest }) {
 
   return (
     <a ref={rootRef} href={END_CARD.href} data-end-card="" className={`group block ${className}`} {...rest}>
-      <BrowserFrame domain={END_CARD.domain} addressRef={addressRef}>
+      <BrowserFrame domain={END_CARD.domain} addressRef={addressRef} fill={fill}>
         <div className="absolute inset-0 bg-paper" />
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-4 text-center">
           <span className="font-display text-3xl italic leading-none text-ink md:text-5xl">{END_CARD.line}</span>
