@@ -15,6 +15,10 @@
 // behind a login and is skipped. The "portfolio" project is shot from the
 // live https://damiandc.com, not local dev.
 //
+// After any capture, run `npm run optimize-shots`: it makes the shots' sized
+// copies and AVIFs (public/projects/sized, lib/shots.json), which the pages
+// serve; tests/unit/shots.test.js fails until it has.
+//
 // A failed assertClean() (consent button, Error 1034, IP address) stops the
 // run. After a partial re-run, keep only the files you meant to re-shoot
 // (git checkout the rest).

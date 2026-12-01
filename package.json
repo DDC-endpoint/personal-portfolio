@@ -11,6 +11,7 @@
     "e2e": "playwright test",
     "process-hoodie": "node scripts/process-hoodie.mjs",
     "capture-projects": "node scripts/capture-projects.mjs",
+    "optimize-shots": "node scripts/optimize-shots.mjs",
     "contributions": "node scripts/fetch-contributions.mjs",
     "build-headset": "node scripts/build-headset.mjs",
     "headset-still": "node scripts/render-headset-still.mjs"

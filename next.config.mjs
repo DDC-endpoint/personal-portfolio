@@ -6,14 +6,21 @@ import { join } from "node:path";
 // file's hash to its URL, so a replaced image is a new URL).
 const VERSIONED = ["hero", "projects", "photography"];
 
-// { "/hero/portrait.webp": "8-char content hash", … } for every file in them.
+// { "/hero/portrait.webp": "8-char content hash", … } for every file in them,
+// except public/projects/sized: the shots' sized copies carry their source's
+// hash in their names (scripts/optimize-shots.mjs, lib/shots.js), so they
+// need no entry (and would add hundreds to every page's bundle).
+const UNMAPPED = new Set(["projects/sized"]);
 function assetVersions() {
   const out = {};
   const walk = (dir, url) => {
     for (const entry of readdirSync(join("public", dir), { withFileTypes: true })) {
       const rel = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(rel, `${url}/${entry.name}`);
-      else out[`${url}/${entry.name}`] = createHash("md5").update(readFileSync(join("public", rel))).digest("hex").slice(0, 8);
+      if (entry.isDirectory()) {
+        if (!UNMAPPED.has(rel)) walk(rel, `${url}/${entry.name}`);
+        continue;
+      }
+      out[`${url}/${entry.name}`] = createHash("md5").update(readFileSync(join("public", rel))).digest("hex").slice(0, 8);
     }
   };
   for (const dir of VERSIONED) walk(dir, `/${dir}`);
