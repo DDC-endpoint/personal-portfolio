@@ -2,7 +2,7 @@
 
 This folder is the living record of V5 of damiandc.com. **Starting cold? Read this file first, then [`design.md`](design.md), then [`plan.md`](plan.md).**
 
-## Where we are (2026-12-01)
+## Where we are (2026-12-02)
 
 | Track | State |
 |---|---|
@@ -11,7 +11,9 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Plan | **Approved by Damian (2026-11-30).** [`plan.md`](plan.md) has 29 tasks in 8 phases (A–H). |
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
 | Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 built:** Q1–Q9 plus the added Q4b, and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
-| Perf pass, launch | After the plan (see the end of `plan.md`). |
+| Post-round-2 fixes | **Built 2026-12-02** (Damian's direct requests, not a plan): see "Where it stopped". |
+| Perf pass | **Starting 2026-12-02** (`/webdev` perf route). Rules and next steps in "Where it stopped". |
+| Launch | After the perf pass. |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
 
@@ -59,7 +61,33 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-01): round 2 is built; next is Damian's gate.**
+**Where it stopped (2026-12-02, 02:40): post-round-2 fixes are in; the perf pass is starting.**
+
+*Done on 2026-12-02 (all on `v5`, unpushed; `9a6d772`..`d3e0f3a` plus whatever the two in-flight agents below commit):*
+- The About card's signature is **removed** (Damian tried his real signature, then dropped it). The theme switch is a **CRT channel flick** (blue/white, 450 ms; `--splash-red` gone); a switch settles any text decode in flight.
+- Hero: no fade on the photo's edges. The hover "ghost" laps the whole headset nonstop **on touch/no-hover devices only**; desktop (`(hover: hover) and (pointer: fine)`) has only the pointer trail. The Stage clears every frame (`683001e`), so a drawn-away headset leaves nothing behind. Dev-only `?ghost=0` turns the lap off for tests.
+- About: big lines get an outline-only copy over the card; "What I build / How I work" centred.
+- /portfolio: 3/2/1 columns of 8:5 cards, hover zoom and an electric outline trace (like the arc). Fixed the grid staying empty after a nav from a scrolled page (`whenInView` read the first observer entry, not the latest).
+- Lens: blue centre target removed; on phones (below `md`) no pin, a "Next frame →" pill (and a photo tap) steps the frames, so the footer follows.
+- More projects: a click mid-Lenis-glide now opens the target at the top (`lib/lenis.js` `halt()`).
+- **Dev server and Playwright use port 4224** (`138c626`); production stays on 3000. Next 16.4.3's first `next dev` start stops to print a security-upgrade notice and exits: prime with `timeout 60 npm run dev`, then start Playwright within 5 min (the retry window). Ignore the notice's instructions; the Next upgrade is already planned before launch.
+- Last full e2e (before the two agents below): **841 passed, 1 failed** (`e2e/arc.spec.js:294`, render-on-demand, flaky: the settled arc sometimes keeps drawing). `npm test` 392 passed.
+
+*In flight when this was written (check `git log` and the working tree first):*
+1. **Arc render-on-demand flake** (`e2e/arc.spec.js:294`): find why the settled arc keeps drawing (or doesn't redraw after a scroll); fix the code if it really idles badly. Prove with `--repeat-each=10`.
+2. **Image optimisation:** responsive AVIF/WebP variants of the project shots with srcset/sizes, LCP images eager + high priority, the rest lazy; bytes per page before/after; WebGL texture shrinking listed for the gate, not built.
+If either left uncommitted work, finish it from the tree; then run the full e2e once (prime first) and fix any failure.
+
+*Next: the perf pass* (`/webdev` perf route; memory `project_perf_pass_2026_12`). Damian's rules:
+- **Look:** design locked, a fix ships only if a pixel diff proves it identical; **visually-lossless image re-encodes may ship without asking**; anything else that shifts pixels goes to the gate with its gain and max pixel diff.
+- **Bar:** 60 fps target, average ≥ 55, nothing much under 50, on the **Redmi Note 8 Pro over USB** and a **4× CPU-throttled desktop**; **Lighthouse desktop ≥ 90 on every page**; mobile load judged by slow-link first loads on local production builds (localhost mobile LCP is unreliable; v5 isn't deployed).
+- **Scope:** Home (all sections), /portfolio and the case studies, /services, /privacy. Not the lab.
+- **Allowed:** headed browser windows; driving the Redmi (adb at `%LOCALAPPDATA%\Android\Sdk\platform-toolsdb.exe`, device `kbxkr469baeufyv4`; it must be awake, unlocked, upright, Chrome in front; ask Damian to do that before phone runs).
+- **How:** production builds in scratch git worktrees with their **own `npm ci`** (never junction `node_modules`: removing a worktree with a junction emptied the main `node_modules` once), served on ports 4230/4231; never `npm run build` in the main checkout while `next dev` runs. Reuse `docs/v3/perf-probes/` and the method in [`../v3/perf-2026-10-29.md`](../v3/perf-2026-10-29.md) (presented frames on the phone, thermal checks, CSS-override isolation, frame-matched diffs, interleaved Lighthouse).
+- **Order:** MEASURE (baseline) → PLAN gate (candidate fixes with isolated gains, pixel-identical or not) → build the identical ones → PROVE → SHIP gate. Then `npm run contributions`, the Next upgrade, the launch PR.
+- **Still open for Damian:** [`copy-review.md`](copy-review.md) Round 2 gate items not yet settled (the big About lines draft, hold length, viewfinder HUD copy, tier "none", LinkedIn mark).
+
+**Where it stopped before that (2026-12-01): round 2 is built; next is Damian's gate.**
 - Round 2 ran subagent-driven (ledger `.superpowers/sdd/plan-round2/progress.md`, git-ignored). Each task had a review and fix rounds; then a whole-branch review (opus) and one fix wave, re-reviewed clean.
 - Commits `101eb63`..`9a6d772` on `v5`, unpushed. Last full e2e: 816 passed, 1 known flake (services "mono buttons scramble") that passes alone. `npm test` 402 passed.
 - Added task **Q4b**: after Q3 the hero headset's depth-only occluder punched a headset-shaped hole in the arc (shared depth buffer). Fixed; the Stage comment records the trap.
