@@ -69,8 +69,8 @@ test("/privacy: no 3D scene, and the one WebGL context is the tier probe's", asy
   await expect(mist(page)).toBeAttached();
   await sweep(page);
   await page.waitForTimeout(800);
-  // No R3F canvas (it carries data-engine) and no canvas but the mist's in the page.
-  await expect(page.locator("canvas[data-engine]")).toHaveCount(0);
+  // No Stage (StageCanvas puts data-stage on R3F's wrapper) and no canvas but the mist's in the page.
+  await expect(page.locator("[data-stage]")).toHaveCount(0);
   await expect(page.locator("canvas")).toHaveCount(1);
   // The tier check makes one context on a canvas it never attaches (kept by
   // ruling); nothing draws WebGL into the page.
@@ -165,7 +165,11 @@ test("during the exit, with the headset drawn away, the mist draws over the stag
   expect(sb.y + sb.height).toBeGreaterThan(200); // the hero is still on screen
   const x = sb.x + 80;
   const top = Math.max(sb.y, 0) + 60;
-  await sweepAt(page, x, top, 300);
+  const dx = Math.min(300, sb.width - 160);
+  // The whole sweep is over the stage, so only the exit can make the mist draw here.
+  const overStage = await page.evaluate(([a, b, y]) => [a, b].every((x) => !!document.elementFromPoint(x, y)?.closest("[data-hero-stage]")), [x, x + dx, top + 20]);
+  expect(overStage).toBe(true);
+  await sweepAt(page, x, top, dx);
   await expect(mist(page)).toHaveAttribute("data-mist", "live");
 });
 
