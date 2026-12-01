@@ -3,24 +3,25 @@ import { HALFTONE, levelBounds } from "@/lib/halftone";
 import { COLLAGE } from "@/lib/collage";
 import { tokenRgb } from "../work/arcMaterial";
 
-// The Lens collage's frames (docs/v5/design.md § 6.6), built for
-// components/lens/CollageScene.jsx. Pure three.js, no React.
+// The Lens strip's frames (revisions R7: a row on a shallow curve), built
+// for components/lens/CollageScene.jsx. Pure three.js, no React.
 //
 // Each frame is one plane the size of the grid's tiles: an ivory mat with a
 // hairline rule round it and the photo inside. One unit geometry for all of
 // them, one material each (their uniforms differ).
 //
-// The photo develops from a halftone dot screen as the camera nears it: the
-// Lens grid's develop (lib/halftone.js, drawn there on a 2D canvas by
-// components/lens/useDevelop.js) moved into the shader. The same dot size by
+// The photo develops from a halftone dot screen as it slides in toward the
+// centre: the DOM tiles' develop (lib/halftone.js, drawn there on a 2D canvas
+// by components/lens/useDevelop.js) moved into the shader. The same dot size by
 // tone, the same auto-levels per photo, the same electric dots on the page
 // colour that grow and fade while the photo fades in over them (developMix).
 // The dot cells are in the photo's own space, so the print stays registered
-// with it as it grows; the cell count matches the grid's 7 px cells at the
-// distance where the print shows.
+// with it as it grows; the cell count matches the tiles' 7 px cells at the
+// size the frames are drawn where the print shows.
 //
-// Focus: far frames blend in a pre-blurred copy of the photo (a tiny
-// downscale, magnified smoothly) by focusMix, and their dots soften with it.
+// Focus: frames toward the edges blend in a pre-blurred copy of the photo (a
+// tiny downscale, magnified smoothly) by focusMix, and their dots soften with
+// it.
 // No depth-of-field pass.
 //
 // Colours are the theme's tokens, read by the scene where the section is and
@@ -38,9 +39,10 @@ import { tokenRgb } from "../work/arcMaterial";
 // place until it loads), uRule, uElectric, uDark (a dark page: the print is a
 // positive, so bright areas take the big dots).
 
-// Dot cells across the photo: the grid's 7 px cells on a frame about 190 px
-// wide, where the print is at its clearest.
-const CELLS = Math.round(190 / HALFTONE.CELL);
+// Dot cells across the photo: the tiles' 7 px cells on a frame about 280 px
+// wide (one coming in from the right on a desktop screen), where the print
+// is at its clearest.
+const CELLS = Math.round(280 / HALFTONE.CELL);
 // The outline's width and the hairline's, in px.
 const LINE_PX = 2;
 const RULE_PX = 1;
@@ -144,7 +146,7 @@ void main() {
 }
 `;
 
-// The frames for a layout (lib/collage.js → collageLayout). Returns the group,
+// The frames for a layout (lib/collage.js → curveLayout). Returns the group,
 // the meshes (in layout order), setMaps(i, map, blur, levels), setTokens(css)
 // and dispose(), which frees the geometry and the materials (textures are the
 // loader's to free: the scene disposes the ones it loaded).
@@ -182,7 +184,8 @@ export function buildFrames(layout) {
       },
     });
     const mesh = new Mesh(geometry, material);
-    mesh.position.set(f.x, f.y, f.z);
+    mesh.position.set(f.x, f.y, f.z); // then posed each frame by the scene
+    mesh.rotation.set(0, f.rotY, 0);
     mesh.frustumCulled = false; // the vertex shader sizes it: its box is the unit plane
     group.add(mesh);
     return mesh;

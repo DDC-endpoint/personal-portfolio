@@ -8,7 +8,7 @@
 /* The opposite: no JS ran. For class-based start states that must not hide
    content from no-JS visitors (e.g. nojs:opacity-100). */
 @custom-variant nojs (&:is(html:not(.js) *));
-/* md+ with a real hover: the Lens captions hide at rest only here. */
+/* md+ with a real hover: hover-only reveals hide at rest only here. */
 @custom-variant can-hover (@media (hover: hover) and (min-width: 48rem));
 
 /* Inline: the utilities read rgb(var(--c-*)) where they're used, not a
@@ -454,8 +454,8 @@ main[tabindex="-1"]:focus-visible { outline: none; }
   transform: none !important;
 }
 
-/* Home's Lens collage (components/Lens.jsx). While its 3D scene is live the
-   frames' buttons stay where the frames are, transparent: they take the
+/* Home's Lens curve (components/lens/LensCollage.jsx). While its 3D scene is
+   live the frames' buttons stay where the frames are, transparent: they take the
    pointer and the keyboard. SceneView hides its fallback layer then, so they
    opt back in to visibility. Their focus ring is the scene's electric trace
    round the frame, so the page's ring would only double it (a frame showing its

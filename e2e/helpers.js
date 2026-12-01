@@ -40,3 +40,27 @@ export async function layoutSettled(page) {
   });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
 }
+
+// Brings Lens frame `n` ("01"…"10") to the middle of the screen, whatever the
+// Lens's layout (components/Lens.jsx): on the pinned strips (data-lens-mode
+// "curve" or "flat") it scrolls the page to the point of the pin that centres
+// it; on the plain row ("static", "still") it scrolls the frame into view,
+// sliding the row itself sideways. Waits for the layout first, then two
+// frames for the strip to follow the scroll.
+export async function showLensFrame(page, n) {
+  await page.waitForFunction(() => {
+    const m = document.querySelector("#lens")?.dataset.lensMode;
+    return m && m !== "static";
+  });
+  await page.evaluate((nn) => {
+    const el = document.querySelector(`#lens [data-frame="${nn}"]`);
+    const t = document.querySelector("#lens [data-lens-track]");
+    if (!t) return el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    const frames = [...document.querySelectorAll("#lens [data-frame]")];
+    const f = document.querySelector("#lens [data-lens-frame]");
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    const p = frames.indexOf(el) / (frames.length - 1);
+    window.scrollTo({ top: Math.round(top + p * (t.offsetHeight - f.offsetHeight)), behavior: "instant" });
+  }, n);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}

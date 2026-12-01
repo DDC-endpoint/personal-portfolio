@@ -2,136 +2,173 @@ import { describe, it, expect } from "vitest";
 import { FRAMES } from "../../lib/lens.js";
 import {
   COLLAGE,
-  PHONE_PICKS,
-  collageLayout,
-  cameraZ,
-  focusMix,
+  cameraDistance,
+  curveLayout,
+  curvePose,
   developAt,
+  focusMix,
   progressForFrame,
   projectFrame,
+  stripOffset,
 } from "../../lib/collage.js";
 
-describe("collageLayout", () => {
-  it("places all ten frames on desktop", () => {
-    expect(collageLayout(FRAMES, { mobile: false })).toHaveLength(10);
-  });
-  it("places only the phone picks on mobile, in order", () => {
-    const l = collageLayout(FRAMES, { mobile: true });
-    expect(l).toHaveLength(6);
-    expect(l.map((f) => f.n)).toEqual(PHONE_PICKS);
-    expect(PHONE_PICKS).toEqual(["01", "04", "05", "07", "09", "10"]);
-  });
-  it("is deterministic", () => {
-    expect(collageLayout(FRAMES, { mobile: false })).toEqual(collageLayout(FRAMES, { mobile: false }));
-    expect(collageLayout(FRAMES, { mobile: true })).toEqual(collageLayout(FRAMES, { mobile: true }));
-  });
-  it("spreads the depths over [-12, -2], nearest first", () => {
-    for (const mobile of [false, true]) {
-      const l = collageLayout(FRAMES, { mobile });
-      for (const f of l) {
-        expect(f.z).toBeGreaterThanOrEqual(-12);
-        expect(f.z).toBeLessThanOrEqual(-2);
-      }
-      for (let i = 1; i < l.length; i++) expect(l[i].z).toBeLessThan(l[i - 1].z);
-    }
-  });
-  it("makes the hero frames wider", () => {
-    const l = collageLayout(FRAMES, { mobile: false });
-    const hero = l.find((f) => f.n === "01").w;
-    const single = l.find((f) => f.n === "02").w;
-    expect(hero).toBeGreaterThan(single);
-  });
-  it("spreads the phone frames vertically, alternating up and down", () => {
-    const l = collageLayout(FRAMES, { mobile: true });
-    for (let i = 1; i < l.length; i++) expect(Math.sign(l[i].y)).toBe(-Math.sign(l[i - 1].y));
-    for (const f of l) expect(Math.abs(f.y)).toBeGreaterThan(Math.abs(f.x));
-  });
-});
+// § 07 Lens, the strip on a curve (revisions R7): lib/collage.js.
 
-describe("cameraZ", () => {
-  const layout = collageLayout(FRAMES, { mobile: false });
-  const far = Math.min(...layout.map((f) => f.z));
-  it("starts at 0 and ends just past the farthest frame", () => {
-    expect(cameraZ(0, layout)).toBe(0);
-    expect(cameraZ(1, layout)).toBeLessThan(far);
-    expect(cameraZ(1, layout)).toBeGreaterThan(far - 1.5);
+describe("curveLayout", () => {
+  it("places every frame, in reading order, one pitch apart along the strip", () => {
+    const l = curveLayout(FRAMES);
+    expect(l.map((f) => f.n)).toEqual(FRAMES.map((f) => f.n));
+    for (let i = 1; i < l.length; i++) expect(l[i].s - l[i - 1].s).toBeCloseTo(COLLAGE.pitch, 9);
+    expect(l[0].s).toBe(0); // offset 0: the first frame centred
   });
-  it("only moves forward", () => {
-    let prev = cameraZ(0, layout);
-    for (let p = 0.05; p <= 1; p += 0.05) {
-      const z = cameraZ(p, layout);
-      expect(z).toBeLessThanOrEqual(prev);
+
+  it("is deterministic", () => {
+    expect(curveLayout(FRAMES, 3.3)).toEqual(curveLayout(FRAMES, 3.3));
+  });
+
+  it("puts z = f(|x|): nearest at the centre, deeper toward either edge (monotonic)", () => {
+    // Offset to the middle, so frames sit on both sides of the centre.
+    const l = curveLayout(FRAMES, stripOffset(0.37, FRAMES.length));
+    const byX = [...l].sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+    for (let i = 1; i < byX.length; i++) {
+      expect(Math.abs(byX[i].x)).toBeGreaterThan(Math.abs(byX[i - 1].x));
+      expect(byX[i].z).toBeLessThan(byX[i - 1].z);
+    }
+    // Symmetric: the same |x| gives the same z on either side.
+    const a = curvePose(2.1);
+    const b = curvePose(-2.1);
+    expect(a.x).toBeCloseTo(-b.x, 9);
+    expect(a.z).toBeCloseTo(b.z, 9);
+    expect(a.rotY).toBeCloseTo(-b.rotY, 9);
+  });
+
+  it("is shallow: the centre frame sits at z 0, facing the camera, and its neighbours turn only a little", () => {
+    const c = curvePose(0);
+    expect(c.x).toBe(0);
+    expect(c.z).toBe(0);
+    expect(c.rotY).toBe(0);
+    const n = curvePose(COLLAGE.pitch);
+    expect(n.rotY).toBeGreaterThan(0);
+    expect(n.rotY).toBeLessThan((25 * Math.PI) / 180);
+    // Frames turn to follow the curve: further round, further turned.
+    expect(curvePose(2 * COLLAGE.pitch).rotY).toBeGreaterThan(n.rotY);
+  });
+
+  it("keeps the curve as frames leave: they never come forward again", () => {
+    let prev = curvePose(0).z;
+    for (let s = 0.25; s < 9; s += 0.25) {
+      const z = curvePose(s).z;
+      expect(z).toBeLessThan(prev);
       prev = z;
     }
   });
-  it("clamps progress and survives NaN", () => {
-    expect(cameraZ(-1, layout)).toBe(0);
-    expect(cameraZ(2, layout)).toBe(cameraZ(1, layout));
-    expect(cameraZ(NaN, layout)).toBe(0);
+});
+
+describe("stripOffset", () => {
+  it("moves from the first frame centred to the last frame centred", () => {
+    const n = FRAMES.length;
+    expect(stripOffset(0, n)).toBe(0);
+    const end = stripOffset(1, n);
+    const last = curveLayout(FRAMES, end).at(-1);
+    expect(last.s).toBeCloseTo(0, 9);
+    expect(last.x).toBeCloseTo(0, 9);
+    expect(curveLayout(FRAMES, 0)[0].x).toBe(0);
+  });
+  it("only moves one way, and clamps", () => {
+    let prev = -1;
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const o = stripOffset(p, 10);
+      expect(o).toBeGreaterThan(prev);
+      prev = o;
+    }
+    expect(stripOffset(-1, 10)).toBe(0);
+    expect(stripOffset(2, 10)).toBe(stripOffset(1, 10));
+    expect(stripOffset(NaN, 10)).toBe(0);
+    expect(stripOffset(0.5, 1)).toBe(0);
   });
 });
 
 describe("progressForFrame", () => {
-  it("is the progress that puts the camera at the focus distance in front of the frame", () => {
-    const layout = collageLayout(FRAMES, { mobile: false });
-    for (const f of layout) {
-      const p = progressForFrame(f, layout);
-      expect(p).toBeGreaterThanOrEqual(0);
-      expect(p).toBeLessThanOrEqual(1);
-      if (p > 0) expect(cameraZ(p, layout) - f.z).toBeCloseTo(COLLAGE.viewDistance, 5);
+  it("is the progress that centres frame i", () => {
+    for (let i = 0; i < FRAMES.length; i++) {
+      const p = progressForFrame(i, FRAMES.length);
+      expect(curveLayout(FRAMES, stripOffset(p, FRAMES.length))[i].s).toBeCloseTo(0, 9);
     }
+    expect(progressForFrame(0, 1)).toBe(0);
   });
 });
 
 describe("focusMix", () => {
-  it("is sharp within 2 units and fully soft at 8", () => {
-    expect(focusMix(1)).toBe(0);
-    expect(focusMix(2)).toBe(0);
-    expect(focusMix(8)).toBe(1);
-    expect(focusMix(20)).toBe(1);
-    const mid = focusMix(5);
+  it("is sharp near the centre and soft toward the edges, on both sides", () => {
+    expect(focusMix(0)).toBe(0);
+    expect(focusMix(COLLAGE.pitch)).toBe(0);
+    expect(focusMix(-COLLAGE.pitch)).toBe(0);
+    expect(focusMix(COLLAGE.soft)).toBe(1);
+    expect(focusMix(-COLLAGE.soft)).toBe(1);
+    const mid = focusMix((COLLAGE.sharp + COLLAGE.soft) / 2);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
-  });
-  it("treats NaN as sharp", () => {
     expect(focusMix(NaN)).toBe(0);
   });
 });
 
 describe("developAt", () => {
-  it("is dots far away and the photo up close", () => {
-    expect(developAt(10)).toBe(0);
-    expect(developAt(1)).toBe(1);
-    expect(developAt(3.5)).toBeGreaterThan(0);
-    expect(developAt(3.5)).toBeLessThan(1);
+  it("is dots far to the right, the photo at the centre, and stays developed once passed", () => {
+    expect(developAt(COLLAGE.developFar + 1)).toBe(0);
+    expect(developAt(0)).toBe(1);
+    expect(developAt(-5)).toBe(1); // passed: stays in colour, as the grid's tiles above the screen
+    const mid = developAt((COLLAGE.developNear + COLLAGE.developFar) / 2);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
     expect(developAt(NaN)).toBe(0);
+  });
+});
+
+describe("cameraDistance", () => {
+  const tan = Math.tan((COLLAGE.fov * Math.PI) / 360);
+  it("frames the centre frame at its share of the height on a wide screen", () => {
+    const d = cameraDistance({ width: 1440, height: 900 });
+    expect((COLLAGE.aspect * COLLAGE.w) / (2 * d * tan)).toBeCloseTo(COLLAGE.frameShare.height, 6);
+  });
+  it("backs off on a tall screen so the frame keeps to its share of the width", () => {
+    const d = cameraDistance({ width: 820, height: 1180 });
+    expect(COLLAGE.w / (2 * d * tan * (820 / 1180))).toBeCloseTo(COLLAGE.frameShare.width, 6);
+  });
+  it("survives an empty view", () => {
+    expect(Number.isFinite(cameraDistance({ width: 0, height: 0 }))).toBe(true);
   });
 });
 
 describe("projectFrame", () => {
   const view = { width: 1440, height: 900 };
-  it("centres a frame straight ahead", () => {
-    const r = projectFrame({ x: 0, y: 0, z: -4, w: 1 }, 0, view);
-    expect(r.left + r.width / 2).toBeCloseTo(720);
-    expect(r.top + r.height / 2).toBeCloseTo(450);
-    expect(r.height / r.width).toBeCloseTo(4 / 3);
-    expect(r.distance).toBeCloseTo(4);
+  it("centres the centre frame, 3:4, at its share of the height", () => {
+    const [f] = curveLayout(FRAMES, 0);
+    const r = projectFrame(f, view);
+    expect(r.left + r.width / 2).toBeCloseTo(720, 6);
+    expect(r.top + r.height / 2).toBeCloseTo(450, 6);
+    expect(r.height / r.width).toBeCloseTo(4 / 3, 6);
+    expect(r.height / 900).toBeCloseTo(COLLAGE.frameShare.height, 6);
     expect(r.visible).toBe(true);
   });
-  it("grows a frame as the camera nears it and drifts it outwards", () => {
-    const f = { x: 1, y: 0, z: -6, w: 0.6 };
-    const far = projectFrame(f, 0, view);
-    const near = projectFrame(f, -4, view);
-    expect(near.width).toBeGreaterThan(far.width);
-    expect(near.left).toBeGreaterThan(far.left);
+  it("draws the centre frame larger than an edge frame", () => {
+    const l = curveLayout(FRAMES, stripOffset(4 / 9, FRAMES.length)); // frame 05 centred
+    const rects = l.map((f) => projectFrame(f, view));
+    const centre = rects.reduce((a, b, i) => (Math.abs(l[i].s) < Math.abs(l[rects.indexOf(a)].s) ? b : a));
+    const shown = rects.filter((r) => r.visible);
+    expect(shown.length).toBeGreaterThanOrEqual(3);
+    for (const r of shown) if (r !== centre) expect(r.height).toBeLessThan(centre.height);
   });
-  it("hides a frame the camera has passed", () => {
-    expect(projectFrame({ x: 0, y: 0, z: -4, w: 1 }, -4.5, view).visible).toBe(false);
+  it("keeps frames side by side, in order, without overlapping", () => {
+    const l = curveLayout(FRAMES, stripOffset(0.37, FRAMES.length));
+    const shown = l.map((f) => projectFrame(f, view)).filter((r) => r.visible);
+    for (let i = 1; i < shown.length; i++) expect(shown[i].left).toBeGreaterThan(shown[i - 1].left + shown[i - 1].width);
   });
-  it("hides a frame off to the side", () => {
-    expect(projectFrame({ x: 5, y: 0, z: -2, w: 0.6 }, 0, view).visible).toBe(false);
+  it("hides a frame off the screen, or turned too far round the curve", () => {
+    const l = curveLayout(FRAMES, 0);
+    expect(projectFrame(l[9], view).visible).toBe(false);
+    expect(projectFrame({ ...curvePose(40), w: 1 }, view).visible).toBe(false);
   });
   it("returns a hidden frame for an empty view", () => {
-    expect(projectFrame({ x: 0, y: 0, z: -4, w: 1 }, 0, { width: 0, height: 0 }).visible).toBe(false);
+    expect(projectFrame(curveLayout(FRAMES, 0)[0], { width: 0, height: 0 }).visible).toBe(false);
   });
 });

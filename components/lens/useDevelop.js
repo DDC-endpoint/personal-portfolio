@@ -3,11 +3,14 @@ import { useEffect } from "react";
 import { HALFTONE, dotRadius, developMix, levels, dotTone, scrollDevelop, dotGrid } from "@/lib/halftone";
 
 // Drives one Lens tile's halftone → colour develop on its canvas (maths in
-// lib/halftone.js). The develop is tied straight to scroll (Damian): it starts
-// as the tile's top enters the bottom of the screen, is complete when the
-// tile's centre reaches the screen's centre, and runs back as you scroll up.
-// Above the screen a tile stays developed. The tile's root carries the state
-// as data-develop:
+// lib/halftone.js). The develop is tied straight to scroll (Damian). Along
+// `axis` "y" (the plain row): it starts as the tile's top enters the bottom
+// of the screen, is complete when the tile's centre reaches the screen's
+// centre, and runs back as you scroll up; above the screen a tile stays
+// developed. Along "x" (the pinned flat strip, revisions R7, where the scroll
+// slides the tiles sideways): the same with the tile's left edge entering at
+// the screen's right edge, and a tile that has passed the centre to the left
+// stays developed. The tile's root carries the state as data-develop:
 //   halftone (0) ↔ developing ↔ developed (1)
 //   static (reduced motion: the photo shows in colour, nothing runs)
 // The canvas sits under the photo and draws an ivory field of electric dots
@@ -19,7 +22,7 @@ import { HALFTONE, dotRadius, developMix, levels, dotTone, scrollDevelop, dotGri
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const RESAMPLE_MS = 150; // resizes settle before the photo is sampled again
 
-export function useDevelop({ rootRef, canvasRef, imgRef }) {
+export function useDevelop({ rootRef, canvasRef, imgRef, axis = "y" }) {
   useEffect(() => {
     const root = rootRef.current, canvas = canvasRef.current, img = imgRef.current;
     if (!root || !canvas || !img) return;
@@ -79,7 +82,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef }) {
     function update() {
       raf = 0;
       const r = root.getBoundingClientRect();
-      const next = scrollDevelop(r.top, r.height, window.innerHeight);
+      const next = axis === "x" ? scrollDevelop(r.left, r.width, window.innerWidth) : scrollDevelop(r.top, r.height, window.innerHeight);
       if (next === t) return;
       t = next;
       root.dataset.develop = t === 0 ? "halftone" : t === 1 ? "developed" : "developing";
@@ -181,5 +184,5 @@ export function useDevelop({ rootRef, canvasRef, imgRef }) {
       img.removeEventListener("load", sample);
       img.removeEventListener("error", fail);
     };
-  }, [rootRef, canvasRef, imgRef]);
+  }, [rootRef, canvasRef, imgRef, axis]);
 }

@@ -2,26 +2,30 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
-import { ImageBitmapLoader, LinearFilter, Texture } from "three";
-import { COLLAGE, developAt, focusMix } from "@/lib/collage";
+import { ImageBitmapLoader, LinearFilter, Texture, Vector3 } from "three";
+import { COLLAGE, cameraDistance, curvePose, developAt, focusMix } from "@/lib/collage";
 import { developMix } from "@/lib/halftone";
 import { buildFrames, levelRange } from "./collageMaterial";
 
-// The Lens collage's 3D scene (docs/v5/design.md § 6.6), drawn by the one
-// Stage canvas through the Lens's SceneView (components/Lens.jsx).
+// The Lens strip's 3D scene (revisions R7: the photos in a row on a shallow
+// curve), drawn by the one Stage canvas through the strip's SceneView
+// (components/lens/LensCollage.jsx).
 //
-// `collage` is the Lens's shared state (a ref): it writes the camera's z
-// (from the pinned scroll, lib/collage.js → cameraZ) and the hovered and
+// `collage` is the strip's shared state (a ref): it writes the strip's offset
+// (from the pinned scroll, lib/collage.js → stripOffset) and the hovered and
 // focused frames (its DOM buttons sit over the frames and take the pointer
 // and the keyboard); this writes back `invalidate`.
 //
 // - Layout: lib/collage.js. The DOM over the canvas (captions, buttons) is
 //   placed with the same projection, so the camera here is the same: fov
-//   COLLAGE.fov, at (0, 0, camZ), looking down -z, the box's aspect.
-// - Each frame develops from the halftone print into the photo as the camera
-//   nears it (developAt → developMix), and blends in its pre-blurred copy by
-//   focusMix as it falls back. Hover and keyboard focus trace the electric
-//   outline round it (collageMaterial.js).
+//   COLLAGE.fov, at (0, 0, cameraDistance(box)), looking down -z. Each frame
+//   sits at curvePose(s), `s` its place along the strip from the centre,
+//   turned to lie along the curve; one turned past COLLAGE.maxTurn is hidden.
+// - Each frame develops from the halftone print into the photo as it slides
+//   in toward the centre from the right (developAt(s) → developMix) and stays
+//   developed once it has passed; it blends in its pre-blurred copy by
+//   focusMix(s) toward either edge. Hover and keyboard focus trace the
+//   electric outline round it (collageMaterial.js).
 // - Warm-up: the Lens is far down the page, so nothing waits for it. On idle
 //   after the scene mounts, its shader is compiled (one program for every
 //   frame); the photos load from three viewports away, decoded off the main
@@ -39,11 +43,12 @@ const TRACE_IN_S = 0.45;
 const TRACE_OUT_S = 0.25;
 const FADE_S = 0.35;
 const BLUR = { w: 24, h: 32 }; // the blurred copy's size: magnified, a soft blur
-// next/image widths, about as drawn up close. They must be in Next's default
-// deviceSizes (640, 750, 828, 1080, …) and q=75 in its default qualities:
-// next.config.js sets neither, and the optimizer refuses a width or quality
-// it isn't configured for. Change one and change the other.
-const TEXTURE_W = { desktop: 828, mobile: 640 };
+// The next/image width, about as the centre frame is drawn on a 2x screen. It
+// must be in Next's default deviceSizes (640, 750, 828, 1080, …) and q=75 in
+// its default qualities: next.config.js sets neither, and the optimizer
+// refuses a width or quality it isn't configured for. Change one and change
+// the other.
+const TEXTURE_W = 828;
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 // The photo through next/image's optimizer, at width w (its default quality).
@@ -59,13 +64,13 @@ function levelsOf(bitmap) {
   return levelRange(ctx.getImageData(0, 0, c.width, c.height).data);
 }
 
-export default function CollageScene({ collage, layout, frames, boxRef, sectionRef, mobile }) {
+export default function CollageScene({ collage, layout, frames, boxRef, sectionRef }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useRef(null);
   const [built, setBuilt] = useState(null);
-  const st = useRef({ last: 0, trace: [], fade: [], loaded: [], aspect: 0 });
+  const st = useRef({ last: 0, trace: [], fade: [], loaded: [], view: "" });
 
   // The frames: built in a commit, so a render React throws away never leaks
   // them; a layout effect, so they're in the scene before the first frame.
@@ -136,7 +141,6 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     const idleCb = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 50));
     const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
     const loader = new ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" });
-    const width = TEXTURE_W[mobile ? "mobile" : "desktop"];
     const upload = () => {
       idle = 0;
       const next = queue.shift();
@@ -171,7 +175,7 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
         const src = frames.find((fr) => fr.n === f.n)?.src;
         if (!src) return;
         loader.load(
-          sized(src, width),
+          sized(src, TEXTURE_W),
           async (bitmap) => {
             if (cancelled) return bitmap.close?.();
             let small;
@@ -214,13 +218,13 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
         t.image?.close?.();
       }
     };
-  }, [built, layout, frames, mobile, gl, sectionRef, onScreen, kick, collage]);
+  }, [built, layout, frames, gl, sectionRef, onScreen, kick, collage]);
 
   // drei's View draws into its box without clearing it (autoClear is off
   // for its scissored render), and a WebGL canvas nothing draws to keeps
-  // showing its last image: once the camera has passed every frame there'd
-  // be no draw at all, and the frames would linger. The scene clears its box
-  // before each draw instead (the View has set the scissor by then).
+  // showing its last image: a frame that slid out of the box would linger
+  // there. The scene clears its box before each draw instead (the View has
+  // set the scissor by then).
   useEffect(() => {
     const before = scene.onBeforeRender;
     scene.onBeforeRender = (renderer) => renderer.clear();
@@ -238,8 +242,45 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     };
   }, [collage, kick]);
 
-  // Each frame: the camera, then every frame's develop, focus, outline and
-  // fade. The default priority (0) runs before the View, which draws the
+  // For the e2e checks of the curve (the centre frame largest, the DOM
+  // buttons over the frames): the frame element's __lensRects() reports each
+  // frame's rectangle as this camera draws it ([x, y, w, h] in client px,
+  // null for a hidden frame), worked out only when called.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!built || !el) return;
+    const v = new Vector3();
+    const rects = () => {
+      const cam = camera.current;
+      const box = el.getBoundingClientRect();
+      if (!cam) return null;
+      built.group.updateMatrixWorld();
+      cam.updateMatrixWorld();
+      return built.meshes.map((m, i) => {
+        if (!m.visible) return null;
+        const hw = layout[i].w / 2;
+        const hh = (layout[i].w * COLLAGE.aspect) / 2;
+        let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          v.set(sx * hw, sy * hh, 0).applyMatrix4(m.matrixWorld).project(cam);
+          const px = box.left + ((v.x + 1) / 2) * box.width;
+          const py = box.top + ((1 - v.y) / 2) * box.height;
+          l = Math.min(l, px);
+          r = Math.max(r, px);
+          t = Math.min(t, py);
+          b = Math.max(b, py);
+        }
+        return [l, t, r - l, b - t];
+      });
+    };
+    el.__lensRects = rects;
+    return () => {
+      if (el.__lensRects === rects) delete el.__lensRects;
+    };
+  }, [built, boxRef, layout]);
+
+  // Each frame: the camera, then every frame's pose, develop, focus, outline
+  // and fade. The default priority (0) runs before the View, which draws the
   // scene at priority 1.
   useFrame(() => {
     const cam = camera.current;
@@ -256,29 +297,34 @@ export default function CollageScene({ collage, layout, frames, boxRef, sectionR
     const dt = c.last ? Math.min((now - c.last) / 1000, 0.1) : 0;
     c.last = now;
 
-    const aspect = box.width / box.height;
-    if (cam.fov !== COLLAGE.fov || c.aspect !== aspect) {
-      c.aspect = aspect;
+    // The camera: framed for the box (lib/collage.js → cameraDistance), as
+    // the DOM's projection is.
+    const key = `${box.width}x${box.height}`;
+    if (c.view !== key) {
+      c.view = key;
       cam.fov = COLLAGE.fov;
-      cam.aspect = aspect;
+      cam.aspect = box.width / box.height;
       cam.near = 0.05;
       cam.far = 40;
+      cam.position.set(0, 0, cameraDistance(box));
       cam.updateProjectionMatrix();
     }
-    const camZ = Number.isFinite(s.camZ) ? s.camZ : 0;
-    cam.position.set(0, 0, camZ);
+    const offset = Number.isFinite(s.offset) ? s.offset : 0;
 
     let busy = false;
     built.meshes.forEach((m, i) => {
       const u = m.material.uniforms;
-      const distance = camZ - layout[i].z;
-      m.visible = distance > COLLAGE.near;
+      const at = i * COLLAGE.pitch - offset; // along the strip from the centre
+      const pose = curvePose(at);
+      m.visible = Math.abs(pose.rotY) <= COLLAGE.maxTurn;
       if (!m.visible) return;
-      const mix = developMix(developAt(distance));
+      m.position.set(pose.x, 0, pose.z);
+      m.rotation.set(0, pose.rotY, 0);
+      const mix = developMix(developAt(at));
       u.uDots.value = mix.dots;
       u.uPhoto.value = mix.photo;
       u.uGrow.value = mix.grow;
-      u.uFocus.value = focusMix(distance);
+      u.uFocus.value = focusMix(at);
 
       const on = s.hover === i || s.focus === i ? 1 : 0;
       let tr = c.trace[i];

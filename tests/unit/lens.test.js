@@ -2,6 +2,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { FRAMES, LENS_NOTE, LENS_INTRO } from "@/lib/lens";
 
+// The grid's areas and 2×2 heroes went with the grid (revisions R7: the Lens
+// is a strip, every frame the same size).
+
 // design.md → Lens table, in reading order.
 const TABLE = [
   ["Sigiriya, from Pidurangala", "May 2026"],
@@ -21,32 +24,6 @@ test("ten frames numbered in table order, captions verbatim", () => {
   expect(FRAMES.map((f) => [f.caption, f.month])).toEqual(TABLE);
 });
 
-test("only frames 01 and 04 are 2×2 heroes", () => {
-  expect(FRAMES.filter((f) => f.hero).map((f) => f.n)).toEqual(["01", "04"]);
-  for (const f of FRAMES) {
-    const w = f.area.col[1] - f.area.col[0];
-    const h = f.area.row[1] - f.area.row[0];
-    expect([w, h]).toEqual(f.hero ? [2, 2] : [1, 1]);
-  }
-});
-
-test("areas tile the 6×3 grid exactly, note included", () => {
-  const cells = new Map();
-  for (const { area, n } of [...FRAMES, { area: LENS_NOTE.area, n: "note" }]) {
-    for (let c = area.col[0]; c < area.col[1]; c++)
-      for (let r = area.row[0]; r < area.row[1]; r++) {
-        expect(c).toBeGreaterThanOrEqual(1);
-        expect(c).toBeLessThanOrEqual(6);
-        expect(r).toBeGreaterThanOrEqual(1);
-        expect(r).toBeLessThanOrEqual(3);
-        const key = `${c},${r}`;
-        expect(cells.has(key), `${n} overlaps ${cells.get(key)} at ${key}`).toBe(false);
-        cells.set(key, n);
-      }
-  }
-  expect(cells.size).toBe(18);
-});
-
 test("every photo exists under public/", () => {
   for (const f of FRAMES) {
     expect(f.src).toMatch(/^\/photography\/.+\.jpg$/);
@@ -61,7 +38,6 @@ test("note and intro copy", () => {
     note: "Private account. Request access for the full feed.",
     handle: "@nothing._.ddc",
     href: "https://www.instagram.com/nothing._.ddc/",
-    area: { col: [5, 7], row: [3, 4] },
   });
   expect(LENS_INTRO).toBe(
     "Shot on a Nothing Phone (3a) Pro: light, geometry and the occasional accident. The feed is private; this is the cut I share."

@@ -1,19 +1,21 @@
 import { test, expect } from "@playwright/test";
+import { showLensFrame } from "./helpers";
 
-const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
+const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
 const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
 const caption = (page) => dialog(page).locator("[data-viewer-caption]");
 const desktopOnly = (info) => test.skip(info.project.name !== "desktop", "desktop");
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "touch");
 
-// Opened from the grid (?tier=lite forces it); lens.spec.js opens it from the
-// 3D collage.
+// Opened from the flat strip (?tier=lite forces it); lens.spec.js opens it
+// from the 3D curve.
 
-// The tiles' click handlers are live once the develop hook has marked them.
+// The tiles' click handlers are live once the develop hook has marked them;
+// then frame n is brought to the middle of the strip.
 async function toLens(page, n) {
   await page.goto("/?tier=lite");
   await expect(frame(page, n)).toHaveAttribute("data-develop", /.+/);
-  await frame(page, n).scrollIntoViewIfNeeded();
+  await showLensFrame(page, n);
   await page.waitForTimeout(300);
 }
 
