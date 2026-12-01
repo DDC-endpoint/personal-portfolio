@@ -8,7 +8,10 @@ import { inkCoverSize, inkMask } from "@/lib/inkMask";
 // mask on the View Transition's new snapshot (globals.css, html.ink-switch).
 const INK_MS = 1400;
 const INK_EASE = "cubic-bezier(0.5, 0.1, 0.3, 1)";
-const EDGE_MS = 600; // how long the scanline / RGB-split edge shows
+const EDGE_MS = 650; // how long the scanline / RGB-split edge shows
+const RIM = 0.965; // inner blot size / outer: sets the rim's thickness
+let latest = 0; // the newest transition's token
+let current = null; // the live edge layer
 
 // Parse the blot's SVG ahead of the first click, so the first flood
 // doesn't pay for it on its opening frame.
@@ -63,8 +66,14 @@ export default function ThemeToggle() {
     const x = b.left + b.width / 2;
     const y = b.top + b.height / 2;
     const reach = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-    const { core } = inkMask();
     const size = inkCoverSize(reach);
+    const inner = size * RIM;
+
+    // A quick second click skips the first transition; drop its leftovers so
+    // the edge's view-transition name is never held twice, and only the latest
+    // transition may clear ink-switch.
+    current?.remove();
+    const token = ++latest;
 
     // ink-switch: freezes the colour transitions so the new snapshot is
     // already the final theme, and hands the root pseudos to the mask.
@@ -74,15 +83,11 @@ export default function ThemeToggle() {
     const vt = document.startViewTransition(() => {
       apply();
       // The edge layer joins the new snapshot (see globals.css, .ink-edge).
-      edge = document.createElement("div");
+      edge = current = document.createElement("div");
       edge.className = "ink-edge";
-      edge.style.setProperty("--ink-ring", `${(core * 2 * 100 * 1.22).toFixed(1)}%`);
       rings = ["red", "blue"].map((c) => {
         const r = document.createElement("div");
         r.className = `ink-edge-ring ink-edge-${c}`;
-        r.style.width = r.style.height = `${size}px`;
-        r.style.left = `${x - size / 2}px`;
-        r.style.top = `${y - size / 2}px`;
         edge.appendChild(r);
         return r;
       });
@@ -91,9 +96,21 @@ export default function ThemeToggle() {
     vt.ready
       .then(() => {
         const opts = { duration: INK_MS, easing: INK_EASE, fill: "forwards" };
-        // The rings ride the rim; the whole layer is only visible for the first ~0.6s.
-        rings.forEach((r) => r.animate({ transform: ["scale(0)", "scale(1)"] }, opts));
-        edge?.animate({ opacity: [1, 1, 0] }, { duration: EDGE_MS, easing: "ease-in", fill: "forwards" });
+        // The rims ride the flood's own edge, from the same keyframes.
+        rings.forEach((r) =>
+          r.animate(
+            {
+              maskSize: ["0px 0px, 0px 0px", `${size}px ${size}px, ${inner}px ${inner}px`],
+              maskPosition: [`${x}px ${y}px, ${x}px ${y}px`, `${x - size / 2}px ${y - size / 2}px, ${x - inner / 2}px ${y - inner / 2}px`],
+            },
+            opts
+          )
+        );
+        // Visible for ~0.65s only, then the layers are removed.
+        edge
+          ?.animate({ opacity: [1, 0] }, { duration: EDGE_MS, easing: "ease-in", fill: "forwards" })
+          .finished.then(() => edge.remove())
+          .catch(() => {});
         root.animate(
           {
             maskSize: ["0px 0px", `${size}px ${size}px`],
@@ -104,8 +121,8 @@ export default function ThemeToggle() {
       })
       .catch(() => {});
     vt.finished.finally(() => {
-      root.classList.remove("ink-switch");
       edge?.remove();
+      if (token === latest) root.classList.remove("ink-switch");
     });
   };
 

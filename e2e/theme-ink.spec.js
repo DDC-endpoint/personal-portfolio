@@ -93,6 +93,32 @@ test("the flood's edge carries the scanline and split layer for about 0.6s, then
   expect(errors).toEqual([]);
 });
 
+test("a quick double click keeps ink-switch for the second flood, then cleans everything up", async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto("/");
+  await settle(page);
+
+  const btn = await toggle(page);
+  await btn.click();
+  await page.waitForFunction(() => document.querySelector(".ink-edge"));
+  await page.evaluate(() => {
+    window.__cls = [];
+    new MutationObserver(() => window.__cls.push(document.documentElement.classList.contains("ink-switch"))).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  });
+  await btn.click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  // The first transition's end must not strip the class from the second flood.
+  await page.waitForTimeout(300);
+  await expect(page.locator("html")).toHaveClass(/ink-switch/);
+  await expect(page.locator("html")).not.toHaveClass(/ink-switch/, { timeout: 4000 });
+  // From the second click on, ink-switch was only ever removed once, at the very end.
+  const seq = await page.evaluate(() => window.__cls);
+  expect(seq.lastIndexOf(true)).toBe(seq.length - 2);
+  expect(await page.locator(".ink-edge").count()).toBe(0);
+  expect(await page.evaluate(() => localStorage.getItem("theme"))).toBe("light");
+  expect(errors).toEqual([]);
+});
+
 test("reduced motion switches without the flood", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
