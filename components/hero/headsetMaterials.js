@@ -1,18 +1,15 @@
 import {
   Box3, CanvasTexture, DataTexture, DoubleSide, EdgesGeometry, Group, LineSegments, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
+  MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
-import { TRAIL } from "@/lib/trail";
 
 // The hero headset's two renders of one model (docs/v5/design.md § 6.1),
 // built from public/models/headset.glb for components/hero/HeadsetScene.jsx.
 // Pure three.js, no React.
 //
 // Draw order (renderOrder), all depth-tested against pass 0:
-//  -1. the mist: the trail's faint electric smear over the whole stage,
-//      fading out before its edges, under everything below;
 //   0. the occluder: every mesh, headProxy included, depth only
 //      (colorWrite off, polygonOffset pushing it back a hair), so the edge
 //      lines and the in-game surfaces behind any part, or behind the head,
@@ -22,6 +19,9 @@ import { TRAIL } from "@/lib/trail";
 //   2–4. the "in-game" headset, only where the trail mask (uTrail) is > 0:
 //      matte black shell (band, cups, mic), electric rings with a white core,
 //      white "DDC" logos, and the holographic visor.
+// Nothing is drawn off the headset's own surfaces: the trail reveals the
+// in-game headset and nothing else (no stage-wide mist; Damian, 2026-12-01:
+// "contained in just the headset and not the whole box").
 //
 // The uniforms Task 14 (the trail) and Task 15 (the scroll exit) read and
 // write are shared by every material:
@@ -143,32 +143,6 @@ void main() {
 }
 `;
 
-// The mist: the trail's faint electric smear on the ivory, drawn over the
-// whole stage (the clip-space quad ignores every matrix) at the mask's
-// strength times TRAIL.mistAlpha, under everything else. It fades out over
-// MIST_FEATHER of the stage's width inside each of the stage's four edges, so
-// the tint never stops in a straight line at the stage box (round-2 spec § 8:
-// the mask and this quad exist only in the box; outside it the 2D cursor mist,
-// components/CursorMist.jsx, carries on). Away from the edges it is untouched.
-const MIST_FEATHER = 0.15;
-const MIST_FRAG = /* glsl */ `
-uniform vec3 uElectric;
-${TRAIL_GLSL}
-void main() {
-  float m = trailMask();
-  if (m <= 0.002) discard;
-  vec2 uv = (gl_FragCoord.xy - uStage.xy) / uStage.zw;
-  vec2 f = vec2(MIST_FEATHER, MIST_FEATHER * uStage.z / uStage.w);
-  vec2 k = smoothstep(vec2(0.0), f, uv) * smoothstep(vec2(0.0), f, 1.0 - uv);
-  gl_FragColor = vec4(uElectric, m * MIST_ALPHA * k.x * k.y);
-}
-`;
-const MIST_VERT = /* glsl */ `
-void main() {
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
 // A theme colour token ("37 99 235") as sRGB 0..1.
 export const tokenRgb = (value) => {
   const [r, g, b] = value.trim().split(/[\s,]+/).map(Number);
@@ -228,7 +202,8 @@ function logoTextures(onChange, alive) {
 // Builds the headset from the loaded glTF scene; it allocates GPU resources,
 // so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// showGame, showBase, prewarm, dispose }: showGame(on) shows or hides the
+// bounds, showGame, showBase, prewarm, dispose } (bounds: the visible parts'
+// Box3 in root's frame, for the ghost's route): showGame(on) shows or hides the
 // in-game layer (hidden while the trail is known to be empty, so it costs
 // nothing); showBase(on) the occluder and the wireframe (below);
 // prewarm(camera, scene) readies it ahead of its first show.
@@ -317,23 +292,6 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     seg.renderOrder = 1;
     base.add(seg);
   }
-
-  // -1. The mist.
-  const mist = new Mesh(
-    keep(new PlaneGeometry(2, 2)),
-    keep(new ShaderMaterial({
-      uniforms: pick("uElectric", "uTrail", "uStage"),
-      vertexShader: MIST_VERT,
-      fragmentShader: MIST_FRAG,
-      defines: { MIST_ALPHA: TRAIL.mistAlpha.toFixed(3), MIST_FEATHER: MIST_FEATHER.toFixed(3) },
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    })),
-  );
-  mist.renderOrder = -1;
-  mist.frustumCulled = false;
-  root.add(mist);
 
   // 2–4. The in-game headset, drawn only inside the trail.
   const game = new Group();
@@ -444,5 +402,5 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     mask.dispose();
   };
 
-  return { root, uniforms, showGame, showBase, prewarm, dispose };
+  return { root, uniforms, bounds: box, showGame, showBase, prewarm, dispose };
 }

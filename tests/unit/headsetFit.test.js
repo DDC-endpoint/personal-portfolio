@@ -90,13 +90,14 @@ describe("stageRect", () => {
 });
 
 describe("sceneFlags", () => {
-  it("reads ?still=1 and ?trail=1 in development", () => {
-    expect(sceneFlags("?still=1", true)).toEqual({ still: true, trail: false });
-    expect(sceneFlags("?trail=1", true)).toEqual({ still: false, trail: true });
-    expect(sceneFlags("", true)).toEqual({ still: false, trail: false });
+  it("reads ?still=1, ?trail=1 and ?ghost=0 in development", () => {
+    expect(sceneFlags("?still=1", true)).toEqual({ still: true, trail: false, ghost: true });
+    expect(sceneFlags("?trail=1", true)).toEqual({ still: false, trail: true, ghost: true });
+    expect(sceneFlags("?ghost=0", true)).toEqual({ still: false, trail: false, ghost: false });
+    expect(sceneFlags("", true)).toEqual({ still: false, trail: false, ghost: true });
   });
   it("keeps the trail empty in the still", () => expect(sceneFlags("?still=1&trail=1", true).trail).toBe(false));
-  it("ignores both in production", () => expect(sceneFlags("?still=1&trail=1", false)).toEqual({ still: false, trail: false }));
+  it("ignores them all in production", () => expect(sceneFlags("?still=1&trail=1&ghost=0", false)).toEqual({ still: false, trail: false, ghost: true }));
 });
 
 describe("stillFailsafeMs", () => {

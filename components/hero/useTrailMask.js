@@ -7,14 +7,18 @@ import { STALE_MS, TAP, TRAIL, fade, ghostPoint, radiusForSpeed, stampsBetween }
 
 // The hero's trail mask (docs/v5/design.md § 6.1 → "Hover (desktop)" and
 // "Phones"): a 256² offscreen canvas stretched over the stage, white where
-// the in-game headset and the mist show (headsetMaterials.js reads its red
-// channel as uTrail). Four things paint it:
+// the in-game headset shows (headsetMaterials.js reads its red channel as
+// uTrail, on the headset's own surfaces only, so nothing shows off the
+// headset). Four things paint it:
 //   - the pointer's moves (mouse and pen), as a ribbon of stamps that fades
 //     over TRAIL.lifeS and widens with speed;
 //   - a held reveal (TRAIL.restR) under a pointer resting on the stage, which
 //     shrinks away when it leaves;
-//   - the ghost loop: after TRAIL.idleS without pointer movement, or with the
-//     pointer off the stage, a scripted swoop, then a rest, and again;
+//   - the ghost: a scripted lap round the whole headset (lib/trail.js →
+//     ghostPoint) every TRAIL.loopS, all the time, pointer or not. Its clock
+//     starts once and is never reset: the pointer coming, going or moving
+//     neither stops nor restarts it, the pointer's trail just adds to it.
+//     Off screen it pauses (no frames) and picks up where its clock is;
 //   - taps (touch): a burst at the tap point. Passive listeners, no capture,
 //     so touch scrolling is never touched.
 //
@@ -24,8 +28,8 @@ import { STALE_MS, TAP, TRAIL, fade, ghostPoint, radiusForSpeed, stampsBetween }
 //
 // The caller (HeadsetScene) calls step() once a frame while the stage is on
 // screen: step paints the mask, asks for another frame while anything is
-// alive (else sets a timer for the ghost's next swoop), and returns whether
-// the mask is non-empty.
+// alive (the ghost always is, once it may run), and returns whether the mask
+// is non-empty.
 const SIZE = 256;
 const MAX_STAMPS = 320;
 const TAP_SLOP_PX = 12;
@@ -73,11 +77,9 @@ export default function useTrailMask({ stageRef, enabled }) {
     pos: null, // the pointer, in stage px
     last: null, // the previous pointer sample: { x, y, t }
     speed: 0,
-    moveAt: -Infinity,
     hold: { x: 0, y: 0, k: 0, t: 0 },
     ghost: { from: null, prev: null, t: 0 },
     tap: null,
-    wake: 0,
     hintHide: 0,
     active: false,
   });
@@ -100,7 +102,6 @@ export default function useTrailMask({ stageRef, enabled }) {
       const now = performance.now();
       const p = local(e);
       s.over = true;
-      s.moveAt = now;
       if (s.last && now - s.last.t <= STALE_MS) {
         const dt = Math.max(1, now - s.last.t);
         const v = (Math.hypot(p.x - s.last.x, p.y - s.last.y) / dt) * 1000;
@@ -118,7 +119,6 @@ export default function useTrailMask({ stageRef, enabled }) {
     const onEnter = (e) => {
       if (e.pointerType === "touch") return;
       s.over = true;
-      s.moveAt = performance.now();
       invalidate();
     };
     const onLeave = (e) => {
@@ -167,25 +167,23 @@ export default function useTrailMask({ stageRef, enabled }) {
       stage.removeEventListener("pointerdown", onDown);
       stage.removeEventListener("pointerup", onUp);
       stage.removeEventListener("pointercancel", onCancel);
-      clearTimeout(s.wake);
       clearTimeout(s.hintHide);
     };
   }, [mask, stageRef, invalidate]);
 
-  // Stops the ghost's timer (the stage has left the screen).
+  // The stage has left the screen: the ghost's line breaks there (no ribbon
+  // across the gap when it's back), but its clock runs on, so it resumes
+  // mid-lap rather than starting over.
   const sleep = useCallback(() => {
-    const s = st.current;
-    clearTimeout(s.wake);
-    s.ghost.from = null;
-    s.ghost.prev = null;
+    st.current.ghost.prev = null;
   }, []);
 
   // Paints the mask for this frame. `ghostOk`: the ghost may run (the
-  // headset's light is baked, so its first swoop doesn't stall).
-  const step = (now, { onScreen, ghostOk }) => {
+  // headset's light is baked, so its first lap doesn't stall). `ghostBox`:
+  // the headset's box on screen, in stage px ({x, y, w, h}), its route's frame.
+  const step = (now, { onScreen, ghostOk, ghostBox }) => {
     const s = st.current;
     const stage = stageRef.current;
-    clearTimeout(s.wake);
     if (!mask || !stage) return false;
     if (!onScreen) {
       sleep();
@@ -194,17 +192,12 @@ export default function useTrailMask({ stageRef, enabled }) {
     const { width: w, height: h } = stage.getBoundingClientRect();
     if (!w || !h) return s.active;
 
-    // The ghost: eligible with the pointer off the stage or idle on it.
+    // The ghost: once it may run, on every frame, whatever the pointer does.
     const g = s.ghost;
-    const cycle = (TRAIL.swoopS + TRAIL.restS) * 1000;
-    const idleLeft = s.moveAt + TRAIL.idleS * 1000 - now;
-    const eligible = ghostOk && (!s.over || idleLeft <= 0);
-    if (!eligible) {
-      g.from = null;
-      g.prev = null;
-    } else {
+    const ghost = ghostOk && Boolean(ghostBox);
+    if (ghost) {
       if (g.from === null) g.from = now;
-      const p = ghostPoint((now - g.from) / 1000, { x: 0, y: 0, w, h });
+      const p = ghostPoint((now - g.from) / 1000, ghostBox);
       if (p) {
         if (g.prev && now - g.t <= STALE_MS) {
           const v = (Math.hypot(p.x - g.prev.x, p.y - g.prev.y) / Math.max(1, now - g.t)) * 1000;
@@ -261,15 +254,7 @@ export default function useTrailMask({ stageRef, enabled }) {
     texture.needsUpdate = true;
 
     s.active = live.length > 0 || hold.k > 0;
-    if (live.length > 0 || hold.k !== target || hold.k !== was) invalidate();
-    else if (ghostOk) {
-      // Nothing alive: wake for the ghost's next swoop, or for the pointer's
-      // idle moment.
-      let wait = null;
-      if (eligible) wait = cycle - ((now - g.from) % cycle);
-      else if (s.over) wait = idleLeft;
-      if (wait !== null) s.wake = setTimeout(invalidate, Math.max(16, wait));
-    }
+    if (ghost || live.length > 0 || hold.k !== target || hold.k !== was) invalidate();
     return s.active;
   };
 

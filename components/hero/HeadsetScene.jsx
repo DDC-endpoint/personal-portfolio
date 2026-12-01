@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
+import { Vector3 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
 import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
@@ -13,12 +14,16 @@ import useTrailMask from "./useTrailMask";
 // is public/models/headset.glb; headsetMaterials.js builds its wireframe and
 // its in-game layer. The headset never moves: its life is the draw-on, the
 // idle scan and the trail (components/hero/useTrailMask.js: the pointer, the
-// ghost loop and taps paint the mask that reveals the in-game headset).
+// ghost's lap and taps paint the mask that reveals the in-game headset, on
+// the headset's own surfaces only).
 //
 // The camera sees the stage as 1 unit tall at z = 0 (lib/headsetFit.js), so
 // HEADSET_FIT holds at any stage size. Renders on demand: it asks the stage
 // for frames only while the draw runs, a scan passes or the trail is alive
-// (and the stage is on screen); otherwise the canvas rests.
+// (and the stage is on screen and the headset not drawn away by the scroll's
+// exit); otherwise the canvas rests. Once the in-game layer is warm the ghost
+// laps the headset for good, so the hero then animates for as long as it's
+// on screen; off screen, or drawn away, it stops.
 //
 // When the draw starts: on "ddc:hero-drawn" (components/hero/
 // useHeroArrival.js), or at once if the hero already carries
@@ -34,6 +39,24 @@ const MODEL = "/models/headset.glb";
 const FOV = 20;
 const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
 const DRAW_MS = timing(ARRIVAL.draw).duration;
+
+// The ghost's route frame: the headset's bounds on screen, in stage px.
+const corner = new Vector3();
+function headsetBox(headset, camera, w, h, out) {
+  const { min, max } = headset.bounds;
+  headset.root.updateWorldMatrix(true, false);
+  camera.updateMatrixWorld();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
+    corner.applyMatrix4(headset.root.matrixWorld).project(camera);
+    const x = ((corner.x + 1) / 2) * w, y = ((1 - corner.y) / 2) * h;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  out.x = x0; out.y = y0; out.w = x1 - x0; out.h = y1 - y0;
+  return out;
+}
 
 export default function HeadsetScene({ stageRef, exit }) {
   const gltf = useLoader(GLTFLoader, MODEL);
@@ -60,7 +83,7 @@ export default function HeadsetScene({ stageRef, exit }) {
   }, [headset, trail.texture]);
   const [fit, setFit] = useState(() => fitFor(window.innerWidth));
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false, base3d: null });
+  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false, base3d: null, box: { x: 0, y: 0, w: 0, h: 0 } });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -126,7 +149,7 @@ export default function HeadsetScene({ stageRef, exit }) {
     const io = new IntersectionObserver(([e]) => {
       c.onScreen = e.isIntersecting;
       clearTimeout(c.wake);
-      // Off screen the ghost's timer stops too; coming back wakes the trail.
+      // Off screen the ghost pauses too; coming back wakes the trail.
       if (!c.onScreen) trail.sleep();
       else {
         if (c.scanFrom !== null) c.scanFrom = performance.now();
@@ -184,7 +207,8 @@ export default function HeadsetScene({ stageRef, exit }) {
     if (!stage || !headset) return;
     const u = headset.uniforms;
     const now = performance.now();
-    u.uStage.value.fromArray(stageRect(stage.getBoundingClientRect(), state.gl.domElement.clientHeight, state.gl.getPixelRatio()));
+    const rect = stage.getBoundingClientRect();
+    u.uStage.value.fromArray(stageRect(rect, state.gl.domElement.clientHeight, state.gl.getPixelRatio()));
 
     if (c.drawFrom !== null && c.base < 1) {
       // The still showed first (the scene was late): take over from it whole.
@@ -217,11 +241,14 @@ export default function HeadsetScene({ stageRef, exit }) {
     const away = (exit?.current.draw ?? 1) <= 0;
     if (away) clearTimeout(c.wake);
 
-    // The trail: the pointer, the ghost (once the light is baked) and taps.
-    // Never while the exit has drawn the headset away: the photo is on its
-    // way to About's card then, and the in-game layer must not ride along.
+    // The trail: the pointer, the ghost (once the light is baked; it laps
+    // the headset's own box on screen) and taps. Never while the exit has
+    // drawn the headset away: the photo is on its way to About's card then,
+    // and the in-game layer must not ride along.
     if (trail.texture) {
-      const lit = trail.step(now, { onScreen: c.onScreen && !away, ghostOk: stage.hasAttribute("data-headset-warm") }) && (exit?.current.draw ?? 1) > 0;
+      const ghostOk = flags.ghost && stage.hasAttribute("data-headset-warm");
+      const ghostBox = ghostOk ? headsetBox(headset, state.camera, rect.width, rect.height, c.box) : null;
+      const lit = trail.step(now, { onScreen: c.onScreen && !away, ghostOk, ghostBox }) && (exit?.current.draw ?? 1) > 0;
       if (lit !== c.game) {
         c.game = lit;
         headset.showGame(lit);
