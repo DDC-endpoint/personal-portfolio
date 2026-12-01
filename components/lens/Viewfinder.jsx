@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDevelop } from "./useDevelop";
 import { FRAMES } from "@/lib/lens";
 import { VIEWFINDER, counterLabel, frameAt, pinSvh, progressForFrame } from "@/lib/viewfinder";
@@ -29,6 +29,14 @@ import { getLenis, onLenis } from "@/lib/lenis";
 //   the Viewer opens from it and closes into it) that opens the Viewer on the
 //   shown frame; the arrow keys step the frames (by scrolling the pin).
 // - The shown frame's caption ([data-caption="NN"]), DOM text under it.
+//
+// Phones (below md, the site's 48rem breakpoint; Damian, 2026-12-02): no pin
+// and no scroll runway. The viewfinder sits in the page at its natural height,
+// so the footer follows right after, and a "Next frame →" pill under the
+// caption ([data-lens-next]) clicks the shutter on to the next frame, wrapping
+// after the last. Tapping the photo does the same (it doesn't open the Viewer
+// on phones); the arrow keys step it directly. The layout follows the
+// breakpoint live (a rotation or a resize), keeping the frame shown.
 
 const COUNT = FRAMES.length;
 const PIN = `${pinSvh(COUNT)}svh`;
@@ -41,6 +49,16 @@ const OPEN_EASE = "cubic-bezier(0,.55,.45,1)";
 // The arrow keys' steps scroll the pin there over this long (Lenis).
 const STEP_S = 0.6;
 
+// The site's phone breakpoint: below Tailwind's md (48rem), as Nav's menu.
+const WIDE = "(min-width: 48rem)";
+const onWide = (cb) => {
+  const mq = window.matchMedia(WIDE);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const isPhone = () => !window.matchMedia(WIDE).matches;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,9 +67,18 @@ const AF = "AF";
 const EXPOSURE = "EV ±0.0";
 const METER = ["−2", "−1", "0", "+1", "+2"];
 const label = (f) => `Frame ${f.n} of ${COUNT}: ${f.caption}, ${f.month}. Open viewer. Arrow keys step through the frames.`;
+// Phones: the photo, like the pill, shows the next frame.
+const phoneLabel = (f) => `Frame ${f.n} of ${COUNT}: ${f.caption}, ${f.month}. Show the next frame.`;
+const NEXT = "Next frame";
 
 export default function Viewfinder({ onOpen, restoring }) {
   const [shown, setShown] = useState(0);
+  // Phones: no pin, a Next frame pill. Only ever rendered on the client (the
+  // Lens picks the viewfinder after the device tier), so the server snapshot
+  // never shows.
+  const phone = useSyncExternalStore(onWide, isPhone, () => false);
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
   // The other photos load once the track is within two screens, so each
   // shutter click finds its photo in the cache.
   const [near, setNear] = useState(false);
@@ -68,7 +95,10 @@ export default function Viewfinder({ onOpen, restoring }) {
   // The shutter's state, outside React: the frame shown and the one the
   // scroll is on, the blades' phase, whether the viewfinder is in view, and
   // whether the shown frame still owes its develop.
-  const ctl = useRef({ shown: 0, target: 0, aim: null, phase: "idle", visible: false, owed: true, open: false, locked: false, token: 0, raf: 0 });
+  // `tapped`: a phone's tap asked for the frame, so it blinks and develops
+  // even if the viewfinder is mostly off the screen (cleared when it next
+  // crosses a visibility threshold).
+  const ctl = useRef({ shown: 0, target: 0, aim: null, phase: "idle", visible: false, tapped: false, owed: true, open: false, locked: false, token: 0, raf: 0 });
   // The shutter's moves (set up by the effect below), and the progress the
   // scroll read last (kept through a resize).
   const api = useRef(null);
@@ -88,7 +118,7 @@ export default function Viewfinder({ onOpen, restoring }) {
       const token = ++c.token;
       c.locked = false;
       delete vf.dataset.focus;
-      if (!c.visible) {
+      if (!c.visible && !c.tapped) {
         c.owed = true;
         return;
       }
@@ -168,18 +198,20 @@ export default function Viewfinder({ onOpen, restoring }) {
       });
     };
 
-    // The scroll is on frame i.
+    // The scroll (or, on phones, a tap) is on frame i. Reduced motion swaps
+    // it in at once, with no blink.
     function want(i) {
       c.target = i;
       if (c.aim === i) c.aim = null;
       if (c.phase !== "idle" || i === c.shown) return;
-      if (!c.visible) return commit(i, false);
+      if ((!c.visible && !c.tapped) || reducedMotion()) return commit(i, false);
       close();
     }
 
     const io = new IntersectionObserver(
       ([e]) => {
         c.visible = e.intersectionRatio >= 0.35;
+        c.tapped = false;
         if (c.visible && c.owed) develop();
       },
       { threshold: [0, 0.35, 0.6] }
@@ -231,6 +263,18 @@ export default function Viewfinder({ onOpen, restoring }) {
     return () => io.disconnect();
   }, [near]);
 
+  // Scrolls the page to the middle of frame i's share of the pin.
+  const slideTo = useCallback((i, immediate = false) => {
+    const t = trackRef.current;
+    const f = frameRef.current;
+    if (!t || !f) return;
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    const y = Math.round(top + progressForFrame(i, COUNT) * (t.offsetHeight - f.offsetHeight));
+    const lenis = getLenis();
+    if (lenis) lenis.scrollTo(y, immediate ? { immediate: true } : { duration: STEP_S, onComplete: () => { if (ctl.current.aim === i) ctl.current.aim = null; } });
+    else window.scrollTo({ top: y, behavior: "instant" });
+  }, []);
+
   // The pin's progress picks the frame: on Lenis's scroll event when the page
   // has Lenis (it reports native scrolls too), else a passive native
   // listener; and again on a resize, which moves the track.
@@ -240,8 +284,27 @@ export default function Viewfinder({ onOpen, restoring }) {
   // svh height), the same scrollY would map to another point of the pin, so
   // the page is scrolled instantly back to where the last progress belongs
   // (as Selected Work's arc does).
+  //
+  // Phones have no pin: nothing reads the scroll. Coming back from the phone
+  // layout (a resize past md), the page is first scrolled to the shown
+  // frame's share of the pin, so the frame stays.
+  const wasPhone = useRef(false);
   useEffect(() => {
     const last = lastRef.current;
+    if (phone) {
+      wasPhone.current = true;
+      last.key = "";
+      last.p = null;
+      return;
+    }
+    if (wasPhone.current) {
+      wasPhone.current = false;
+      const r = trackRef.current?.getBoundingClientRect();
+      if (r && r.bottom > 0 && r.top < window.innerHeight) {
+        getLenis()?.resize();
+        slideTo(ctl.current.shown, true);
+      }
+    }
     const EPS = 1e-3;
     const read = (resized = false) => {
       const t = trackRef.current;
@@ -311,25 +374,31 @@ export default function Viewfinder({ onOpen, restoring }) {
       ro.disconnect();
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [phone, slideTo]);
 
-  // Scrolls the page to the middle of frame i's share of the pin.
-  const slideTo = useCallback((i, immediate = false) => {
-    const t = trackRef.current;
-    const f = frameRef.current;
-    if (!t || !f) return;
-    const top = t.getBoundingClientRect().top + window.scrollY;
-    const y = Math.round(top + progressForFrame(i, COUNT) * (t.offsetHeight - f.offsetHeight));
-    const lenis = getLenis();
-    if (lenis) lenis.scrollTo(y, immediate ? { immediate: true } : { duration: STEP_S, onComplete: () => { if (ctl.current.aim === i) ctl.current.aim = null; } });
-    else window.scrollTo({ top: y, behavior: "instant" });
-  }, []);
+  // Phones: the pill and the photo click the shutter on to the next frame,
+  // wrapping after the last.
+  const next = () => {
+    const c = ctl.current;
+    c.tapped = true;
+    api.current?.want((c.target + 1) % COUNT);
+  };
+
 
   // The arrow keys step the frames; past either end they're the page's again.
   const onKeyDown = (e) => {
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!d || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const c = ctl.current;
+    if (phoneRef.current) {
+      // No pin to scroll: the step goes straight to the shutter.
+      const i = c.target + d;
+      if (i < 0 || i >= COUNT) return;
+      e.preventDefault();
+      c.tapped = true;
+      api.current?.want(i);
+      return;
+    }
     const i = (c.aim ?? c.target) + d;
     if (i < 0 || i >= COUNT) return;
     e.preventDefault();
@@ -341,7 +410,7 @@ export default function Viewfinder({ onOpen, restoring }) {
   // (on the frame it shows). A click, or focus handed back after the Viewer,
   // never moves the page.
   const onFocus = (e) => {
-    if (restoring.current || !e.currentTarget.matches(":focus-visible")) return;
+    if (phoneRef.current || restoring.current || !e.currentTarget.matches(":focus-visible")) return;
     const r = trackRef.current.getBoundingClientRect();
     const f = frameRef.current.getBoundingClientRect();
     if (Math.abs(f.top) > 1 || r.top > 1 || r.bottom < window.innerHeight - 1) slideTo(ctl.current.shown);
@@ -355,10 +424,19 @@ export default function Viewfinder({ onOpen, restoring }) {
       ref={trackRef}
       data-lens-track=""
       data-count={COUNT}
-      style={{ "--lens-pin": PIN }}
-      className="relative mt-16 h-[calc(100svh+var(--lens-pin))] md:mt-24"
+      data-pinned={phone ? undefined : ""}
+      style={phone ? undefined : { "--lens-pin": PIN }}
+      className={phone ? "relative mt-16" : "relative mt-16 h-[calc(100svh+var(--lens-pin))] md:mt-24"}
     >
-      <div ref={frameRef} data-lens-frame="" className="sticky top-0 flex h-svh flex-col items-center justify-center overflow-clip px-4 pt-12 md:pt-16">
+      <div
+        ref={frameRef}
+        data-lens-frame=""
+        className={
+          phone
+            ? "flex flex-col items-center px-4"
+            : "sticky top-0 flex h-svh flex-col items-center justify-center overflow-clip px-4 pt-12 md:pt-16"
+        }
+      >
         <div ref={vfRef} data-viewfinder="" data-shown={FRAMES[0].n} className="group/vf relative border border-rule bg-paper px-3 pt-3 pb-3.5 md:px-5 md:pt-4 md:pb-5">
           {/* Above the photo: the AF mark (lit once the photo has developed) and the counter. */}
           <div aria-hidden="true" className={`flex items-center justify-between ${hud}`}>
@@ -376,8 +454,8 @@ export default function Viewfinder({ onOpen, restoring }) {
               ref={btnRef}
               type="button"
               data-frame={f.n}
-              aria-label={label(f)}
-              onClick={() => onOpen(ctl.current.shown)}
+              aria-label={phone ? phoneLabel(f) : label(f)}
+              onClick={() => (phoneRef.current ? next() : onOpen(ctl.current.shown))}
               onKeyDown={onKeyDown}
               onFocus={onFocus}
               style={PHOTO_STYLE}
@@ -424,6 +502,20 @@ export default function Viewfinder({ onOpen, restoring }) {
             {f.caption}
           </span>
         </p>
+
+        {/* Phones: the shutter on a tap, in the HUD's mono (the Nav's pill). */}
+        {phone && (
+          <button
+            type="button"
+            data-lens-next=""
+            aria-label={NEXT}
+            onClick={next}
+            className="mt-5 inline-flex min-h-11 items-center gap-2.5 rounded-full border border-ink px-5 py-2.5 font-mono text-[11px] uppercase leading-none tracking-[0.16em] text-ink transition-colors duration-300 active:bg-ink active:text-ivory motion-reduce:transition-none"
+          >
+            {NEXT}
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
       </div>
 
       <p role="status" aria-live="polite" data-lens-status="" className="sr-only">

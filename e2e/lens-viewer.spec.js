@@ -9,7 +9,9 @@ const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "touch");
 
 // Opened from the viewfinder (round 2, Q5), with frame n stepped into it
 // (under reduced motion, from the still strip's tile). Its click handler is
-// live once the develop hook has marked it.
+// live once the develop hook has marked it. On phones a tap on the
+// viewfinder's photo steps the frames (lens.spec.js), so the phone tests open
+// the Viewer from the still strip (reduced motion), its other way in.
 async function toLens(page, n) {
   await page.goto("/?tier=lite");
   await showLensFrame(page, n);
@@ -107,24 +109,6 @@ test("backdrop click closes", async ({ page }, info) => {
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("swipe steps", async ({ page }, info) => {
-  mobileOnly(info);
-  await toLens(page, "02");
-  await frame(page, "02").tap();
-  await page.waitForTimeout(400);
-  await expect(dialog(page)).toBeVisible();
-  await expect(caption(page)).toContainText("FRAME 02");
-  await page.waitForTimeout(500);
-  const photo = await dialog(page).locator("[data-viewer-photo]").boundingBox();
-  const y = photo.y + photo.height / 2;
-  await page.mouse.move(300, y);
-  await page.mouse.down();
-  await page.mouse.move(200, y, { steps: 4 });
-  await page.mouse.move(100, y, { steps: 4 });
-  await page.mouse.up();
-  await expect(caption(page)).toContainText("FRAME 03");
-  await expect(dialog(page)).toBeVisible(); // a swipe is not a click
-});
 
 test.describe("reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
@@ -138,21 +122,44 @@ test.describe("reduced motion", () => {
   });
 });
 
-test("a real touch swipe steps, and the next tap still closes", async ({ page }, info) => {
-  mobileOnly(info);
-  await toLens(page, "02");
-  await frame(page, "02").tap();
-  await expect(dialog(page)).toBeVisible();
-  await page.waitForTimeout(500);
-  const photo = await dialog(page).locator("[data-viewer-photo]").boundingBox();
-  const y = Math.round(photo.y + photo.height / 2);
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type, x) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
-  await touch("touchStart", 300);
-  for (const x of [260, 220, 180, 140, 100]) await touch("touchMove", x);
-  await touch("touchEnd");
-  await expect(caption(page)).toContainText("FRAME 03");
-  await page.waitForTimeout(300);
-  await page.touchscreen.tap(195, y);
-  await expect(dialog(page)).toHaveCount(0);
+test.describe("phones, from the still strip", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("swipe steps", async ({ page }, info) => {
+    mobileOnly(info);
+    await toLens(page, "02");
+    await frame(page, "02").tap();
+    await page.waitForTimeout(400);
+    await expect(dialog(page)).toBeVisible();
+    await expect(caption(page)).toContainText("FRAME 02");
+    await page.waitForTimeout(500);
+    const photo = await dialog(page).locator("[data-viewer-photo]").boundingBox();
+    const y = photo.y + photo.height / 2;
+    await page.mouse.move(300, y);
+    await page.mouse.down();
+    await page.mouse.move(200, y, { steps: 4 });
+    await page.mouse.move(100, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(caption(page)).toContainText("FRAME 03");
+    await expect(dialog(page)).toBeVisible(); // a swipe is not a click
+  });
+
+  test("a real touch swipe steps, and the next tap still closes", async ({ page }, info) => {
+    mobileOnly(info);
+    await toLens(page, "02");
+    await frame(page, "02").tap();
+    await expect(dialog(page)).toBeVisible();
+    await page.waitForTimeout(500);
+    const photo = await dialog(page).locator("[data-viewer-photo]").boundingBox();
+    const y = Math.round(photo.y + photo.height / 2);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+    await touch("touchStart", 300);
+    for (const x of [260, 220, 180, 140, 100]) await touch("touchMove", x);
+    await touch("touchEnd");
+    await expect(caption(page)).toContainText("FRAME 03");
+    await page.waitForTimeout(300);
+    await page.touchscreen.tap(195, y);
+    await expect(dialog(page)).toHaveCount(0);
+  });
 });

@@ -54,31 +54,9 @@ test.describe("the Lens viewer", () => {
   });
 });
 
-test("phones: closing on a photo the viewfinder isn't showing leaves the page where it was", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile", "phone");
-  const frame = (n) => page.locator(`#lens [data-frame="${n}"]`);
-  const dialog = page.getByRole("dialog", { name: "Photo viewer" });
-  await page.goto("/?tier=lite");
-  await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
-  await showLensFrame(page, "03");
-  await expect(frame("03")).toHaveAttribute("data-develop", /.+/);
-  await page.waitForTimeout(400);
-  await expect(frame("06")).toHaveCount(0);
-  await frame("03").tap();
-  await expect(dialog).toBeVisible();
-  await page.waitForTimeout(500);
-  const caption = dialog.locator("[data-viewer-caption]");
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
-  await expect(caption).toContainText("FRAME 06");
-  const y = await page.evaluate(() => scrollY);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await page.waitForTimeout(300);
-  expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
-  // Focus is back on the viewfinder, still on the frame it showed.
-  expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("03");
-});
+// Phones don't open the Viewer from the viewfinder: a tap on its photo steps
+// the frames (Damian, 2026-12-02; lens.spec.js). The phone Viewer tests below
+// open it from the still strip, under reduced motion.
 
 test.describe("the electric cards' buttons", () => {
   const bg = (loc) => loc.evaluate((a) => getComputedStyle(a).backgroundColor);
@@ -157,8 +135,13 @@ test("the hero lede never runs into the photo", async ({ page }, info) => {
 
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "phone");
 
+// Phones open the Viewer from the still strip (reduced motion): the
+// viewfinder's photo steps the frames there.
+const viewerFromStrip = (page, info) => info.project.name === "mobile" && page.emulateMedia({ reducedMotion: "reduce" });
+
 test("phones: the viewer's arrows sit at the bottom of the screen, clear of the photo", async ({ page }, info) => {
   mobileOnly(info);
+  await viewerFromStrip(page, info);
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('#lens [data-frame="03"]');
@@ -230,6 +213,7 @@ test("phones: while the year strip is pinned, nothing shows through behind the h
 });
 
 test("the viewer's caption is two lines: the frame and month, then the title", async ({ page }, info) => {
+  await viewerFromStrip(page, info);
   await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
   const tile = page.locator('#lens [data-frame="03"]');

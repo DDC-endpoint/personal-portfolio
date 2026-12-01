@@ -24,14 +24,17 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 //   viewfinder  every device that started on the "full" or "lite" tier, phones
 //               included (lens/Viewfinder.jsx): one photo at a time in a
 //               viewfinder HUD, the section pinned while each scroll step
-//               clicks the shutter on to the next frame. DOM only: the Lens has
-//               no 3D scene (3D stays in the hero and the arc).
+//               clicks the shutter on to the next frame. On phones (below md)
+//               there's no pin: a "Next frame →" pill, or a tap on the photo,
+//               clicks it instead, and the footer follows the section. DOM
+//               only: the Lens has no 3D scene (3D stays in the hero and the arc).
 // The layout follows the first tier decided (TierProvider → useLayoutTier), so
 // a later drop (the frame probe, a lost context) never re-flows the page under
 // a reader, and LayoutAnchor keeps the visitor's place when it first applies.
 //
 // The Viewer opens from a frame's button ([data-frame="<n>"], its photo window
-// [data-photo]) and hands focus back to it, or to the viewfinder when the
+// [data-photo]; not the phone viewfinder's, which steps the frames instead)
+// and hands focus back to it, or to the viewfinder when the
 // visitor stepped the Viewer on to a frame the viewfinder isn't showing.
 // The note card (count, range, Instagram) follows, centred.
 

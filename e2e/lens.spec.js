@@ -6,7 +6,9 @@ import { showLensFrame, trackErrors } from "./helpers";
 // § 07 Lens, the camera viewfinder (round 2, Q5: components/Lens.jsx,
 // components/lens/Viewfinder.jsx, lib/viewfinder.js). One photo at a time in
 // a viewfinder HUD, the section pinned while each scroll step clicks the
-// shutter on to the next frame. It's DOM on every tier (no 3D scene); the
+// shutter on to the next frame (desktop); on phones there's no pin, and a
+// "Next frame →" pill or a tap on the photo clicks it, wrapping after the
+// last. It's DOM on every tier (no 3D scene); the
 // halftone develop is in lens-gallery.spec.js and the Viewer's own behaviour
 // in lens-viewer.spec.js.
 
@@ -62,6 +64,26 @@ const record = (page) =>
     }).observe(v, { subtree: true, attributes: true, attributeFilter: ["data-blink", "data-shown", "data-develop"] });
   });
 const recorded = (page) => page.evaluate(() => window.__vf);
+const next = (page) => page.locator("#lens [data-lens-next]");
+
+// One frame on from i - 1 to i: the pin scrolled to it (desktop), or the
+// Next frame pill pressed (phones).
+async function stepTo(page, i, info) {
+  if (info.project.name === "mobile") await next(page).click();
+  else await pinTo(page, progressForFrame(i, N));
+}
+
+// The shutter's order: the blades close, frame nn goes in behind them, they
+// open, and it develops from its halftone print.
+function expectBlinkThenDevelop(log, nn) {
+  const at = (s, from = 0) => log.indexOf(s, from);
+  expect(at("blink"), log.join(", ")).toBeGreaterThanOrEqual(0);
+  expect(at(`shown ${nn}`)).toBeGreaterThan(at("blink"));
+  expect(at("open", at(`shown ${nn}`))).toBeGreaterThan(at(`shown ${nn}`));
+  expect(at("halftone", at(`shown ${nn}`))).toBeGreaterThan(at("blink"));
+  expect(at("developing", at("halftone", at(`shown ${nn}`)))).toBeGreaterThan(0);
+  expect(at("developed", at("developing", at(`shown ${nn}`)))).toBeGreaterThan(0);
+}
 
 test("one photo at a time, in a viewfinder HUD: focus brackets, an exposure readout, the counter", async ({ page }) => {
   const errors = trackErrors(page);
@@ -113,9 +135,13 @@ test("desktop: a framed viewfinder on the page, the photo at most 60% of the vie
     expect(cap.y).toBeGreaterThanOrEqual(photo.y + photo.height);
     expect(cap.y + cap.height).toBeLessThanOrEqual(size.height);
   }
+  // Desktop keeps the pin: no Next frame pill.
+  await expect(page.locator("#lens [data-lens-track]")).toHaveAttribute("data-pinned", "");
+  await expect(next(page)).toHaveCount(0);
 });
 
-test("each scroll step clicks the shutter on one frame: a blink, the next photo, the counter follows", async ({ page }) => {
+test("each scroll step clicks the shutter on one frame: a blink, the next photo, the counter follows", async ({ page }, info) => {
+  desktopOnly(info);
   const errors = trackErrors(page);
   await toViewfinder(page);
   await showLensFrame(page, "01");
@@ -127,16 +153,7 @@ test("each scroll step clicks the shutter on one frame: a blink, the next photo,
   await expect(page.locator('#lens [data-caption="02"]')).toContainText(FRAMES[1].caption);
   await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
   await expect(vf(page)).not.toHaveAttribute("data-blink", "");
-  // The order: the blades close, frame 02 goes in behind them, they open, and
-  // it develops from its halftone print.
-  const log = await recorded(page);
-  const at = (s, from = 0) => log.indexOf(s, from);
-  expect(at("blink"), log.join(", ")).toBeGreaterThanOrEqual(0);
-  expect(at("shown 02")).toBeGreaterThan(at("blink"));
-  expect(at("open", at("shown 02"))).toBeGreaterThan(at("shown 02"));
-  expect(at("halftone", at("shown 02"))).toBeGreaterThan(at("blink"));
-  expect(at("developing", at("halftone", at("shown 02")))).toBeGreaterThan(0);
-  expect(at("developed", at("developing", at("shown 02")))).toBeGreaterThan(0);
+  expectBlinkThenDevelop(await recorded(page), "02");
 
   // Each step after it is one more frame, the counter following.
   for (const i of [2, 3, 4]) {
@@ -150,7 +167,7 @@ test("each scroll step clicks the shutter on one frame: a blink, the next photo,
   expect(errors).toEqual([]);
 });
 
-test("a mid-blink frame: the blades cover the photo", async ({ page }) => {
+test("a mid-blink frame: the blades cover the photo", async ({ page }, info) => {
   await toViewfinder(page);
   await showLensFrame(page, "01");
   // Hold the blades shut: the closing animation is caught as it starts.
@@ -165,7 +182,7 @@ test("a mid-blink frame: the blades cover the photo", async ({ page }) => {
       }
     }).observe(v, { attributes: true, attributeFilter: ["data-blink"] });
   });
-  await pinTo(page, progressForFrame(1, N));
+  await stepTo(page, 1, info);
   await expect(vf(page)).toHaveAttribute("data-blink", "");
   const blades = await vf(page).locator("[data-shutter] > *").count();
   expect(blades).toBeGreaterThanOrEqual(2);
@@ -179,7 +196,8 @@ test("a mid-blink frame: the blades cover the photo", async ({ page }) => {
   expect(top.bottom).toBeGreaterThanOrEqual(bottom.top - 2);
 });
 
-test("the pin holds through frame 10, then releases with the note after it", async ({ page }) => {
+test("the pin holds through frame 10, then releases with the note after it", async ({ page }, info) => {
+  desktopOnly(info);
   await toViewfinder(page);
   await pinTo(page, progressForFrame(N - 1, N));
   expect(await frameTop(page)).toBe(0);
@@ -242,7 +260,8 @@ test("the Viewer opens on click and on Enter, and focus returns to the viewfinde
   await expect(shot(page)).toHaveAttribute("data-frame", "04");
 });
 
-test("keyboard: the arrow keys step through the frames, Enter opens the one shown", async ({ page }) => {
+test("keyboard: the arrow keys step through the frames, Enter opens the one shown", async ({ page }, info) => {
+  desktopOnly(info);
   await toViewfinder(page);
   await showLensFrame(page, "01");
   await shot(page).focus();
@@ -307,7 +326,7 @@ test("keyboard: Tab into the Lens brings the viewfinder in to its pin", async ({
   await expect.poll(() => frameTop(page), { timeout: 4000 }).toBe(0);
 });
 
-test("phones: the same viewfinder, sized to the screen", async ({ page }, info) => {
+test("phones: the same viewfinder, sized to the screen, with no pin", async ({ page }, info) => {
   mobileOnly(info);
   const errors = trackErrors(page);
   await toViewfinder(page);
@@ -323,10 +342,91 @@ test("phones: the same viewfinder, sized to the screen", async ({ page }, info) 
   expect(cap.y + cap.height).toBeLessThanOrEqual(vh);
   await expect(counter(page)).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
-  // A tap opens the Viewer.
+  // No pin and no runway: the track is the frame's own height.
+  const track = await page.evaluate(() => {
+    const t = document.querySelector("[data-lens-track]");
+    const f = document.querySelector("[data-lens-frame]");
+    return { pinned: t.hasAttribute("data-pinned"), extra: t.offsetHeight - f.offsetHeight, sticky: getComputedStyle(f).position };
+  });
+  expect(track).toEqual({ pinned: false, extra: 0, sticky: "static" });
+  // A tap on the photo clicks the shutter on to the next frame (no Viewer).
   await shot(page).tap();
-  await expect(dialog(page)).toBeVisible();
+  await expect(counter(page)).toHaveText("03 / 10");
+  await expect(dialog(page)).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("phones: the Next frame pill, in the HUD's mono, clicks the shutter on and wraps after the last", async ({ page }, info) => {
+  mobileOnly(info);
+  const errors = trackErrors(page);
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  // A real button, named for its action; the arrow isn't read out.
+  await expect(page.getByRole("button", { name: "Next frame", exact: true })).toBeVisible();
+  await expect(next(page)).toHaveText(/Next frame\s*→/);
+  await expect(next(page).locator("[aria-hidden=true]")).toHaveText("→");
+  const look = await next(page).evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { tag: el.tagName, type: el.type, upper: cs.textTransform, mono: cs.fontFamily, radius: parseFloat(cs.borderTopLeftRadius), w: r.width, h: r.height };
+  });
+  expect(look.tag).toBe("BUTTON");
+  expect(look.type).toBe("button");
+  expect(look.upper).toBe("uppercase");
+  expect(look.mono).toMatch(/mono/i);
+  expect(look.radius).toBeGreaterThanOrEqual(20);
+  expect(look.h).toBeGreaterThanOrEqual(44);
+  // Under the caption, centred.
+  const cap = await page.locator('#lens [data-caption="01"]').boundingBox();
+  const btn = await next(page).boundingBox();
+  expect(btn.y).toBeGreaterThanOrEqual(cap.y + cap.height);
+  expect(Math.abs(btn.x + btn.width / 2 - page.viewportSize().width / 2)).toBeLessThan(4);
+
+  // A press: the blink, frame 02, the develop; the counter, caption and live
+  // region follow.
+  await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
+  await record(page);
+  const y = await page.evaluate(() => scrollY);
+  await next(page).click();
+  await expect(counter(page)).toHaveText("02 / 10");
+  await expect(page.locator('#lens [data-caption="02"]')).toContainText(FRAMES[1].caption);
+  await expect(page.locator("#lens [data-lens-status]")).toHaveText(`Frame 02 of ${N}: ${FRAMES[1].caption}`);
+  await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
+  expectBlinkThenDevelop(await recorded(page), "02");
+  // The page didn't move.
+  expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
+
+  // On to 10, then round to 01.
+  await showLensFrame(page, "10");
+  await expect(counter(page)).toHaveText("10 / 10");
+  await next(page).click();
+  await expect(counter(page)).toHaveText("01 / 10");
+  await expect(shot(page)).toHaveAttribute("data-frame", "01");
+  await expect(page.locator("#lens [data-lens-status]")).toHaveText(`Frame 01 of ${N}: ${FRAMES[0].caption}`);
+  // Quick presses catch up: three in a row land three frames on.
+  await expect(vf(page)).not.toHaveAttribute("data-blink", "");
+  for (let i = 0; i < 3; i++) await next(page).click();
+  await expect(counter(page)).toHaveText("04 / 10", { timeout: 4000 });
+  await expect(vf(page)).not.toHaveAttribute("data-blink", "");
+  expect(errors).toEqual([]);
+});
+
+test("phones: the footer comes within about 1.5 screens of scrolling past the Lens's top", async ({ page }, info) => {
+  mobileOnly(info);
+  await toViewfinder(page);
+  await showLensFrame(page, "01");
+  const m = await page.evaluate(() => {
+    const top = (el) => el.getBoundingClientRect().top + scrollY;
+    return { lens: top(document.querySelector("#lens")), footer: top(document.querySelector("#footer")), vh: innerHeight };
+  });
+  // Scrolled so the Lens's top is at the screen's top, the footer shows after
+  // this much more scrolling.
+  const scroll = m.footer - m.lens - m.vh;
+  expect(scroll / m.vh).toBeLessThanOrEqual(1.5);
+  // And scrolling there really shows it (nothing pins on the way).
+  await page.evaluate((v) => window.scrollTo(0, v), Math.round(m.lens + scroll + m.vh * 0.25));
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(page.locator("#footer")).toBeInViewport();
 });
 
 test("resizing while pinned keeps the frame and adds no side scroll", async ({ page }, info) => {
@@ -337,7 +437,6 @@ test("resizing while pinned keeps the frame and adds no side scroll", async ({ p
   for (const size of [
     { width: 1100, height: 760 },
     { width: 820, height: 1180 },
-    { width: 390, height: 844 },
     { width: 1440, height: 900 },
   ]) {
     await page.setViewportSize(size);
@@ -347,9 +446,22 @@ test("resizing while pinned keeps the frame and adds no side scroll", async ({ p
     expect(await frameTop(page)).toBe(0);
     await expect(counter(page)).toHaveText("05 / 10");
   }
+  // Down to a phone's width the pin goes (the Next frame pill comes) and the
+  // frame stays; back up, the pin returns on the same frame.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(next(page)).toBeVisible();
+  await expect(counter(page)).toHaveText("05 / 10");
+  expect(await noSideScroll(page)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(next(page)).toHaveCount(0);
+  await page.waitForTimeout(250);
+  expect(await frameTop(page)).toBe(0);
+  expect(Math.abs((await progress(page)) - progressForFrame(4, N))).toBeLessThan(0.02);
+  await expect(counter(page)).toHaveText("05 / 10");
 });
 
-test("a fast scroll lands on the frame for where it stopped", async ({ page }) => {
+test("a fast scroll lands on the frame for where it stopped", async ({ page }, info) => {
+  desktopOnly(info);
   await toViewfinder(page);
   await showLensFrame(page, "01");
   for (const p of [0.3, 0.1, 0.7, 0.42, 0.95, 0.05, 0.55, 0.63]) {

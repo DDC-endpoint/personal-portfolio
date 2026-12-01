@@ -60,7 +60,8 @@ for (const id of ["about", "lens"]) {
 // Mid-way through the Lens's pinned viewfinder: a reload comes back to the
 // same point of the pin (the same frame in the viewfinder), not just to the
 // section.
-test("a reload mid-way through the Lens viewfinder comes back to the same point and frame", async ({ page }) => {
+test("a reload mid-way through the Lens viewfinder comes back to the same point and frame", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "phones have no Lens pin (a Next frame pill instead)");
   await page.goto("/");
   await layoutSettled(page);
   await idle(page);

@@ -102,13 +102,16 @@ test.describe("the static strip", () => {
 
 // ---- The viewfinder's halftone develop -------------------------------------
 
-test("each frame develops from its print after the shutter, and holds in colour", async ({ page }) => {
+test("each frame develops from its print after the shutter, and holds in colour", async ({ page }, info) => {
   const errors = trackErrors(page);
   await toViewfinder(page, "01");
   await expect(shot(page)).toHaveAttribute("data-develop", "developed", { timeout: 6000 });
   expect(await shot(page).locator("img").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
   await catchPrint(page, "03");
-  await pinTo(page, progressForFrame(2, N));
+  // On to frame 03: the pin scrolled to it (desktop), or two presses of the
+  // Next frame pill (phones: no pin).
+  if (info.project.name === "mobile") for (let i = 0; i < 2; i++) await page.locator("#lens [data-lens-next]").click();
+  else await pinTo(page, progressForFrame(2, N));
   await expect(shot(page)).toHaveAttribute("data-frame", "03");
   await expect.poll(() => page.evaluate(() => window.__print?.frame ?? null), { timeout: 6000 }).toBe("03");
   const print = await page.evaluate(() => window.__print);
