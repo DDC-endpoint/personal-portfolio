@@ -3,12 +3,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { EASE } from "@/lib/motion";
 import { THEME_SWITCH } from "@/lib/decode";
+import { THEME_APPLIED, prepareCrt, switchTheme } from "@/components/crtSwitch";
 
-// The CRT channel flick (globals.css, html.crt-switch): the old theme
-// collapses into a bright line, a frame of static, and the new theme springs
-// open. It's all View Transition pseudo-elements and CSS keyframes, so the
-// page gets no extra layers to clean up; only the class is ours.
-let latest = 0; // the newest transition's token
+// The theme switch is a CRT channel change (components/crtSwitch.js): an
+// overlay switches the screen off to a line and static, the theme flips under
+// it, and it switches back on in the new theme. No view transition.
 
 // Run before the browser paints on the client (avoids a one-frame icon flash
 // where dark-mode visitors briefly see the sun), but fall back to useEffect on
@@ -26,45 +25,25 @@ export default function ThemeToggle() {
     setDark(document.documentElement.classList.contains("dark"));
   }, []);
 
-  const toggle = () => {
-    const root = document.documentElement;
-    const next = !root.classList.contains("dark");
-    // Any text decode in flight settles now, before the old page is
-    // captured: no text animates through a switch.
-    window.dispatchEvent(new Event(THEME_SWITCH));
-    const apply = () => {
-      root.classList.toggle("dark", next);
-      try {
-        localStorage.setItem("theme", next ? "dark" : "light");
-      } catch {}
-      setDark(next);
+  // The theme lands while the screen is covered (or at once, reduced motion):
+  // every toggle (the bar's and the menu's) follows it then.
+  useEffect(() => {
+    const sync = () => setDark(document.documentElement.classList.contains("dark"));
+    window.addEventListener(THEME_APPLIED, sync);
+    // Build the overlay and draw its static ahead of the first switch.
+    const idle = window.requestIdleCallback ? requestIdleCallback(prepareCrt, { timeout: 4000 }) : setTimeout(prepareCrt, 2000);
+    return () => {
+      window.removeEventListener(THEME_APPLIED, sync);
+      if (window.cancelIdleCallback) cancelIdleCallback(idle);
+      else clearTimeout(idle);
     };
+  }, []);
 
-    // Reduced motion: an instant cut. theme-cut freezes the colour
-    // transitions until the new theme has been styled (two frames).
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      root.classList.add("theme-cut");
-      apply();
-      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-cut")));
-      return;
-    }
-    // No View Transitions: the plain 0.45s cross-fade.
-    if (!document.startViewTransition) {
-      apply();
-      return;
-    }
-
-    // A quick second click skips the first transition; only the latest
-    // transition may clear crt-switch, so the first one's end can't strip
-    // it from the second flick.
-    const token = ++latest;
-    // crt-switch freezes the colour transitions, so the new snapshot is
-    // already the final theme, and hands the root pseudos to the flick.
-    root.classList.add("crt-switch");
-    const vt = document.startViewTransition(apply);
-    vt.finished.finally(() => {
-      if (token === latest) root.classList.remove("crt-switch");
-    });
+  const toggle = () => {
+    // Any text decode in flight settles now, before the screen switches off:
+    // no text animates through a switch.
+    window.dispatchEvent(new Event(THEME_SWITCH));
+    switchTheme();
   };
 
   const showMoon = mounted && dark;

@@ -215,7 +215,7 @@ test("the theme toggle in the menu flips the theme", async ({ page, isMobile }) 
   const toggle = menu(page).getByRole("button", { name: /Switch to (dark|light) mode/ });
   await toggle.click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  await expect(page.locator("html")).not.toHaveClass(/crt-switch/, { timeout: 4000 });
+  await expect(page.locator(".crt:not([hidden])")).toHaveCount(0, { timeout: 4000 }); // the channel change has ended
   // The menu takes the page's own colours: the dark theme's background.
   await expect(menu(page)).toHaveCSS("background-color", "rgb(6, 20, 42)");
   await toggle.click();

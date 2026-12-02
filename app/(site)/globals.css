@@ -137,74 +137,48 @@
 
 }
 
-/* The CRT channel flick (ThemeToggle): the old theme collapses into a bright
-   line across the screen's centre, a frame of static fills the tube, and the
-   new theme springs back open from the line with a small overshoot. 450 ms,
-   blue and white only. It is all View Transition pseudo-elements, so nothing
-   is added to the page:
-     - old(root) squashes (an accelerating ease: a fast collapse) and turns
-       white as it thins (contrast(0) flattens it, brightness lifts it);
-     - group(root) blooms an electric glow round the line;
-     - ::view-transition is the tube behind both: deep blue, and for ~35 ms,
-       while neither snapshot shows, static (an SVG feTurbulence tile the
-       browser rasterises once) under scanlines, shifted once mid-burst;
-     - new(root) opens from the line, overshoots (scaleY 1.045, then 0.99)
-       and settles, its whiteness fading as it opens.
-   The colour transitions are frozen meanwhile, so the new snapshot is the
-   final theme, not a 0.45s fade happening inside the flick. Reduced motion
-   gets no flick, only theme-cut: the same freeze, so the switch is a cut. */
-html.crt-switch *,
-html.crt-switch *::before,
-html.crt-switch *::after,
-html.theme-cut *,
-html.theme-cut *::before,
-html.theme-cut *::after { transition: none !important; }
-html.crt-switch::view-transition {
-  background-color: #020a1c;
-  background-size: 4px 4px, 320px 320px;
-  animation: crt-static 450ms steps(1, end) both;
+/* The CRT channel change (components/crtSwitch.js): the theme switch's overlay.
+   Fixed above everything (the nav, the curtain at 120, the Lens viewer), never
+   hit-testable, and hidden between switches. Its layers are only ever moved
+   by transform and opacity (WAAPI), so the compositor runs the whole switch:
+     - .crt-wash: white, flattening the band still showing as the screen closes;
+     - .crt-bar-top/-bottom: the tube (#020a1c), closing from the edges onto
+       the centre line (scaleY), and opening again;
+     - .crt-static: the static, a noise canvas drawn once (crisp, a pixel per
+       CSS px, scanlines in it), jittered by transform while the theme flips;
+     - .crt-line: the bright line, white with the electric glow.
+   Forced colours keep its own colours (it's a picture, not text).
+   data-theme-freeze (set with the theme flip, cleared when the switch ends,
+   two frames after a reduced-motion cut) stops the colour transitions, so the
+   new theme is final at once rather than a 0.45 s fade under the cover. */
+html[data-theme-freeze],
+html[data-theme-freeze] *,
+html[data-theme-freeze] *::before,
+html[data-theme-freeze] *::after { transition: none !important; }
+.crt {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  forced-color-adjust: none;
 }
-html.crt-switch::view-transition-group(root) { animation: crt-bloom 450ms linear both; }
-html.crt-switch::view-transition-old(root),
-html.crt-switch::view-transition-new(root) { mix-blend-mode: normal; transform-origin: 50% 50%; }
-html.crt-switch::view-transition-old(root) { animation: crt-off 450ms linear both; }
-html.crt-switch::view-transition-new(root) { animation: crt-on 450ms linear both; }
-@keyframes crt-off {
-  0% { transform: scale(1, 1); filter: contrast(1) brightness(1); opacity: 1; animation-timing-function: cubic-bezier(0.7, 0, 0.95, 0.4); }
-  30% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3); }
-  38% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 1; }
-  38.01%, 100% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 0; }
-}
-@keyframes crt-on {
-  0%, 46% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 0; }
-  46.01% { transform: scale(1.02, 0.004); filter: contrast(0) brightness(3.6); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.8, 0.35, 1); }
-  64% { filter: contrast(1) brightness(1.2); }
-  78% { transform: scale(1, 1.045); animation-timing-function: ease-in-out; }
-  90% { transform: scale(1, 0.99); animation-timing-function: ease-out; }
-  100% { transform: scale(1, 1); filter: contrast(1) brightness(1); opacity: 1; }
-}
-@keyframes crt-bloom {
-  0%, 18% { filter: drop-shadow(0 0 0 rgb(var(--c-electric) / 0)) drop-shadow(0 0 0 rgb(var(--c-electric) / 0)); }
-  30% { filter: drop-shadow(0 0 4px rgb(var(--c-electric))) drop-shadow(0 0 16px rgb(var(--c-electric) / 0.7)); }
-  38% { filter: drop-shadow(0 0 6px rgb(var(--c-electric))) drop-shadow(0 0 28px rgb(var(--c-electric))); }
-  46% { filter: drop-shadow(0 0 5px rgb(var(--c-electric))) drop-shadow(0 0 22px rgb(var(--c-electric) / 0.8)); }
-  62%, 100% { filter: drop-shadow(0 0 0 rgb(var(--c-electric) / 0)) drop-shadow(0 0 0 rgb(var(--c-electric) / 0)); }
-}
-@keyframes crt-static {
-  0% { background-image: none; }
-  38% {
-    background-image: repeating-linear-gradient(0deg, rgb(2 10 28 / 0.55) 0 2px, transparent 2px 4px), var(--crt-noise);
-    background-position: 0 0, 0 0;
-  }
-  42% {
-    background-image: repeating-linear-gradient(0deg, rgb(2 10 28 / 0.55) 0 2px, transparent 2px 4px), var(--crt-noise);
-    background-position: 0 2px, 67px 101px;
-  }
-  46%, 100% { background-image: none; }
-}
-/* The static: white specks on a blue cast, from turbulence's red channel. */
-:root {
-  --crt-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.9 0 0 0 0 0.95 0 0 0 0 1 3.2 0 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' fill='%23143b8f'/%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+.crt[hidden] { display: none; }
+.crt > * { position: absolute; left: 0; right: 0; will-change: transform, opacity; }
+.crt-wash { inset: 0; background: #fff; opacity: 0; }
+.crt-bar { height: 51%; background: #020a1c; transform: scaleY(0); }
+.crt-bar-top { top: 0; transform-origin: 50% 0; }
+.crt-bar-bottom { bottom: 0; transform-origin: 50% 100%; }
+.crt-static { inset: 0; overflow: hidden; background: #143b8f; opacity: 0; }
+.crt-noise { position: absolute; left: -64px; top: -64px; image-rendering: pixelated; will-change: transform; }
+.crt-line {
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 6px 1px #3b82f6, 0 0 28px 6px #3b82f6;
+  opacity: 0;
 }
 
 /* The card → case-study zoom (components/transition/ZoomLink.jsx, Task 25):
