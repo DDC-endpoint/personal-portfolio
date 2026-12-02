@@ -20,6 +20,8 @@ Damian's request (2026-12-03): a small toggle that swaps the hero's 3D headphone
 These win over the decisions above where they conflict.
 - **Faithful Iron Man helmet.** The first, original design read as a bulbous capsule ("ugly"). Damian wants it as close to the real helmet as possible: the **Mark 30 "Blue Steel"** (Iron Man 3) look, with a silver faceplate and crown, royal-blue side panels and chin, and cyan eyes. He accepts the trademark risk on his site.
 - **From a licensed 3D model**, not code-built: a free fan-made model under a licence that allows this use (credit line if CC-BY), recoloured to Mark 30, compressed, and still loaded only on the first press. Candidates are rendered on the hero for Damian to pick before one is used.
+- **Metallic and faithful**: the silver (and the blue) are a real polished metal, with high metalness, an environment map and visible specular highlights. Faithfulness to the original helmet comes first.
+- **Credits go on /privacy only**, never in the footer.
 - **Keep the animation**: the suit-up choreography and timings, the two layers, the toggle behaviour (Damian: "the current animation is pretty good").
 - **The button icon is the Iron Man faceplate seen from the front**: a line icon in the HUD style, the faceplate outline with the two eye slits. This replaces "a generic helmet glyph, never the Iron Man logo".
 - **The headset loses its holographic visor**, in the 3D and in the static image (`npm run headset-still`).
