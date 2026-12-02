@@ -4,6 +4,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { ImageBitmapLoader, Matrix4, Raycaster, Texture, Vector2, Vector3 } from "three";
 import { ARC, ARC_VIEW, DECK_ARC, arcPose, bendFor } from "@/lib/arc";
+import { arcAvif } from "@/lib/shots";
+import { avifDecodes } from "@/lib/avifSupport";
 import { CARD, buildCards } from "./arcMaterial";
 
 // The arc shelf's 3D scene (docs/v5/design.md § 6.3), drawn by the one Stage
@@ -135,24 +137,29 @@ export default function ArcScene({ shelf, boxRef, sectionRef, cards }) {
       else kick();
       if (queue.length) idle = idleCb(upload, { timeout: 500 });
     };
-    const load = () => {
+    const take = (i) => (bitmap) => {
+      if (cancelled) return bitmap.close?.();
+      const tex = new Texture(bitmap);
+      tex.flipY = false; // flipped in the decode
+      tex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+      tex.needsUpdate = true;
+      textures.push(tex);
+      queue.push([i, tex]);
+      if (!idle) idle = idleCb(upload, { timeout: 500 });
+    };
+    // The AVIF the DOM cards also fetch (lib/shots.js arcAvif) where the
+    // browser's createImageBitmap decodes AVIF (lib/avifSupport.js), so one
+    // download serves both; the WebP otherwise, and if the AVIF fails.
+    const load = async () => {
+      const avif = await avifDecodes();
+      if (cancelled) return;
       cards.forEach((c, i) => {
         if (!c.shot) return;
-        loader.load(
-          c.shot,
-          (bitmap) => {
-            if (cancelled) return bitmap.close?.();
-            const tex = new Texture(bitmap);
-            tex.flipY = false; // flipped in the decode
-            tex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
-            tex.needsUpdate = true;
-            textures.push(tex);
-            queue.push([i, tex]);
-            if (!idle) idle = idleCb(upload, { timeout: 500 });
-          },
-          undefined,
-          () => {} // a failed load keeps the token plane
-        );
+        const url = (avif && arcAvif(c.shot)) || c.shot;
+        loader.load(url, take(i), undefined, () => {
+          // A failed load keeps the token plane (the WebP gets a second try).
+          if (url !== c.shot && !cancelled) loader.load(c.shot, take(i), undefined, () => {});
+        });
       });
     };
     const io = new IntersectionObserver(

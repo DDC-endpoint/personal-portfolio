@@ -14,6 +14,7 @@ import { DecodeLabel } from "../Scramble";
 import { ARC, centreIndex, dwell, progressForRotation, rotationForProgress } from "@/lib/arc";
 import { getLenis, onLenis } from "@/lib/lenis";
 import { END_CARD, homeStrip, isLive } from "@/lib/projects";
+import { arcAvif } from "@/lib/shots";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { ZOOM_TYPE, forgetArc, recallArc, rememberArc } from "@/lib/zoom";
 import { ZoomShot } from "../transition/ZoomLink";
@@ -600,15 +601,21 @@ export default function SelectedWork() {
               </SceneView>
               {bridge && (
                 <ZoomShot slug={bridge.slug}>
-                  <img
-                    data-zoom-bridge={bridge.slug}
-                    src={CARDS.find((c) => c.slug === bridge.slug)?.shot}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    className="pointer-events-none absolute z-[1] object-cover object-top"
+                  <picture
+                    className="pointer-events-none absolute z-[1] block"
                     style={{ left: bridge.x, top: bridge.y, width: bridge.w, height: bridge.h }}
-                  />
+                  >
+                    <ArcSource shot={CARDS.find((c) => c.slug === bridge.slug)?.shot} />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      data-zoom-bridge={bridge.slug}
+                      src={CARDS.find((c) => c.slug === bridge.slug)?.shot}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </picture>
                 </ZoomShot>
               )}
             </div>
@@ -631,6 +638,13 @@ export default function SelectedWork() {
       </div>
     </section>
   );
+}
+
+// The AVIF <source> of a card's <picture> where the shot has one at full
+// width (lib/shots.js arcAvif): the file the arc's textures load too.
+function ArcSource({ shot }) {
+  const avif = arcAvif(shot);
+  return avif ? <source type="image/avif" srcSet={avif} /> : null;
 }
 
 // One project's DOM card: its window and screenshot, and (in the plain row
@@ -659,16 +673,20 @@ function ArcCard({ card, index, caption }) {
       className="group block rounded-md outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
     >
       <BrowserFrame domain={card.domain} fill>
-        <img
-          src={card.shot}
-          alt={`${card.title} website, home page`}
-          width={1440}
-          height={900}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="absolute inset-0 h-full w-full object-cover object-top"
-        />
+        <picture className="contents">
+          <ArcSource shot={card.shot} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={card.shot}
+            alt={`${card.title} website, home page`}
+            width={1440}
+            height={900}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
+        </picture>
       </BrowserFrame>
       {label}
     </a>
