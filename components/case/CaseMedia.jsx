@@ -32,7 +32,7 @@ export default function CaseMedia({ project: p, study: c }) {
             alt={`${p.title} website, page 2, full width`}
             width={1440}
             height={900}
-            loading="lazy"
+            loading="lazy" data-near=""
             decoding="async"
             className="aspect-[16/10] w-full rounded-md border border-rule object-cover object-top"
           />
@@ -47,7 +47,7 @@ export default function CaseMedia({ project: p, study: c }) {
           <div className="grid grid-cols-12 items-end gap-x-6 gap-y-10">
             <Enter kind="mask" className="col-span-12 md:col-span-8">
               <BrowserFrame domain={p.domain}>
-                <Shot src={frameShot} sizes={SIZES.frame} alt={`${p.title} website, desktop`} width={1440} height={900} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top" />
+                <Shot src={frameShot} sizes={SIZES.frame} alt={`${p.title} website, desktop`} width={1440} height={900} loading="lazy" data-near="" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top" />
               </BrowserFrame>
             </Enter>
             <Enter kind="mask" delay={150} className="col-span-8 col-start-3 md:col-span-3 md:col-start-10">

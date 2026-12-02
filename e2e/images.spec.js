@@ -99,7 +99,9 @@ test("a case study: the hero loads first; the media below it lazily", async ({ p
   const below = page.locator("[data-case-media] img, [data-more-projects] img");
   expect(await below.count()).toBeGreaterThan(5);
   for (const img of await below.all()) {
-    await expect(img).toHaveAttribute("loading", "lazy");
+    // Lazy in the markup; one within a viewport of the screen has turned eager (lib/eagerNear.js).
+    await expect(img).toHaveAttribute("data-near", "");
+    await expect(img).toHaveAttribute("loading", /^(lazy|eager)$/);
     await expect(img).toHaveAttribute("decoding", "async");
   }
 });
@@ -133,4 +135,31 @@ test("hovering a card starts its case study's hero loading, at the hero's size",
   await expect.poll(() => hero.evaluate((img) => img.currentSrc)).not.toBe("");
   const src = await hero.evaluate((img) => img.currentSrc);
   expect([...onPortfolio]).toContain(src);
+});
+
+// The Lens photos (2026-12-03): <picture>s of sized copies (components/Photo.jsx,
+// lib/photos.js), no next/image on-demand copies.
+test("the Lens photos are sized AVIF/WebP copies, not /_next/image", async ({ page }) => {
+  const urls = [];
+  page.on("request", (r) => /\/photography\/|_next\/image/.test(r.url()) && urls.push(r.url()));
+  await page.goto("/?tier=lite");
+  await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
+  await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
+  await page.locator("#lens").scrollIntoViewIfNeeded();
+  const img = page.locator("#lens [data-viewfinder] [data-photo] img").first();
+  await expect.poll(() => img.evaluate((i) => i.currentSrc)).toMatch(/\/photography\/sized\/[0-9a-f]{8}-\d+\.(avif|webp)$/);
+  expect(await img.evaluate((i) => i.parentElement.tagName)).toBe("PICTURE");
+  await expect.poll(() => urls.length).toBeGreaterThan(0);
+  expect(urls.filter((u) => /_next\/image/.test(u))).toEqual([]);
+  expect(urls.filter((u) => /\/photography\/sized\//.test(u)).length).toBeGreaterThan(0);
+});
+
+// Below-fold images start loading a viewport early (lib/eagerNear.js).
+test("a lazy shot far below the fold turns eager once it is within a viewport", async ({ page }) => {
+  await page.goto("/services");
+  const rows = page.locator("[data-row-frame] img");
+  const last = rows.last();
+  await expect(last).toHaveAttribute("loading", "lazy");
+  await last.evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
+  await expect(last).toHaveAttribute("loading", "eager");
 });

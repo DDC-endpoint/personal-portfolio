@@ -52,7 +52,7 @@ export default function WorkRow({ project: p, index, linkNote }) {
                 alt={`${p.title} website, home page`}
                 width={1440}
                 height={900}
-                loading="lazy"
+                loading="lazy" data-near=""
                 decoding="async"
                 className="h-full w-full object-cover object-top"
               />

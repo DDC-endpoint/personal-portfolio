@@ -42,7 +42,7 @@ export default function MoreProjects({ slug }) {
                         alt={`${q.title} website, home page`}
                         width={1440}
                         height={900}
-                        loading="lazy"
+                        loading="lazy" data-near=""
                         decoding="async"
                         className="h-full w-full object-cover object-top"
                       />

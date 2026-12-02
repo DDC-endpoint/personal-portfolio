@@ -115,6 +115,7 @@ export default function WorkCard({ project: p, index }) {
               width={1440}
               height={900}
               loading={index < 3 ? "eager" : "lazy"}
+              data-near={index < 3 ? undefined : ""}
               fetchPriority={index === 0 ? "high" : undefined}
               decoding="async"
               className="h-full w-full object-cover object-top"

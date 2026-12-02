@@ -90,7 +90,7 @@ export default function Mosaic({ shots, sizes = {}, domain, title }) {
                     alt={`${title}, page ${i + 1}`}
                     width={1440}
                     height={900}
-                    loading="lazy"
+                    loading="lazy" data-near=""
                     decoding="async"
                     className="absolute inset-0 h-full w-full object-cover object-top"
                   />

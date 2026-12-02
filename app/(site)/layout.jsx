@@ -5,6 +5,7 @@ import MotionProvider from "@/components/MotionProvider";
 import PageTransitions from "@/components/transition/PageTransitions";
 import { ZoomLanding } from "@/components/transition/ZoomLink";
 import { SiteCursor, SiteMist } from "@/components/ClientEnhancements";
+import NearImages from "@/components/NearImages";
 import TierProvider from "@/components/three/TierProvider";
 import Stage from "@/components/three/Stage";
 import { ldJson } from "@/lib/jsonld";
@@ -99,6 +100,7 @@ export default function RootLayout({ children }) {
             {/* The one WebGL canvas every scene draws in, fixed over the page. */}
             <Stage />
             <SiteMist />
+            <NearImages />
             <SiteCursor />
           </TierProvider>
         </MotionProvider>
