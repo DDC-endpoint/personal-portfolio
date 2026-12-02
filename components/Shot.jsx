@@ -8,10 +8,10 @@ import { FULL, shotSources } from "@/lib/shots";
 // stays the original: the fallback, and what the tests read.
 //
 // The <picture> is `display: contents` unless `pictureClassName` says
-// otherwise, so the <img> lays out exactly as it did alone. Inside a
-// ZoomShot it must make a box instead (a view-transition name needs one):
-// the caller gives the <picture> the image's own box and transform, and the
-// <img> fills it.
+// otherwise, so the <img> lays out exactly as it did alone. A card's shot
+// (ZoomShot) and the case study's hero give the <picture> the image's own box
+// and transform, and the <img> fills it: the zoom's flight measures the
+// <img>.
 //
 // With no sized copies (lib/shots.js → null: no asset map) it's the same
 // <picture> around the <img> with its one src.

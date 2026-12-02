@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { onReveal } from "@/lib/motion";
 import { whenInView } from "@/lib/inView";
-import { useArmed } from "@/components/transition/zoomState";
+import { armedSlug } from "@/components/transition/zoomState";
 
 // A case-study entrance (docs/v5/design.md § 9): a block rises into place
 // (kind "rise", for text and meta lines) or is uncovered by a mask wipe (kind
@@ -15,8 +15,7 @@ import { useArmed } from "@/components/transition/zoomState";
 // it at once (the zoom has just brought it in).
 export default function Enter({ kind = "rise", delay = 0, zoom, as: Tag = "div", className, style, children, ...rest }) {
   const ref = useRef(null);
-  const armed = useArmed();
-  const [landed, setLanded] = useState(() => Boolean(zoom) && [].concat(zoom).includes(armed));
+  const [landed, setLanded] = useState(() => Boolean(zoom) && [].concat(zoom).includes(armedSlug()));
 
   useEffect(() => {
     const el = ref.current;

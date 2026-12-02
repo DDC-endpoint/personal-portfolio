@@ -430,13 +430,21 @@ test.describe("recent work zoom (desktop)", () => {
   test("clicking a shot zooms into its case study (curtain idle), and Back returns to /services", async ({ page }) => {
     const errors = trackErrors(page);
     await page.addInitScript(() => {
-      window.__vt = [];
+      window.__vt = 0;
+      window.__flights = [];
       const start = Document.prototype.startViewTransition;
-      if (!start) return;
-      Document.prototype.startViewTransition = function (arg) {
-        window.__vt.push(Array.from(arg?.types ?? []));
-        return start.call(this, arg);
-      };
+      if (start)
+        Document.prototype.startViewTransition = function (...args) {
+          window.__vt++;
+          return start.apply(this, args);
+        };
+      // Each zoom flight (components/transition/zoomFlight.js): its overlay joins the body.
+      const watch = () =>
+        new MutationObserver((ms) => {
+          for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains("zoom-flight")) window.__flights.push(n.dataset.zoomFlight);
+        }).observe(document.body, { childList: true });
+      if (document.body) watch();
+      else document.addEventListener("DOMContentLoaded", watch);
     });
     await page.goto("/services");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 15_000 });
@@ -460,12 +468,15 @@ test.describe("recent work zoom (desktop)", () => {
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
     expect(await page.evaluate(() => window.__marker)).toBe(1); // a client-side change
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    expect(await page.evaluate(() => window.__flights)).toEqual(["aloys-travels"]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/services$/);
     await expect(workCards(page).nth(3)).toBeInViewport();
     expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(4);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    // Back zoomed too: the case study's hero flew back into the row's shot.
+    expect(await page.evaluate(() => window.__flights)).toEqual(["aloys-travels", "aloys-travels"]);
     expect(errors).toEqual([]);
   });
 });

@@ -508,13 +508,21 @@ test("the top row of cards is shown on a fresh load, with no scroll", async ({ p
 
 test("clicking a card expands it into its case study (a zoom, no curtain)", async ({ page }) => {
   await page.addInitScript(() => {
-    window.__vt = [];
+    window.__vt = 0;
+    window.__flights = [];
     const start = Document.prototype.startViewTransition;
-    if (!start) return;
-    Document.prototype.startViewTransition = function (arg) {
-      window.__vt.push(Array.from(arg?.types ?? []));
-      return start.call(this, arg);
-    };
+    if (start)
+      Document.prototype.startViewTransition = function (...args) {
+        window.__vt++;
+        return start.apply(this, args);
+      };
+    // Each zoom flight (components/transition/zoomFlight.js): its overlay joins the body.
+    const watch = () =>
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains("zoom-flight")) window.__flights.push(n.dataset.zoomFlight);
+      }).observe(document.body, { childList: true });
+    if (document.body) watch();
+    else document.addEventListener("DOMContentLoaded", watch);
   });
   await page.goto("/portfolio");
   await ready(page);
@@ -523,7 +531,9 @@ test("clicking a card expands it into its case study (a zoom, no curtain)", asyn
   await page.waitForTimeout(1600);
   await first.locator("a").click();
   await expect(page).toHaveURL(/\/work\/interact-district-3220$/, { timeout: 15_000 });
-  expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+  // The zoom's flight, with no view transition.
+  expect(await page.evaluate(() => window.__flights)).toEqual(["interact-district-3220"]);
+  expect(await page.evaluate(() => window.__vt)).toBe(0);
   await expect(page.locator('img[data-zoom-target="interact-district-3220"]')).toBeInViewport();
 });
 

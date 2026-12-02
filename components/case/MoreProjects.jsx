@@ -32,8 +32,8 @@ export default function MoreProjects({ slug }) {
                   className="group block outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden rounded-md border border-rule bg-[#06142A]">
-                    {/* The <picture> is the zoom's shared element: it takes the
-                        image's box and hover zoom, the <img> fills it. */}
+                    {/* The <img> is the zoom's shot (data-zoom-shot); the
+                        <picture> takes the image's box and hover zoom. */}
                     <ZoomShot slug={q.slug}>
                       <Shot
                         src={shotsFor(q.slug).hero}

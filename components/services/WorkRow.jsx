@@ -16,8 +16,8 @@ import Shot from "../Shot";
 // the text.
 // V5 (docs/v5/design.md § 10, Task 26): the screenshot is a plain image (no
 // skeleton, no decode), uncovered by a mask wipe as it enters, and it is a
-// ZoomLink to the project's case study /work/<slug>: only the image carries
-// the view-transition name (ZoomShot), as on /portfolio's cards. The text link
+// ZoomLink to the project's case study /work/<slug>: only the image flies
+// (ZoomShot), as on /portfolio's cards. The text link
 // still visits the live site. The screenshot's link is a duplicate of it, so
 // it is hidden from keyboards and screen readers, and the text link is the
 // keyboard's stop. The frame tilts toward the cursor and lifts (TiltFrame;
@@ -43,7 +43,7 @@ export default function WorkRow({ project: p, index, linkNote }) {
         <TiltFrame end={flip}>
         <BrowserFrame domain={p.domain}>
           <Enter kind="mask" zoom={p.slug} className="absolute inset-0">
-            {/* The <picture> (the image's box) is the zoom's shared element. */}
+            {/* The <img> (filling the image's box) is the zoom's shot. */}
             <ZoomShot slug={p.slug}>
               <Shot
                 src={shotsFor(p.slug).hero}

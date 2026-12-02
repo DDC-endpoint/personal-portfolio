@@ -7,7 +7,7 @@ import UpcomingBuild from "./UpcomingBuild";
 import { onReveal } from "@/lib/motion";
 import { whenInView } from "@/lib/inView";
 import ZoomLink, { ZoomCopy, ZoomShot } from "@/components/transition/ZoomLink";
-import { useArmed } from "@/components/transition/zoomState";
+import { armedSlug } from "@/components/transition/zoomState";
 import Shot from "@/components/Shot";
 import { SIZES } from "@/lib/shots";
 
@@ -50,8 +50,7 @@ const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function WorkCard({ project: p, index }) {
   const rootRef = useRef(null);
-  const armed = useArmed();
-  const [landed, setLanded] = useState(() => armed === p.slug);
+  const [landed, setLanded] = useState(() => armedSlug() === p.slug);
   const href = `/work/${p.slug}`;
   const label = `${p.title}, ${p.year}`;
 
@@ -98,8 +97,8 @@ export default function WorkCard({ project: p, index }) {
         className="relative block focus-visible:outline-transparent!"
       >
         <div data-face="" className="relative aspect-[8/5] overflow-hidden bg-[#06142A]">
-          {/* The zoom's shared element is the <picture> (Shot), so it takes the
-              image's box and its hover zoom; the <img> fills it. The first row
+          {/* The zoom's shot (Shot's <img>, data-zoom-shot) fills the
+              <picture>, which takes the image's box and its hover zoom. The first row
               (three on desktop) loads at once, the first card first: it's the
               page's LCP. data-lcp on the first three (the first row on
               desktop; already eager everywhere): their start clip is lifted

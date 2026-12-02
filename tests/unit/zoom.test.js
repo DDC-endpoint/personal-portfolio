@@ -1,5 +1,5 @@
 import { afterEach } from "vitest";
-import { ARC_KEY, ZOOM_TYPE, findZoomEdge, forgetArc, recallArc, rememberArc, zoomName } from "@/lib/zoom";
+import { ARC_KEY, ZOOM_EASE, ZOOM_MS, coverBox, cubicBezier, easeZoom, findZoomEdge, flightFrames, forgetArc, mix, placeAt, recallArc, rememberArc } from "@/lib/zoom";
 import { intercept } from "@/lib/pageTransition";
 
 // A sessionStorage stand-in (vitest runs in node: there is none).
@@ -17,12 +17,96 @@ afterEach(() => {
   delete globalThis.sessionStorage;
 });
 
-describe("zoomName", () => {
-  test("is project- and the slug", () => {
-    expect(zoomName("aloys-travels")).toBe("project-aloys-travels");
+// Applies "translate(Xpx, Ypx) scale(A, B)" (transform-origin 0 0) to a point.
+function apply(transform, [px, py]) {
+  const m = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\) scale\((-?[\d.e-]+), (-?[\d.e-]+)\)/.exec(transform);
+  const [tx, ty, a, b] = m.slice(1).map(Number);
+  return [tx + a * px, ty + b * py];
+}
+// Where the shot (inner box laid out at `inner`) is drawn on screen, through
+// both transforms: { x, y, w, h }.
+function drawn(k, inner) {
+  const [x0, y0] = apply(k.outer, apply(k.inner, [0, 0]));
+  const [x1, y1] = apply(k.outer, apply(k.inner, [inner.w, inner.h]));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+// The outer (clipping) box on screen.
+function box(k, base) {
+  const [x0, y0] = apply(k.outer, [0, 0]);
+  const [x1, y1] = apply(k.outer, [base.w, base.h]);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+const close = (a, b, d = 0.01) => {
+  for (const k of ["x", "y", "w", "h"]) expect(Math.abs(a[k] - b[k])).toBeLessThan(d);
+};
+
+describe("the zoom's flight", () => {
+  const card = { x: 120, y: 340, w: 400, h: 500 }; // a 4:5 card
+  const hero = { x: 300, y: 260, w: 1000, h: 625 }; // the 16:10 hero
+  const r = 1440 / 900;
+
+  test("the view transition's timing: 0.7 s on cubic-bezier(0.22, 1, 0.36, 1)", () => {
+    expect(ZOOM_MS).toBe(700);
+    expect(ZOOM_EASE).toEqual([0.22, 1, 0.36, 1]);
   });
-  test("the navigation's transition type is zoom", () => {
-    expect(ZOOM_TYPE).toBe("zoom");
+  test("the ease matches CSS's cubic-bezier at its ends and is monotonic", () => {
+    expect(easeZoom(0)).toBe(0);
+    expect(easeZoom(1)).toBe(1);
+    let last = 0;
+    for (let t = 0.01; t < 1; t += 0.01) {
+      const v = easeZoom(t);
+      expect(v).toBeGreaterThanOrEqual(last);
+      last = v;
+    }
+    // An ease-out: well past halfway at the half.
+    expect(easeZoom(0.5)).toBeGreaterThan(0.85);
+    // linear is the identity
+    const lin = cubicBezier(0, 0, 1, 1);
+    expect(lin(0.3)).toBeCloseTo(0.3, 5);
+  });
+  test("the shot covers the box, cropped from the top and centred across (object-fit: cover; object-position: top)", () => {
+    const base = hero;
+    const inner = coverBox(base, r);
+    const k = placeAt(card, base, inner);
+    close(box(k, base), card);
+    const d = drawn(k, inner);
+    // As tall as the 4:5 card, wider than it, centred, from its top.
+    expect(d.h).toBeCloseTo(card.h, 3);
+    expect(d.w).toBeCloseTo(card.h * r, 3);
+    expect(d.y).toBeCloseTo(card.y, 3);
+    expect(d.x + d.w / 2).toBeCloseTo(card.x + card.w / 2, 3);
+  });
+  test("its frames start on the card and land on the hero exactly", () => {
+    const base = hero;
+    const inner = coverBox(base, r);
+    const k = flightFrames(card, hero, base, inner);
+    expect(k.outer[0].offset).toBe(0);
+    expect(k.outer.at(-1).offset).toBe(1);
+    expect(k.inner).toHaveLength(k.outer.length);
+    close(box({ outer: k.outer[0].transform }, base), card);
+    close(box({ outer: k.outer.at(-1).transform }, base), hero);
+    // At the end both boxes are at rest: the overlay is the hero's own box.
+    expect(k.outer.at(-1).transform).toBe(`translate(300px, 260px) scale(1, 1)`);
+    expect(k.inner.at(-1).transform).toBe(`translate(0px, 0px) scale(1, 1)`);
+    close(drawn({ outer: k.outer.at(-1).transform, inner: k.inner.at(-1).transform }, inner), hero);
+  });
+  test("in between, the box is the eased mix of the two rectangles", () => {
+    const base = hero;
+    const inner = coverBox(base, r);
+    const k = flightFrames(card, hero, base, inner);
+    const i = Math.round(k.outer.length / 3);
+    const t = k.outer[i].offset;
+    close(box({ outer: k.outer[i].transform }, base), mix(card, hero, easeZoom(t)), 0.05);
+  });
+  test("transforms only: every keyframe carries an offset and a transform, nothing else", () => {
+    const k = flightFrames(hero, card, hero, coverBox(hero, r));
+    for (const f of [...k.outer, ...k.inner]) expect(Object.keys(f).sort()).toEqual(["offset", "transform"]);
+  });
+  test("back out, it lands on the card", () => {
+    const base = hero;
+    const inner = coverBox(base, r);
+    const k = flightFrames(hero, card, base, inner);
+    close(box({ outer: k.outer.at(-1).transform }, base), card);
   });
 });
 
@@ -112,7 +196,7 @@ describe("intercept passes over zoom links", () => {
   });
 });
 
-describe("the landing a zoom Back leaves for ZoomLanding", () => {
+describe("the landing a zoom leaves for ZoomLanding", () => {
   test("it is taken once, by the page it is for", async () => {
     const { setLanding, takeLanding } = await import("@/components/transition/zoomState");
     setLanding({ path: "/portfolio", top: 640 });

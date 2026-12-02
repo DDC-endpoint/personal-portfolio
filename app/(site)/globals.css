@@ -181,56 +181,46 @@ html[data-theme-freeze] *::after { transition: none !important; }
   opacity: 0;
 }
 
-/* The card → case-study zoom (components/transition/ZoomLink.jsx, Task 25):
-   a card's shot and its case study's hero share one view-transition name,
-   the hero as class zoom-hero, a card (or the arc's bridge) as zoom-card. The
-   group carries the shot from one box to the other. Only the hero's picture
-   (the whole 16:10 shot) shows in flight, filling the group cropped from the
-   top as the images are: in a 4:5 card's box it's exactly that card's crop,
-   so the two never double-expose. Into a case study the hero is the new
-   snapshot (the group takes the new element's class); back out, the old.
-   Reduced motion never arms a zoom (the curtain's still path swaps the page
-   at once); the last rule is its backstop. */
-::view-transition-group(.zoom-hero),
-::view-transition-group(.zoom-card) {
-  animation-duration: 0.7s;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+/* The card → case-study zoom (components/transition/zoomFlight.js, Task 25):
+   the shot's flight, an overlay outside React. The outer box clips, the inner
+   holds the shot; both are laid out once (their sizes, set by the script) and
+   moved by transform alone. Over the page and the 3D stage (z-30, the arc's
+   frame z-35) and the top fade (z-40), under the nav (z-50), as the view
+   transition it replaced drew it (its group under the nav's). Reduced motion
+   never launches one (the curtain's still path swaps the page at once). */
+.zoom-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 45;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: 0 0;
 }
-::view-transition-image-pair(.zoom-hero),
-::view-transition-image-pair(.zoom-card) { overflow: clip; }
-::view-transition-old(.zoom-hero),
-::view-transition-new(.zoom-hero),
-::view-transition-old(.zoom-card),
-::view-transition-new(.zoom-card) {
+.zoom-flight > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.zoom-flight img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top;
-  animation: none;
+  max-width: none;
 }
-::view-transition-old(.zoom-hero),
-::view-transition-new(.zoom-card) { opacity: 0; }
+/* The shot a flight lands on stays hidden until it has landed (the view
+   transition showed only the hero's picture in flight), and the hero's frame
+   stays clear meanwhile (its mist would show as an empty box). */
+[data-zoom-hidden] { visibility: hidden; }
+[data-zoom-frame][data-zooming] { background-color: transparent; border-color: transparent; }
 /* The card's gradient and text (ZoomCopy) are under the shot until it lands;
-   on a zoom Back they start clear and fade in as the transition ends. */
+   on a zoom Back they start clear and fade in once it has landed. */
 [data-zoom-copy] { transition: opacity 0.3s ease; }
 [data-zoom-copy]:not([data-shown]) { opacity: 0; }
-/* The page behind a zoom changes at once (a cut): the old and new pages
-   crossfading passed through a grey mix where the two grounds differ (an ivory
-   case study into the navy arc). The shot itself still flies. */
-html:active-view-transition-type(zoom)::view-transition-old(root) { display: none; }
-html:active-view-transition-type(zoom)::view-transition-new(root) { animation: none; }
-/* The nav bar stays put through a zoom: it takes no part in the page's
-   crossfade (where the two snapshots' bars faded out for a moment) and is
-   drawn live. */
-html:active-view-transition-type(zoom) [data-site-nav] { view-transition-name: site-nav; }
-::view-transition-group(site-nav) { animation: none; }
-::view-transition-old(site-nav) { display: none; }
-::view-transition-new(site-nav) { animation: none; }
-/* The hero's frame stays clear while its shot flies in (its mist would show
-   as an empty box). */
-html:active-view-transition-type(zoom) [data-zoom-frame] { background-color: transparent; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(.zoom-hero),
-  ::view-transition-group(.zoom-card) { animation: none !important; }
   [data-zoom-copy] { transition: none; }
 }
 

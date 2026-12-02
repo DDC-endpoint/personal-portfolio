@@ -6,10 +6,10 @@ import { moreProjects } from "../lib/caseStudies.js";
 import { centreIndex, rotationForProgress } from "../lib/arc.js";
 
 // The card → case-study zoom and back (docs/v5/design.md § 5.4, plan Task
-// 25): components/transition/ZoomLink.jsx, the arc's DOM bridge in
-// components/work/SelectedWork.jsx, PageTransitions passing zoom links over.
-// A zoom never plays the curtain; a browser without view transitions gets
-// the curtain instead.
+// 25): components/transition/ZoomLink.jsx and zoomFlight.js (the flight, an
+// overlay the compositor moves; no view transition since 2026-12-03), the
+// arc's DOM bridge in components/work/SelectedWork.jsx, PageTransitions
+// passing zoom links over. A zoom never plays the curtain.
 
 const STRIP = homeStrip();
 const COUNT = STRIP.length + 1;
@@ -27,8 +27,7 @@ async function settle(page) {
   await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
 }
 
-// Logs every data-curtain state from now on (window.__curtain), every
-// document.startViewTransition call's types (window.__vt), and leaves a
+// Logs every data-curtain state from now on (window.__curtain), and leaves a
 // marker that only a client-side page change keeps.
 async function watch(page) {
   await page.evaluate(() => {
@@ -44,34 +43,41 @@ async function watch(page) {
     }
   });
 }
-// Counts the view transitions started (by React's navigation, with its
-// types), installed before any page script runs. window.__groups: each one's
-// animating view-transition groups, read as it starts (a zoom that really
-// pairs the card with the hero has a "project-<slug>" group; the type alone
-// doesn't prove that).
+// Installed before any page script runs. window.__flights: the slug of every
+// flight launched (the zoom's overlay, .zoom-flight, added to the body).
+// window.__vt: document.startViewTransition calls (the zoom makes none).
+// window.__props: every property a flight's animations animate.
+// window.__zoomRate: when set, the flight's animations play at that rate
+// (a slowed flight, to stop on a frame).
 const countTransitions = (page) =>
   page.addInitScript(() => {
-    window.__vt = [];
-    window.__groups = [];
+    window.__vt = 0;
+    window.__flights = [];
+    window.__props = [];
     const start = Document.prototype.startViewTransition;
-    if (!start) return;
-    Document.prototype.startViewTransition = function (arg) {
-      window.__vt.push(Array.from(arg?.types ?? []));
-      const vt = start.call(this, arg);
-      const groups = [];
-      window.__groups.push(groups);
-      vt.ready.then(
-        () => {
-          for (const a of document.getAnimations()) {
-            const m = a.effect?.pseudoElement?.match(/^::view-transition-group\((.+)\)$/);
-            if (m && !groups.includes(m[1])) groups.push(m[1]);
-          }
-        },
-        () => {},
-      );
-      return vt;
+    if (start)
+      Document.prototype.startViewTransition = function (...args) {
+        window.__vt++;
+        return start.apply(this, args);
+      };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, opts) {
+      const a = animate.call(this, frames, opts);
+      if (this.closest?.(".zoom-flight")) {
+        for (const f of [].concat(frames))
+          for (const k of Object.keys(f)) if (!["offset", "easing", "composite"].includes(k) && !window.__props.includes(k)) window.__props.push(k);
+        if (window.__zoomRate) a.playbackRate = window.__zoomRate;
+      }
+      return a;
     };
+    const watch = () =>
+      new MutationObserver((ms) => {
+        for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains("zoom-flight")) window.__flights.push(n.dataset.zoomFlight);
+      }).observe(document.body, { childList: true });
+    if (document.body) watch();
+    else document.addEventListener("DOMContentLoaded", watch);
   });
+const flights = (page) => page.evaluate(() => window.__flights);
 
 // The share of a screenshot's pixels that aren't the ivory page (#F6F6F1).
 async function inked(png) {
@@ -179,7 +185,7 @@ async function expectAtTop(page) {
   await expect(page.locator("[data-case-hero] h1")).toBeInViewport();
 }
 
-test.describe("view transitions", () => {
+test.describe("zooms", () => {
   for (const slug of MID_GLIDE) {
     test(`from ${slug}, a More projects card clicked mid-glide zooms into its case study at the top`, async ({ page }, info) => {
       test.skip(info.project.name === "mobile", "Lenis smooths the wheel, not touch");
@@ -188,7 +194,8 @@ test.describe("view transitions", () => {
       const next = await clickMidGlide(page, slug);
       await expect(page.getByRole("heading", { level: 1, name: moreProjects(slug)[0].title, exact: true })).toHaveCount(1);
       await expectAtTop(page);
-      expect(await page.evaluate(() => window.__groups.flat())).toContain(`project-${next}`);
+      expect(await flights(page)).toContain(next);
+      expect(await page.evaluate(() => window.__vt)).toBe(0);
       expect(errors).toEqual([]);
     });
   }
@@ -206,15 +213,15 @@ test.describe("view transitions", () => {
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
     expect(await page.evaluate(() => window.__marker)).toBe(1);
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
-    // A real shared-element zoom: the card's shot and the hero paired up.
-    expect(await page.evaluate(() => window.__groups.flat())).toContain(`project-${FIRST}`);
+    // A real zoom: the card's shot flew, with no view transition.
+    expect(await flights(page)).toEqual([FIRST]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
+    await expect(page.locator(".zoom-flight")).toHaveCount(0);
     // The case study opens at its top, its hero shot in view.
     expect(await page.evaluate(() => scrollY)).toBe(0);
     await expect(page.locator(`img[data-zoom-target="${FIRST}"]`)).toBeInViewport();
 
     // Back: the page shrinks into the card. The card's area is never the bare page.
-    const n = await page.evaluate(() => window.__vt.length);
     const camera = await film(page, { x: box.x + 8, y: box.y + 8, width: box.width - 16, height: box.height - 16 });
     camera.go();
     await page.goBack();
@@ -225,7 +232,8 @@ test.describe("view transitions", () => {
     // case study still on screen until the router has the page).
     for (const s of shots) expect(s).toBeGreaterThan(0.1);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
-    expect(await page.evaluate((n) => window.__vt.length > n, n)).toBe(true);
+    expect(await flights(page)).toEqual([FIRST, FIRST]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
     // It lands where it was left, the card in its place.
     expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(2);
     const back = await cards(page).first().locator("[data-face]").boundingBox();
@@ -250,7 +258,7 @@ test.describe("view transitions", () => {
     await expect(page.getByRole("heading", { level: 1, name: next.title, exact: true })).toHaveCount(1);
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    expect(await flights(page)).toEqual([next.slug]);
     // Back returns to More projects, where it was left.
     await page.goBack();
     await expect(page).toHaveURL(/\/work\/aloys-travels$/);
@@ -310,8 +318,113 @@ test.describe("view transitions", () => {
     await expect(page).toHaveURL(/\/work\/aloys-travels$/);
     await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
     expect(await page.evaluate(() => window.__curtain)).toContain("covered");
-    // No shared element flew over the curtain either way.
+    // No shot flew over the curtain either way.
+    expect(await flights(page)).toEqual([]);
     expect(await page.evaluate(() => document.querySelectorAll("[data-zoom-bridge]").length)).toBe(0);
+  });
+});
+
+// The flight's last frame, held: waits for its two animations (played slowed,
+// window.__zoomRate), stops them at their end and measures the overlay (its
+// clipping box and its shot) and the shot it lands on; then finishes them.
+async function heldAtEnd(page, targetSel) {
+  await page.waitForFunction(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.(".zoom-flight")).length === 2, null, {
+    polling: "raf",
+    timeout: 15_000,
+  });
+  return page.evaluate((sel) => {
+    const anims = document.getAnimations().filter((a) => a.effect?.target?.closest?.(".zoom-flight"));
+    for (const a of anims) {
+      a.pause();
+      a.currentTime = a.effect.getComputedTiming().endTime;
+    }
+    const r = (el) => {
+      const b = el.getBoundingClientRect();
+      return { x: b.x, y: b.y, w: b.width, h: b.height };
+    };
+    const root = document.querySelector(".zoom-flight");
+    const target = document.querySelector(sel);
+    const out = {
+      box: r(root),
+      shot: r(root.querySelector("img")),
+      target: r(target),
+      hidden: target.hasAttribute("data-zoom-hidden"),
+      rootPosition: getComputedStyle(root).position,
+    };
+    for (const a of anims) a.finish();
+    return out;
+  }, targetSel);
+}
+const within = (a, b, d = 1) => {
+  for (const k of ["x", "y", "w", "h"]) expect(Math.abs(a[k] - b[k]), `${k}: ${a[k]} vs ${b[k]}`).toBeLessThanOrEqual(d);
+};
+
+test.describe("the flight", () => {
+  test("a card's shot flies by transform alone, lands on the hero to the pixel, and goes", async ({ page }) => {
+    const errors = trackErrors(page);
+    await countTransitions(page);
+    const card = await firstCard(page);
+    await page.evaluate(() => (window.__zoomRate = 0.1));
+    await clickCard(page, card);
+    const held = await heldAtEnd(page, `img[data-zoom-target="${FIRST}"]`);
+    expect(held.rootPosition).toBe("fixed");
+    // The hero stayed hidden under it, and the overlay's last frame is the hero's box.
+    expect(held.hidden).toBe(true);
+    within(held.box, held.target);
+    within(held.shot, held.target);
+    // Landed: the overlay is gone, and the hero (and its frame) show.
+    await expect(page.locator(".zoom-flight")).toHaveCount(0);
+    await expect(page.locator(`img[data-zoom-target="${FIRST}"]`)).not.toHaveAttribute("data-zoom-hidden", "");
+    await expect(page.locator("[data-zoom-frame][data-zooming]")).toHaveCount(0);
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(`[data-zoom-target]`)).visibility)).toBe("visible");
+    // Only transform (and at most opacity) animate: the compositor's properties.
+    const props = await page.evaluate(() => window.__props);
+    expect(props).toContain("transform");
+    for (const k of props) expect(["transform", "opacity"]).toContain(k);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("Back: the hero's shot flies back and lands on its card to the pixel", async ({ page }) => {
+    const errors = trackErrors(page);
+    await countTransitions(page);
+    const card = await firstCard(page);
+    await clickCard(page, card);
+    await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`), { timeout: 15_000 });
+    await expect(page.locator(".zoom-flight")).toHaveCount(0, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => (window.__zoomRate = 0.1));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/portfolio$/);
+    const held = await heldAtEnd(page, `[data-zoom-shot="${FIRST}"]`);
+    expect(held.hidden).toBe(true);
+    within(held.box, held.target);
+    await expect(page.locator(".zoom-flight")).toHaveCount(0);
+    await expect(page.locator(`[data-zoom-shot="${FIRST}"]`)).not.toHaveAttribute("data-zoom-hidden", "");
+    // The card's text fades in once it has landed.
+    await expect(cards(page).first().locator("[data-zoom-copy]")).toHaveAttribute("data-shown", "");
+    expect(await flights(page)).toEqual([FIRST, FIRST]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("Back with no zoom behind it (a deep link, then a normal link) plays the curtain, with no flight", async ({ page }) => {
+    const errors = trackErrors(page);
+    await countTransitions(page);
+    await page.goto(`/work/${FIRST}`);
+    await settle(page);
+    await watch(page);
+    await page.evaluate(() => document.querySelector('a[href="/portfolio"]').click());
+    await expect(page).toHaveURL(/\/portfolio$/, { timeout: 15_000 });
+    await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+    await page.evaluate(() => (window.__curtain = ["idle"]));
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`));
+    await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+    expect(await page.evaluate(() => window.__curtain)).toContain("covered");
+    expect(await flights(page)).toEqual([]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
+    expect(errors).toEqual([]);
   });
 });
 
@@ -361,7 +474,7 @@ const pageViews = (page) =>
   page.evaluate(() =>
     window.__ga.filter((e) => e[0] === "event" && e[1] === "page_view").map((e) => new URL(e[2].page_location).pathname),
   );
-const zoomsSince = (page, n) => page.evaluate((n) => window.__vt.slice(n).some((t) => t.includes("zoom")), n);
+const zoomsSince = (page, n) => page.evaluate((n) => window.__flights.length > n, n);
 
 test.describe("history steps across zooms", () => {
   test("Forward after a zoom Back zooms again, and the page is where it was left", async ({ page }) => {
@@ -377,7 +490,7 @@ test.describe("history steps across zooms", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/portfolio$/);
     await page.waitForTimeout(1200);
-    const n = await page.evaluate(() => window.__vt.length);
+    const n = await page.evaluate(() => window.__flights.length);
     await page.goForward();
     await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`));
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Interact");
@@ -403,7 +516,7 @@ test.describe("history steps across zooms", () => {
     await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
     await page.waitForTimeout(500);
     // Back to the case study: a curtain step, though it joins the two URLs the zoom did.
-    let n = await page.evaluate(() => window.__vt.length);
+    let n = await page.evaluate(() => window.__flights.length);
     await page.evaluate(() => (window.__curtain = ["idle"]));
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`));
@@ -413,7 +526,7 @@ test.describe("history steps across zooms", () => {
     // Back again: the zoom's own step (once the curtain's lift is over).
     await page.waitForFunction(() => document.querySelector("[data-curtain]").dataset.curtain === "idle");
     await page.waitForTimeout(1200);
-    n = await page.evaluate(() => window.__vt.length);
+    n = await page.evaluate(() => window.__flights.length);
     await page.evaluate(() => (window.__curtain = ["idle"]));
     await page.goBack();
     await expect(page).toHaveURL(/\/portfolio$/);
@@ -474,6 +587,7 @@ test.describe("history steps across zooms", () => {
   });
 });
 
+// The flight needs no view transitions: a browser without them zooms too.
 test.describe("without view transitions", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -482,33 +596,36 @@ test.describe("without view transitions", () => {
   });
 
   for (const slug of MID_GLIDE) {
-    test(`from ${slug}, a More projects card clicked mid-glide plays the curtain and lands at the top`, async ({ page }, info) => {
+    test(`from ${slug}, a More projects card clicked mid-glide zooms and lands at the top`, async ({ page }, info) => {
       test.skip(info.project.name === "mobile", "Lenis smooths the wheel, not touch");
       const errors = trackErrors(page);
-      await clickMidGlide(page, slug, 1);
+      await countTransitions(page);
+      const next = await clickMidGlide(page, slug, 1);
       await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+      expect(await flights(page)).toEqual([next]);
       await expect(page.getByRole("heading", { level: 1, name: moreProjects(slug)[1].title, exact: true })).toHaveCount(1);
       await expectAtTop(page);
       expect(errors).toEqual([]);
     });
   }
 
-  test("a card plays the curtain and lands on its case study; Back plays it too and lands on the card", async ({ page }) => {
+  test("a card zooms into its case study and Back zooms it home, with no curtain", async ({ page }) => {
     const errors = trackErrors(page);
+    await countTransitions(page);
     const card = await firstCard(page);
     const y = await page.evaluate(() => scrollY);
     await watch(page);
     await clickCard(page, card);
     await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`), { timeout: 15_000 });
-    await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
-    expect(await page.evaluate(() => window.__curtain)).toContain("covering");
-    expect(await page.evaluate(() => window.__marker)).toBe(1);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Interact");
-    await page.evaluate(() => (window.__curtain = ["idle"]));
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(await page.evaluate(() => window.__marker)).toBe(1);
     await page.goBack();
     await expect(page).toHaveURL(/\/portfolio$/);
-    await expect(curtain(page)).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
-    expect(await page.evaluate(() => window.__curtain)).toContain("covered");
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(await flights(page)).toEqual([FIRST, FIRST]);
     expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(2);
     expect(errors).toEqual([]);
   });
@@ -527,10 +644,14 @@ test.describe("reduced motion", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${FIRST}$`), { timeout: 15_000 });
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
     expect(await page.evaluate(() => window.__marker)).toBe(1);
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(false);
+    expect(await flights(page)).toEqual([]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/portfolio$/);
     await expect(cards(page).first()).toBeVisible();
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(await flights(page)).toEqual([]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
     expect(errors).toEqual([]);
   });
 });
@@ -577,7 +698,7 @@ test.describe("the arc", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[2].slug}$`), { timeout: 15_000 });
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    expect(await flights(page)).toEqual([STRIP[2].slug]);
     // Back from the top of the case study, after scrolling it.
     await page.evaluate(() => window.scrollTo({ top: 600, behavior: "instant" }));
     await page.goBack();
@@ -641,7 +762,7 @@ test.describe("the arc by keyboard", () => {
     await expect(page).toHaveURL(new RegExp(`/work/${STRIP[2].slug}$`), { timeout: 15_000 });
     await page.waitForTimeout(900);
     expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
-    expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+    expect(await flights(page)).toEqual([STRIP[2].slug]);
     await page.goBack();
     await expect(page).toHaveURL(/\/\?tier=full$/);
     await expect(page.locator("#work [data-arc-label]")).toContainText(TITLES[2]);
@@ -673,7 +794,7 @@ test.describe("the phone's deck", () => {
       // "full": the scene's card zooms. "lite": the deck is plain DOM links, which take the curtain (as before Task 25).
       if (tier === "full") {
         expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
-        expect(await page.evaluate(() => window.__vt.some((t) => t.includes("zoom")))).toBe(true);
+        expect(await flights(page)).toEqual([STRIP[0].slug]);
       } else {
         expect(await page.evaluate(() => window.__curtain)).toContain("covering");
       }
