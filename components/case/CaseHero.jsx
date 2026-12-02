@@ -12,7 +12,8 @@ import { SIZES } from "@/lib/shots";
 // column: Client, Role, Stack, Year and the project's tags, which fade up line
 // by line. The shot uncovers through a mask wipe, never glyph noise; arriving
 // by a card's zoom (Task 25, its ZoomShot is the zoom's landing) it's simply
-// there.
+// there. data-lcp: the page's LCP, so its wipe's start clip is lifted while the
+// curtain covers the page (globals.css, "curtain-covers").
 const MONO = "font-mono text-[11px] uppercase tracking-[0.18em]";
 
 export default function CaseHero({ project: p, study: c }) {
@@ -33,7 +34,7 @@ export default function CaseHero({ project: p, study: c }) {
             {p.title}
           </WipeLines>
         </div>
-        <Enter kind="mask" zoom={p.slug} className="col-span-12 w-[80%] min-w-0 justify-self-center md:justify-self-end md:col-span-9 md:col-start-4 md:row-start-2">
+        <Enter kind="mask" zoom={p.slug} data-lcp="" className="col-span-12 w-[80%] min-w-0 justify-self-center md:justify-self-end md:col-span-9 md:col-start-4 md:row-start-2">
           <div data-zoom-frame="" className="overflow-hidden rounded-md border border-rule bg-mist">
             {/* The <picture> is the zoom's shared element (a block, the
                 image's own box); the page's LCP. */}

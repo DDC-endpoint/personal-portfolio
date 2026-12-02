@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import MorphLoader from "@/components/MorphLoader";
 import Curtain from "./Curtain";
-import { createCurtain } from "./curtain";
+import { createCurtain, setCurtainState } from "./curtain";
 import { FALLBACK_MS, PAGES, intercept, pageOf } from "@/lib/pageTransition";
 import { TIMING } from "@/lib/curtain";
 import { NAV_LINKS } from "@/lib/site";
@@ -159,7 +159,7 @@ export default function PageTransitions() {
     state.done = true;
     const root = curtainRef.current;
     if (root) {
-      root.dataset.curtain = "idle";
+      setCurtainState(root, "idle");
       delete root.dataset.intro;
     }
     setIntro(false);

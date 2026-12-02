@@ -89,7 +89,7 @@ export default function WorkCard({ project: p, index }) {
   }
 
   return (
-    <div ref={rootRef} data-work-card="" data-slug={p.slug} data-in={landed ? "" : undefined} className="group relative [container-type:inline-size]">
+    <div ref={rootRef} data-work-card="" data-slug={p.slug} data-lcp={index < 3 ? "" : undefined} data-in={landed ? "" : undefined} className="group relative [container-type:inline-size]">
       <ZoomLink
         slug={p.slug}
         href={href}
@@ -101,7 +101,11 @@ export default function WorkCard({ project: p, index }) {
           {/* The zoom's shared element is the <picture> (Shot), so it takes the
               image's box and its hover zoom; the <img> fills it. The first row
               (three on desktop) loads at once, the first card first: it's the
-              page's LCP. */}
+              page's LCP. data-lcp on the first three (the first row on
+              desktop; already eager everywhere): their start clip is lifted
+              under the curtain (globals.css, "curtain-covers"). Not card 1
+              alone: the row's cards differ in width by a sub-pixel, so the
+              LCP is whichever is widest (aloys, by 83 px², at 1350 wide). */}
           <ZoomShot slug={p.slug}>
             <Shot
               src={shotsFor(p.slug).hero}
