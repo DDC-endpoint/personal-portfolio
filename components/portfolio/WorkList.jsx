@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { shotsFor } from "@/lib/caseStudies";
-import { shotAtLeast } from "@/lib/shots";
+import { SHARP, shotAtLeast } from "@/lib/shots";
 import { isLive } from "@/lib/projects";
 import UpcomingBuild from "./UpcomingBuild";
 
@@ -37,8 +37,9 @@ const H = 200;
 const GAP = 44; // clear of the cursor ring (36-60px)
 const EASE = 0.16;
 // The preview's shot: the smallest sized copy (lib/shots.js) at least its
-// box wide in device pixels, not the 1440 px original.
-const previewShot = (slug) => shotAtLeast(shotsFor(slug).hero, W * window.devicePixelRatio);
+// box wide in device pixels times its sharpness factor, not the 1440 px
+// original.
+const previewShot = (slug) => shotAtLeast(shotsFor(slug).hero, W * window.devicePixelRatio * SHARP.preview);
 
 export default function WorkList({ projects, reduced, ready, filter }) {
   const listRef = useRef(null);

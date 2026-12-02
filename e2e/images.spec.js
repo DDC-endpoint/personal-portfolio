@@ -32,7 +32,7 @@ const readShots = (page) =>
       const src = img.currentSrc;
       // A sized copy names its width; else it's the original, the last
       // width in the srcset (naturalWidth is density-corrected, so no use).
-      const m = /-(\d+)\.(avif|webp)$/.exec(src.split("?")[0]);
+      const m = /\/sized\/[0-9a-f]{8}-(\d+)\.(avif|webp)$/.exec(src.split("?")[0]);
       const last = Number(/(\d+)w$/.exec(img.getAttribute("srcset") ?? "")?.[1] ?? img.naturalWidth);
       return {
         alt: img.alt,
@@ -60,8 +60,11 @@ for (const path of ["/portfolio", "/work/aloys-travels", "/work/danella-de-cruz"
     const shots = await readShots(page);
     expect(shots.length).toBeGreaterThan(2);
     for (const s of shots) {
-      expect(s.avif, s.alt).toMatch(/\/projects\/sized\/[0-9a-f]{8}-\d+\.(avif|webp) \d+w/);
-      expect(s.srcset, s.alt).toMatch(/\/projects\/sized\/[0-9a-f]{8}-\d+\.webp \d+w/);
+      // A sized copy, or (the hero, wide shot and frame: lib/shots.js FULL) the
+      // original where no copy of it was smaller.
+      // A FULL shot (one candidate, the full-width WebP) has no AVIF source.
+      if (s.srcset.includes(",") || s.avif) expect(s.avif, s.alt).toMatch(/\/projects\/(sized\/[0-9a-f]{8}-\d+\.(avif|webp)|[^ ]+\.webp\?v=\w+) \d+w/);
+      expect(s.srcset, s.alt).toMatch(/\/projects\/(sized\/[0-9a-f]{8}-\d+\.webp|[^ ]+\.webp\?v=\w+) \d+w/);
       expect(s.complete, s.alt).toBe(true);
       // The copy it picked is at least as wide as it's drawn, in device pixels.
       expect(s.intrinsic, `${s.alt}: ${s.src} (${s.drawn} device px drawn, vw ${s.vw})`).toBeGreaterThanOrEqual(Math.floor(s.drawn));
@@ -113,16 +116,21 @@ test("/services: the rows' shots load lazily", async ({ page }) => {
 
 test("hovering a card starts its case study's hero loading, at the hero's size", async ({ page, isMobile }) => {
   test.skip(isMobile, "hover is desktop only");
+  // Every shot fetched on /portfolio, the card's own and the warmed hero.
+  const fetched = new Set();
+  page.on("request", (r) => /\/projects\//.test(r.url()) && fetched.add(r.url()));
   await page.goto("/portfolio");
   await curtainIdle(page);
-  const heroCopies = [];
-  page.on("request", (r) => /\/projects\/sized\//.test(r.url()) && heroCopies.push(r.url()));
+  const before = fetched.size;
   await page.locator('[data-work-card][data-slug="aloys-travels"] a').hover();
-  await expect.poll(() => heroCopies.length).toBeGreaterThan(0);
-  // Then the case study's hero is that same file, already loaded.
-  const warmed = heroCopies.at(-1);
+  await expect.poll(() => fetched.size).toBeGreaterThan(before);
+  const onPortfolio = new Set(fetched);
   await page.locator('[data-work-card][data-slug="aloys-travels"] a').click();
   const hero = page.locator('img[data-zoom-target="aloys-travels"]');
   await expect(hero).toBeVisible();
-  await expect.poll(() => hero.evaluate((img) => img.currentSrc)).toBe(warmed);
+  // The case study's hero is a file /portfolio already fetched (its
+  // full-width copy, warmed by the hover).
+  await expect.poll(() => hero.evaluate((img) => img.currentSrc)).not.toBe("");
+  const src = await hero.evaluate((img) => img.currentSrc);
+  expect([...onPortfolio]).toContain(src);
 });

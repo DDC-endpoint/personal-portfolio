@@ -83,3 +83,21 @@ export function pixelDiff(a, b) {
   }
   return { max, mean: sum / a.length };
 }
+
+// The fine detail b keeps of a: the RMS of b's luma Laplacian (the 4-neighbour
+// kernel) over a's. Below 1, b is softer.
+export function detail(a, b, w, h) {
+  const n = w * h;
+  const rms = (buf) => {
+    const y = plane(buf, n);
+    let s = 0;
+    for (let r = 1; r < h - 1; r++)
+      for (let c = 1; c < w - 1; c++) {
+        const i = r * w + c;
+        const l = 4 * y[i] - y[i - 1] - y[i + 1] - y[i - w] - y[i + w];
+        s += l * l;
+      }
+    return Math.sqrt(s / ((w - 2) * (h - 2)));
+  };
+  return rms(b) / rms(a);
+}

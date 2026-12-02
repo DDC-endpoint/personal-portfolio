@@ -26,7 +26,7 @@ const READ = () =>
     const src = img.currentSrc || img.src;
     // The intrinsic width: a sized variant names it (…-640.avif), else the
     // decoded width (a plain src has no density correction).
-    const m = /-(\d+)\.(avif|webp)$/.exec(src.split("?")[0]);
+    const m = /\/sized\/[0-9a-f]{8}-(\d+)\.(avif|webp)$/.exec(src.split("?")[0]);
     return {
       src: src.replace(location.origin, ""),
       intrinsic: m ? Number(m[1]) : img.naturalWidth,
