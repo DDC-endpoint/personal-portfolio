@@ -83,10 +83,31 @@ export default function IsoBoard({
       // RISE ms, then loops. Linear between samples (12 a second).
       const RISE = 700;
       const anims = [];
+      let live = true;
       // `toFrame` turns a lift into one layer's keyframe; lift 0 is at rest.
+      // The loop starts once the rise is done, timed as if it had been
+      // waiting from the rise's start (delay RISE), and the rise goes. Never
+      // both at once: two animations of one property on one element are
+      // "incompatible" to Chrome, which then runs both on the main thread,
+      // every frame, for good (the rise's fill held it there); on the phone
+      // that was a restyle and a re-layerize of all 75 layers per frame while
+      // /services' FAQ and contact card were on screen (perf-2026-12, Round 2).
       const run = (el, toFrame, lifts) => {
-        anims.push(el.animate([toFrame(0), toFrame(lifts[0])], { duration: RISE, easing: "ease-out", fill: "forwards" }));
-        anims.push(el.animate(lifts.map(toFrame), { duration: LOOP * 1000, delay: RISE, iterations: Infinity, easing: "linear" }));
+        const rise = el.animate([toFrame(0), toFrame(lifts[0])], { duration: RISE, easing: "ease-out", fill: "forwards" });
+        const slot = anims.push(rise) - 1;
+        rise.finished.then(
+          () => {
+            if (!live) return;
+            const loop = el.animate(lifts.map(toFrame), { duration: LOOP * 1000, iterations: Infinity, easing: "linear" });
+            if (rise.playState === "paused") {
+              loop.currentTime = Math.max(0, rise.currentTime - RISE);
+              loop.pause();
+            } else loop.startTime = rise.startTime + RISE;
+            anims[slot] = loop;
+            rise.cancel();
+          },
+          () => {}, // cancelled (unmount)
+        );
       };
       for (let r = 0; r < N; r++) {
         for (let c = 0; c < N; c++) {
@@ -108,6 +129,7 @@ export default function IsoBoard({
       );
       io.observe(rootRef.current);
       return () => {
+        live = false;
         io.disconnect();
         anims.forEach((a) => a.cancel());
       };
