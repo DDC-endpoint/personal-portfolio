@@ -7,8 +7,9 @@ import { helmetState, loadHelmet } from "./helmetState";
 // back (components/hero/helmet.js). A real button with aria-pressed, in the
 // HUD's hairline style. It renders only while the live 3D headset exists
 // (helmetState.live), so the server HTML, no-JS, reduced motion, no WebGL
-// and the lite tier never show it. The glyph is our own: a generic helmet
-// with a visor slit.
+// and the lite tier never show it. The glyph is our own: an
+// original armoured helmet from the front, its eye slits electric while the
+// helmet is on.
 //
 // It fades in with the HUD: if the arrival's HUD fade is still to come or
 // running when it mounts, it plays in step with the XP bar's; a scene that
@@ -80,10 +81,13 @@ export default function HelmetToggle() {
       }}
       className="pointer-events-auto relative -my-[5px] grid size-6 shrink-0 cursor-pointer place-items-center border border-ink-faint/60 text-ink-faint transition-colors duration-200 hover:border-ink-faint hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink aria-pressed:border-ink/70 aria-pressed:bg-ink-faint/15 aria-pressed:text-ink"
     >
-      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="square">
-        {/* A dome over a square jaw, a visor slit and a centre seam. */}
-        <path d="M3 13.5V8.5C3 5 5.2 2.5 8 2.5S13 5 13 8.5v5H3Z" />
-        <path d="M5 8.25h6M8 10.5v3" />
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="miter" strokeLinecap="square">
+        {/* An original armoured helmet from the front: a crested, faceted shell tapering to a squared jaw. */}
+        <path d="M12 2.5 18.5 6v8L15.5 21h-7L5.5 14V6L12 2.5Z" />
+        <path d="M12 2.5V7" />
+        {/* The two narrow angled eye slits; they fill electric while the helmet is on. */}
+        <path d="M7.5 9.5 11 11v1.3l-3.5-1.5Z" className={on ? "fill-electric stroke-electric" : undefined} />
+        <path d="M16.5 9.5 13 11v1.3l3.5-1.5Z" className={on ? "fill-electric stroke-electric" : undefined} />
       </svg>
     </button>
   );
