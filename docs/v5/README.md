@@ -61,7 +61,16 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-03, about 00:30): the perf pass is built; Damian is inspecting it by hand.**
+**Where it stopped (2026-12-03, later): Damian's build-then-test batch is built; nothing in it is measured yet.**
+- Damian's rule from here: build what he asks, then test everything once at the end (memory `feedback_build_then_test`).
+- Built on `v5`, unpushed, each with `npm test` and its touched e2e only:
+  - `5eca4e7`: the theme switch is a **CRT channel change** (an overlay squeezes to a line, blue static, the theme flips while covered, it opens back up). No view transition.
+  - `5b3d608`, `8610a0b`: Lens/gallery photos are build-time sized AVIF/WebP (`npm run optimize-photo-sizes`, `public/photography/sized/`, `lib/photos.*`, `components/Photo.jsx`); the next Lens frame preloads; below-fold images go eager about one viewport early (`lib/eagerNear.js`).
+  - `84affbd`: the card ↔ case-study zoom is a compositor flight (`components/transition/zoomFlight.js`, `lib/zoom.js`). Nothing calls `startViewTransition` any more.
+  - `00278a1`, `e4f70f6`: the **helmet easter egg** (spec [`helmet.md`](helmet.md)): a HUD toggle next to the XP bar suits up an original silver-and-blue armoured helmet over the headset; loaded on first press only.
+- **Next:** one combined test pass when Damian says: full e2e, the perf re-measure (adapt `theme-trace.mjs`/`theme-matrix.mjs` and `zoom-trace.mjs`, which still hook `startViewTransition`), the visual check, and his look at the helmet. Then `npm run contributions`, the Next upgrade, the launch PR (record the SpecClaw exemption in its description).
+
+**Where it stopped before that (2026-12-03, about 00:30): the perf pass is built; Damian is inspecting it by hand.**
 - Everything is on `v5`, unpushed, through `a18530f`. The full record (baseline, PROVE, rounds 2 and 3, Damian's calls) is [`perf-2026-12.md`](perf-2026-12.md). Last full e2e: **854 passed, 0 failed**; `npm test` 399 passed.
 - Built: sized project shots (`1e8f039`..`5556074`), the Skills wave per column (`fce0b05`), arc/deck AVIF (`11c3fc9`), the LCP clip under the curtain for the LCP images only (`0ccd9ad`, which replaced `db19f8a`'s `:has()` rules), the Timeline/services circuit `--d` (`73a831b`), the contact board on the compositor (`ae64009`), the Lens sampling once (`80d8630`), the headset kept across pages (`03139e8`). Dropped: the TAP TO PLAY hint (`e6b7ea9`).
 - Where it stands against the bar (PROVE plus rounds 2 and 3): Lighthouse desktop 94-99 on every page; scrolling 57-60 fps on the 4× desktop and 58-60 on the Redmi everywhere. **The theme switch is the one real lag** (desktop 4× 40-47 fps, phone 14-25 fps with a 180-660 ms start delay): Chrome's view-transition restyle plus the phone GPU re-raster, **accepted by Damian as a known limit**. The card → case-study zooms sit at about 50-51 fps (same view-transition cost), borderline.
