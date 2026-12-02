@@ -1,0 +1,1 @@
+(() => { const add = () => { const s = document.createElement("style"); s.textContent = `html.crt-switch::view-transition { animation: none !important; }`; document.head.appendChild(s); }; if (document.head) add(); else document.addEventListener("DOMContentLoaded", add); })();
