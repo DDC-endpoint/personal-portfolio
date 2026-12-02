@@ -14,7 +14,7 @@ import { HERO_PHOTO } from "@/lib/heroPhoto";
 // ready (SceneView renders it then). React.lazy, not next/dynamic, so it
 // suspends into SceneView's own boundary and the still stays until it draws.
 const HeadsetScene = lazy(() => import("./hero/HeadsetScene"));
-const HEADSET_LABEL = "A wireframe gaming headset with a visor, drawn over the photo";
+const HEADSET_LABEL = "A wireframe gaming headset, drawn over the photo";
 
 // The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
 // a light game HUD, and nothing else (the anti-goal is clutter).

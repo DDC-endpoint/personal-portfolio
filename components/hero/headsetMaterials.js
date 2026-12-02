@@ -3,7 +3,7 @@ import {
   MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, SRGBColorSpace, ShaderMaterial, Vector2, Vector3, Vector4,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
+import { SCAN } from "@/lib/headsetFit";
 
 // The hero headset's two renders of one model (docs/v5/design.md § 6.1),
 // built from public/models/headset.glb for components/hero/HeadsetScene.jsx.
@@ -16,9 +16,9 @@ import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
 //      are hidden;
 //   1. the wireframe: EdgesGeometry lines of every part but headProxy, faint
 //      ink, drawn on by uDraw and lifted towards electric by the scan;
-//   2–4. the "in-game" headset, only where the trail mask (uTrail) is > 0:
+//   2–3. the "in-game" headset, only where the trail mask (uTrail) is > 0:
 //      matte black shell (band, cups, mic), electric rings with a white core,
-//      white "DDC" logos, and the holographic visor.
+//      and white "DDC" logos.
 // Nothing is drawn off the headset's own surfaces: the trail reveals the
 // in-game headset and nothing else (no stage-wide mist; Damian, 2026-12-01:
 // "contained in just the headset and not the whole box").
@@ -44,7 +44,6 @@ import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
 export const LINE_ALPHA = 0.25;
 export const EDGE_ANGLE = 25; // scripts/build-headset.mjs: any 15–35° draws the same lines
 const SHELL = 0x111418;
-const VISOR_TINT = 0.18;
 // Each part's in-game material, by node name.
 const SHELL_PARTS = ["band", "cupL", "cupR", "mic"];
 
@@ -124,31 +123,6 @@ void main() {
   if (m <= 0.002) discard;
   float core = pow(abs(dot(normalize(vN), normalize(vV))), 2.5);
   gl_FragColor = vec4(mix(uElectric, vec3(1.0), 0.9 * core), m * uFade);
-}
-`;
-
-// The visor: clear glass tinted electric, a soft diagonal sheen, a fresnel
-// rim and glowing edges along its outline. Nothing printed on it.
-const VISOR_FRAG = /* glsl */ `
-uniform vec3 uElectric;
-uniform float uFade;
-varying vec3 vN;
-varying vec3 vV;
-varying vec2 vUv;
-${TRAIL_GLSL}
-void main() {
-  float m = trailMask();
-  if (m <= 0.002) discard;
-  float facing = abs(dot(normalize(vN), normalize(vV)));
-  float fres = pow(1.0 - facing, 3.0);
-  float edge = max(
-    max(1.0 - smoothstep(0.0, 0.12, vUv.y), smoothstep(0.88, 1.0, vUv.y)),
-    max(1.0 - smoothstep(0.0, 0.025, vUv.x), smoothstep(0.975, 1.0, vUv.x))
-  );
-  float sheen = exp(-pow((vUv.x * 0.8 + vUv.y * 0.6 - 0.62) / 0.07, 2.0));
-  vec3 col = mix(uElectric, vec3(1.0), clamp(0.45 * edge + 0.7 * sheen, 0.0, 1.0));
-  float a = clamp(VISOR_TINT + 0.2 * fres + 0.16 * sheen + 0.75 * edge, 0.0, 1.0);
-  gl_FragColor = vec4(col, a * m * uFade);
 }
 `;
 
@@ -261,12 +235,6 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     g.applyMatrix4(o.matrixWorld);
     parts[o.name] = g;
   });
-  // The visor, bigger than the model's (lib/headsetFit.js → VISOR_FIT), for
-  // the occluder, the wireframe and the in-game layer alike.
-  if (parts.visor) {
-    const [x, y, z] = VISOR_FIT.about, s = VISOR_FIT.scale;
-    parts.visor.translate(-x, -y, -z).scale(s, s, s).translate(x, y, z);
-  }
   const names = Object.keys(parts);
   const visible = names.filter((n) => n !== "headProxy");
 
@@ -331,7 +299,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     base.add(seg);
   }
 
-  // 2–4. The in-game headset, drawn only inside the trail.
+  // 2–3. The in-game headset, drawn only inside the trail.
   const game = new Group();
   game.visible = false;
   root.add(game);
@@ -356,10 +324,6 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   const ring = keep(new ShaderMaterial({
     uniforms: pick("uElectric", "uTrail", "uStage", "uFade"), vertexShader: VIEW_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false,
   }));
-  const visor = keep(new ShaderMaterial({
-    uniforms: pick("uElectric", "uTrail", "uStage", "uFade"), vertexShader: VIEW_VERT, fragmentShader: VISOR_FRAG,
-    defines: { VISOR_TINT: VISOR_TINT.toFixed(3) }, side: DoubleSide, transparent: true, depthWrite: false,
-  }));
 
   const add = (n, material, order) => {
     if (!parts[n]) return;
@@ -370,7 +334,6 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   for (const n of SHELL_PARTS) add(n, shell, 2);
   for (const n of ["ringL", "ringR"]) add(n, ring, 3);
   for (const n of ["logoL", "logoR"]) add(n, logo, 3);
-  add("visor", visor, 4);
 
   // The studio light for the in-game layer. The wireframe the hero arrives
   // with doesn't need it, and the bake is the costliest step of the build,

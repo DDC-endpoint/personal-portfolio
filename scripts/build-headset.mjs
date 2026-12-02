@@ -1,4 +1,4 @@
-// V5 hero: builds the 3D gaming headset + holographic visor from primitives and
+// V5 hero: builds the 3D gaming headset from primitives and
 // writes public/models/headset.glb (spec § 6.1 "The headset (3D)").
 //
 // Usage: npm run build-headset   (node scripts/build-headset.mjs)
@@ -160,8 +160,8 @@ const chamferedRect = (w, h, ch) => {
   ];
 };
 
-// Drops UVs from parts that need none (only ringL/R, logoL/R and visor keep
-// them, for Task 13's ring sweep, decal and sheen).
+// Drops UVs from parts that need none (only ringL/R and logoL/R keep
+// them, for Task 13's ring sweep and decal).
 const strip = (g) => {
   g.deleteAttribute("uv");
   return g;
@@ -278,37 +278,6 @@ const mic = () => {
   return mergeGeometries([hub, boom, capsule]);
 };
 
-// ---- Visor ------------------------------------------------------------------
-// One slim curved sheet across the eyes: an elliptical arc (rx × rz around
-// the head centre) whose ends land on the front of each cup's shell. Taller at
-// the centre (34 mm) than at the ends (20 mm). A single surface, so its
-// outline reads as one clean line; Task 13 renders it double-sided.
-
-const VISOR = { y: 0.012, rx: 0.110, rz: 0.122, span: 65.8, hMid: 0.034, hEnd: 0.020, steps: 48 };
-const visor = () => {
-  const { y, rx, rz, span, hMid, hEnd, steps } = VISOR;
-  const positions = [], normals = [], uvs = [], indices = [];
-  for (let i = 0; i <= steps; i++) {
-    const s = i / steps, th = (-span + 2 * span * s) * DEG;
-    const x = rx * Math.sin(th), z = rz * Math.cos(th);
-    const n = new Vector3(Math.sin(th) / rx, 0, Math.cos(th) / rz).normalize();
-    const k = Math.sin(th) / Math.sin(span * DEG);
-    const h = hMid + (hEnd - hMid) * k * k;
-    for (const [dy, v] of [[-h / 2, 0], [h / 2, 1]]) {
-      positions.push(x, y + dy, z);
-      normals.push(n.x, n.y, n.z);
-      uvs.push(s, v);
-    }
-    if (i < steps) indices.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  g.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-  g.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  g.setIndex(indices);
-  return alignWinding(g);
-};
-
 // ---- Head stand-in -------------------------------------------------------------
 // Writes depth only (Task 13), so the back of the band and the far cup hide
 // behind the head. Slightly inside the cushions so it never clips their faces.
@@ -324,7 +293,6 @@ const M = {
   shell: mat("shell", 0x0b1f3a),
   ring: mat("ring", 0x2563eb, { emissive: 0x2563eb, emissiveIntensity: 1 }),
   logo: mat("logo", 0xffffff),
-  visor: mat("visor", 0x2563eb, { transparent: true, opacity: 0.18, roughness: 0.1 }),
   head: mat("headProxy", 0xf6f6f1),
 };
 
@@ -337,7 +305,6 @@ const parts = [
   ["logoL", logo(1), M.logo],
   ["logoR", logo(-1), M.logo],
   ["mic", mic(), M.shell],
-  ["visor", visor(), M.visor],
   ["headProxy", headProxy(), M.head],
 ];
 

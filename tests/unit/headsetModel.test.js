@@ -1,11 +1,11 @@
-// The V5 hero's 3D headset + visor (public/models/headset.glb), built from
+// The V5 hero's 3D headset (public/models/headset.glb), built from
 // primitives by scripts/build-headset.mjs. Pure node: reads the GLB container
 // with fs and parses its JSON chunk — no three.js.
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const FILE = fileURLToPath(new URL("../../public/models/headset.glb", import.meta.url));
-const NODES = ["band", "cupL", "cupR", "ringL", "ringR", "logoL", "logoR", "mic", "visor", "headProxy"];
+const NODES = ["band", "cupL", "cupR", "ringL", "ringR", "logoL", "logoR", "mic", "headProxy"];
 
 // GLB: 12-byte header ("glTF", version, length), then chunks of
 // [length, type, data]. The first chunk is the JSON one ("JSON").
@@ -40,7 +40,7 @@ describe("headset.glb", () => {
     expect(hits[0].mesh).toBeTypeOf("number");
   });
 
-  test("has exactly 10 meshes, one per named part", () => {
+  test("has exactly 9 meshes, one per named part", () => {
     const { json } = readGlb();
     expect(json.meshes).toHaveLength(NODES.length);
     const meshes = NODES.map((name) => json.nodes.find((n) => n.name === name).mesh);
@@ -59,15 +59,6 @@ describe("headset.glb", () => {
     test("headProxy is centred on the origin", () => {
       const { min, max } = bounds("headProxy");
       for (let i = 0; i < 3; i++) expect(Math.abs(min[i] + max[i]) / 2).toBeLessThan(0.002);
-    });
-
-    // The visor wraps round to land on the cups' front shells, so its ends
-    // reach back to z ≈ 0.05; its front clears the face, and all of it stays
-    // in the front half of the head.
-    test("visor sits in front of the face", () => {
-      const visor = bounds("visor"), head = bounds("headProxy");
-      expect(visor.max[2]).toBeGreaterThan(head.max[2] + 0.01);
-      expect(visor.min[2]).toBeGreaterThan(0);
     });
 
     test.each(["cupL", "cupR"])("%s spans ear height (y ≈ 0)", (name) => {
