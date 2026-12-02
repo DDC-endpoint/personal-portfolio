@@ -15,6 +15,15 @@ Damian's request (2026-12-03): a small toggle that swaps the hero's 3D headphone
 - **Performance: zero cost until pressed.** The helmet's code, geometry and materials load only on the first press (a dynamic import, prewarmed on idle after the first hover or focus of the button at most). Nothing is added to the first load or the idle frame budget. A visitor who never presses it pays nothing.
 - **Process: exempt from SpecClaw.** This is Damian's personal portfolio, not BISTEC work. Record the reason in the launch PR description.
 
+## Revision (Damian, 2026-12-03, after seeing the first build)
+
+These win over the decisions above where they conflict.
+- **Faithful Iron Man helmet.** The first, original design read as a bulbous capsule ("ugly"). Damian wants it as close to the real helmet as possible: the **Mark 30 "Blue Steel"** (Iron Man 3) look, with a silver faceplate and crown, royal-blue side panels and chin, and cyan eyes. He accepts the trademark risk on his site.
+- **From a licensed 3D model**, not code-built: a free fan-made model under a licence that allows this use (credit line if CC-BY), recoloured to Mark 30, compressed, and still loaded only on the first press. Candidates are rendered on the hero for Damian to pick before one is used.
+- **Keep the animation**: the suit-up choreography and timings, the two layers, the toggle behaviour (Damian: "the current animation is pretty good").
+- **The button icon is the Iron Man faceplate seen from the front**: a line icon in the HUD style, the faceplate outline with the two eye slits. This replaces "a generic helmet glyph, never the Iron Man logo".
+- **The headset loses its holographic visor**, in the 3D and in the static image (`npm run headset-still`).
+
 ## References (concept only; never committed or traced)
 
 Three images Damian supplied (kept outside the repo; two are third-party artists' work):
