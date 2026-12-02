@@ -1,5 +1,6 @@
 "use client";
-import Image from "next/image";
+import Photo from "../Photo";
+import { PHOTO_SIZES, warmPhoto } from "@/lib/photos";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDevelop } from "./useDevelop";
 import { FRAMES } from "@/lib/lens";
@@ -43,7 +44,7 @@ const PIN = `${pinSvh(COUNT)}svh`;
 // The photo: 3:4, VIEWFINDER.photoShare of the screen's height (spec § 4 caps
 // it at 60%), and on phones at most 76% of the width.
 const PHOTO_STYLE = { width: `min(76vw, calc(${VIEWFINDER.photoShare * 100}svh * 0.75))` };
-const SIZES = "(min-width: 768px) 42vh, 76vw";
+const SIZES = PHOTO_SIZES.viewfinder;
 const CLOSE_EASE = "cubic-bezier(.55,0,1,.45)";
 const OPEN_EASE = "cubic-bezier(0,.55,.45,1)";
 // The arrow keys' steps scroll the pin there over this long (Lenis).
@@ -232,6 +233,14 @@ export default function Viewfinder({ onOpen, restoring }) {
   // painted, behind the closed blades).
   useLayoutEffect(() => {
     if (ctl.current.shown === shown) api.current?.committed();
+  }, [shown]);
+
+  // The frame after the one shown is fetched and decoded in the background
+  // (and the one before it wherever the visitor can step back: not on phones,
+  // whose pill and tap only go on), so the next click swaps from the cache.
+  useEffect(() => {
+    warmPhoto(FRAMES[(shown + 1) % COUNT].src, SIZES);
+    if (!isPhone()) warmPhoto(FRAMES[(shown - 1 + COUNT) % COUNT].src, SIZES);
   }, [shown]);
 
   // Announced politely (the focused button's label changes, but the caption
@@ -463,7 +472,7 @@ export default function Viewfinder({ onOpen, restoring }) {
             >
               <span data-photo="" className="absolute inset-0 overflow-hidden">
                 <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-                <Image ref={imgRef} src={f.src} alt={`${f.caption}, ${f.month}`} fill sizes={SIZES} draggable={false} className="object-cover" />
+                <Photo ref={imgRef} src={f.src} alt={`${f.caption}, ${f.month}`} sizes={SIZES} draggable={false} className="object-cover" />
               </span>
               {/* The shutter's two blades, meeting in the middle. */}
               <span ref={shutterRef} data-shutter="" aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -526,7 +535,7 @@ export default function Viewfinder({ onOpen, restoring }) {
       {near && (
         <div hidden aria-hidden="true">
           {FRAMES.map((x) => (
-            <Image key={x.n} src={x.src} alt="" width={1600} height={2133} sizes={SIZES} loading="eager" />
+            <Photo key={x.n} src={x.src} alt="" sizes={SIZES} loading="eager" />
           ))}
         </div>
       )}

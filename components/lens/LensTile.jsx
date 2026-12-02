@@ -1,5 +1,6 @@
 "use client";
-import Image from "next/image";
+import Photo from "../Photo";
+import { PHOTO_SIZES } from "@/lib/photos";
 import { useEffect, useRef } from "react";
 import { useDevelop } from "./useDevelop";
 
@@ -49,13 +50,13 @@ export default function LensTile({ frame, index, onOpen }) {
     >
       <div data-photo className="relative aspect-3/4 w-full overflow-hidden bg-mist">
         <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-        <Image
+        <Photo
           ref={imgRef}
           src={frame.src}
           alt={`${caption}, ${month}`}
-          fill
           loading="lazy"
-          sizes="(min-width: 768px) 26vw, 64vw"
+          data-near=""
+          sizes={PHOTO_SIZES.tile}
           className="object-cover"
         />
       </div>

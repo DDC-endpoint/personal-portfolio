@@ -1,5 +1,6 @@
 "use client";
-import Image from "next/image";
+import Photo from "../Photo";
+import { PHOTO_SIZES } from "@/lib/photos";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FRAMES } from "@/lib/lens";
@@ -151,13 +152,12 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
         data-viewer-photo
         className="relative aspect-3/4 h-[min(82vh,calc(92vw*4/3))] origin-top-left will-change-transform"
       >
-        <Image
+        <Photo
           key={f.n}
           src={f.src}
           alt={`${f.caption}, ${f.month}`}
           draggable={false}
-          fill
-          sizes="(min-aspect-ratio: 2/3) 62vh, 92vw"
+          sizes={PHOTO_SIZES.viewer}
           className="object-contain"
         />
       </div>

@@ -7,10 +7,10 @@ import { join } from "node:path";
 const VERSIONED = ["hero", "projects", "photography"];
 
 // { "/hero/portrait.webp": "8-char content hash", … } for every file in them,
-// except public/projects/sized: the shots' sized copies carry their source's
-// hash in their names (scripts/optimize-shots.mjs, lib/shots.js), so they
+// except the sized folders: the sized copies carry their source's hash in
+// their names (scripts/optimize-shots.mjs, optimize-photo-sizes.mjs), so they
 // need no entry (and would add hundreds to every page's bundle).
-const UNMAPPED = new Set(["projects/sized"]);
+const UNMAPPED = new Set(["projects/sized", "photography/sized"]);
 function assetVersions() {
   const out = {};
   const walk = (dir, url) => {
@@ -34,9 +34,9 @@ const nextConfig = {
   poweredByHeader: false,
   images: {
     formats: ["image/avif", "image/webp"],
-    // next/image refuses a local src with a query unless allowed: the
-    // gallery's photos carry their version. Everything else stays bare.
-    localPatterns: [{ pathname: "/photography/**" }, { pathname: "/**", search: "" }],
+    // next/image (the lab's demos) takes bare local paths only: the Lens
+    // photos are <picture>s of sized copies now (lib/photos.js).
+    localPatterns: [{ pathname: "/**", search: "" }],
   },
   env: {
     ASSET_VERSIONS: JSON.stringify(assetVersions()),

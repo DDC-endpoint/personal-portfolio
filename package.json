@@ -12,6 +12,7 @@
     "process-hoodie": "node scripts/process-hoodie.mjs",
     "capture-projects": "node scripts/capture-projects.mjs",
     "optimize-shots": "node scripts/optimize-shots.mjs",
+    "optimize-photo-sizes": "node scripts/optimize-photo-sizes.mjs",
     "contributions": "node scripts/fetch-contributions.mjs",
     "build-headset": "node scripts/build-headset.mjs",
     "headset-still": "node scripts/render-headset-still.mjs"
