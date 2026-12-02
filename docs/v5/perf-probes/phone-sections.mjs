@@ -9,7 +9,7 @@
 //   ADB=<path to adb.exe>   for the thermal reads (optional)
 //   SERIAL=<device serial>  if more than one device is attached
 //   ACTIONS=theme,deck,lens,zoom  interactions on Home after the scroll:
-//     theme: tap the theme switch twice (the CRT flick), 1.4 s windows
+//     theme: open the menu, tap its theme switch (the CRT flick), close it; twice, 1.4 s windows
 //     deck:  6 sideways swipes on the Selected Work deck
 //     lens:  6 taps on "Next frame" (the shutter and the develop)
 //     zoom:  tap the deck's card → case study, 2 s window
@@ -153,7 +153,18 @@ for (const path of pathsA.split(",")) {
         const mark = (n, i) => page.evaluate(([n, i]) => performance.mark(`w-${n}-${i}`), [n, i]);
         if (act === "theme") {
           await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); await page.waitForTimeout(1200);
-          for (let i = 0; i < 2; i++) { await mark("start", i); await tapOn(page.locator('button[aria-label^="Switch to"]').last()); await page.waitForTimeout(1400); await mark("end", i); await page.waitForTimeout(800); }
+          // The phone's toggle is in the menu (Menu → toggle → Close). The closed
+          // menu is invisible but keeps its box, so a tap at the toggle's box with
+          // the menu closed lands on the hero and switches nothing (the
+          // 2026-12-02 baseline's "theme" row measured that; fixed in PROVE).
+          const menu = page.locator('button[aria-controls="site-menu"]');
+          for (let i = 0; i < 2; i++) {
+            await tapOn(menu); await page.waitForTimeout(1200);
+            const was = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+            await mark("start", i); await tapOn(page.locator('#site-menu button[aria-label^="Switch to"]')); await page.waitForTimeout(1400); await mark("end", i);
+            if (was === (await page.evaluate(() => document.documentElement.classList.contains("dark")))) console.log("   WARNING: the theme did not switch");
+            await tapOn(menu); await page.waitForTimeout(800);
+          }
         } else if (act === "deck") {
           await page.evaluate(() => document.querySelector("#work [data-arc-deck]")?.scrollIntoView({ block: "center", behavior: "instant" })); await page.waitForTimeout(1500);
           const bb = await page.locator("#work [data-arc-deck]").boundingBox();

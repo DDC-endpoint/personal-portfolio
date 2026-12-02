@@ -22,6 +22,7 @@
 //   --floor  diff "before" against a second "before" run (the harness's own noise).
 //   INTRO=1 holds every script back: the server HTML under the intro curtain (no hydration).
 //   NOCURTAIN=<ms> stops after that fake time (pages with no lift to wait for).
+//   AT=<selector> scrolls that element to the screen's centre before the clock starts.
 //   REDUCED=1 emulates prefers-reduced-motion (no curtain: both variants must be
 //   the same page); NOJS=1 turns JavaScript off (the server HTML, both variants).
 // Run from the repo root so @playwright/test and sharp resolve.
@@ -96,6 +97,12 @@ async function capture(variant, tag) {
   await page.clock.pauseAt(1); // frozen from before the load: only runFor moves it
   await page.goto(base + path, { waitUntil: "load" });
   await page.waitForTimeout(4000); // real time: scripts, hydration, fonts, images; the fake clock hasn't moved
+  // AT=<selector>: the page is scrolled (instantly, under the curtain) so that
+  // element is at the screen's centre: for wipes that sit below the fold (/services' Recent Work).
+  if (process.env.AT) {
+    await page.evaluate((sel) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect(); window.scrollTo({ top: r.top + scrollY + r.height / 2 - innerHeight / 2, behavior: "instant" }); }, process.env.AT);
+    await page.waitForTimeout(500);
+  }
   await page.evaluate(() => (window.__t0 = Date.now()));
   const frames = [];
   const states = [];
