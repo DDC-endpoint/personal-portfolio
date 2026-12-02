@@ -276,6 +276,9 @@ test("recent work: a shot lands through a mask wipe once it is in view", async (
   await page.goto("/services");
   const wipe = workCards(page).nth(4).locator("[data-enter='mask']");
   await expect(wipe).toHaveCount(1);
+  // The start clip is lifted while the intro curtain covers the page (the shot
+  // paints underneath it, perf-2026-12 candidate 1) and back as it lifts.
+  await page.waitForFunction(() => document.querySelector("[data-curtain]")?.dataset.curtain === "idle", null, { timeout: 15000 });
   // Out of view: hidden under js (the start state).
   expect(await wipe.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/^inset\(0px 0px 100%/);
   await workCards(page).nth(4).scrollIntoViewIfNeeded();
