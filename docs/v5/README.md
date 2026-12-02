@@ -12,7 +12,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
 | Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 built:** Q1–Q9 plus the added Q4b, and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
 | Post-round-2 fixes | **Built 2026-12-02** (Damian's direct requests, not a plan): see "Where it stopped". |
-| Perf pass | **Started 2026-12-02** (`/webdev` perf route): the arc flake and the image work are done; the MEASURE baseline is next. Rules and next steps in "Where it stopped". |
+| Perf pass | **Built and measured 2026-12-02/03** (baseline, PROVE, rounds 2 and 3; the record is [`perf-2026-12.md`](perf-2026-12.md)). A final PROVE was started and stopped by Damian, who is inspecting by hand. See "Where it stopped (2026-12-03)". |
 | Launch | After the perf pass. |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -61,7 +61,14 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-02, 02:40): post-round-2 fixes are in; the perf pass is starting.**
+**Where it stopped (2026-12-03, about 00:30): the perf pass is built; Damian is inspecting it by hand.**
+- Everything is on `v5`, unpushed, through `a18530f`. The full record (baseline, PROVE, rounds 2 and 3, Damian's calls) is [`perf-2026-12.md`](perf-2026-12.md). Last full e2e: **854 passed, 0 failed**; `npm test` 399 passed.
+- Built: sized project shots (`1e8f039`..`5556074`), the Skills wave per column (`fce0b05`), arc/deck AVIF (`11c3fc9`), the LCP clip under the curtain for the LCP images only (`0ccd9ad`, which replaced `db19f8a`'s `:has()` rules), the Timeline/services circuit `--d` (`73a831b`), the contact board on the compositor (`ae64009`), the Lens sampling once (`80d8630`), the headset kept across pages (`03139e8`). Dropped: the TAP TO PLAY hint (`e6b7ea9`).
+- Where it stands against the bar (PROVE plus rounds 2 and 3): Lighthouse desktop 94-99 on every page; scrolling 57-60 fps on the 4× desktop and 58-60 on the Redmi everywhere. **The theme switch is the one real lag** (desktop 4× 40-47 fps, phone 14-25 fps with a 180-660 ms start delay): Chrome's view-transition restyle plus the phone GPU re-raster, **accepted by Damian as a known limit**. The card → case-study zooms sit at about 50-51 fps (same view-transition cost), borderline.
+- The final PROVE (a full re-measure at `a18530f`) was stopped part-way at Damian's request; it wrote nothing. Rerun it with the "How to repeat" sections if a signed-off table is needed before launch.
+- **Next:** Damian's hand inspection (dev server on 4224, a 4×-throttled desktop window, the Redmi), then `npm run contributions`, the Next upgrade (16.4.3 prints a security-vulnerability notice on first `next dev`), and the launch PR.
+
+**Where it stopped before that (2026-12-02, 02:40): post-round-2 fixes are in; the perf pass is starting.**
 
 *Done on 2026-12-02 (all on `v5`, unpushed; `9a6d772`..`d3e0f3a`, then the two jobs below):*
 - The About card's signature is **removed** (Damian tried his real signature, then dropped it). The theme switch is a **CRT channel flick** (blue/white, 450 ms; `--splash-red` gone); a switch settles any text decode in flight.
