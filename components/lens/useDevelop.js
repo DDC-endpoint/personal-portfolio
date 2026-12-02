@@ -74,6 +74,11 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
     const { CELL } = HALFTONE;
     let W = 0, H = 0, cols = 0, rows = 0, lum = null, colours = null;
     let t = -1, failed = false, disposed = false, sampleRun = 0, resample = 0;
+    // The photo and the size the latest sample was taken at: a load event
+    // for a photo already sampled at this size (the first one, sampled on the
+    // first resize) doesn't decode it a second time.
+    let sampled = "";
+    const sampleKey = () => `${img.currentSrc}|${W}|${H}`;
     // The print for the photo now in the <img>: settled once it's sampled
     // (or failed), for a driven develop to wait on.
     let printed = null;
@@ -145,6 +150,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
 
     function fail() {
       failed = true;
+      sampled = "";
       lum = null;
       ctx.clearRect(0, 0, W, H);
       settle();
@@ -159,6 +165,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
     async function sample() {
       if (failed || !W || !H || !img.complete || !img.naturalWidth) return;
       const run = ++sampleRun;
+      sampled = sampleKey();
       const { cols: c, rows: r } = dotGrid(W, H, CELL);
       let full, bitmap;
       try {
@@ -226,16 +233,18 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
       driveRef.current = {
         set: write,
         // The <img> has its next photo: back to the bare field until it's
-        // sampled. A photo already in (from the cache) is sampled now; its
-        // load event samples it again, harmlessly.
+        // sampled. Swapped in a commit, so its load event always follows,
+        // even from the cache: the photo is sampled there, once, and not in
+        // the commit (a decode on the main thread is the costly part, and in
+        // React's commit it held the shutter's next frame).
         swap() {
           sampleRun++;
           failed = false;
+          sampled = "";
           lum = null;
           nextPrint();
           t = -1;
           write(0);
-          if (img.complete && img.naturalWidth) sample();
         },
         ready: () => printed.p,
       };
@@ -255,7 +264,12 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
       );
       io.observe(root.closest("section") ?? root);
     }
-    img.addEventListener("load", sample);
+    // A photo that has come in: sampled, unless this photo at this size
+    // already was (a decode on the main thread is the costly part).
+    const onLoad = () => {
+      if (sampleKey() !== sampled) sample();
+    };
+    img.addEventListener("load", onLoad);
     img.addEventListener("error", fail);
     if (img.complete && img.naturalWidth === 0 && img.currentSrc) fail();
 
@@ -268,7 +282,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
       io?.disconnect();
       ro.disconnect();
       mo.disconnect();
-      img.removeEventListener("load", sample);
+      img.removeEventListener("load", onLoad);
       img.removeEventListener("error", fail);
     };
   }, [rootRef, canvasRef, imgRef, driveRef]);
