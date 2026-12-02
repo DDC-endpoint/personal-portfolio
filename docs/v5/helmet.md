@@ -35,6 +35,8 @@ A fan model's licence covers only the modeller's mesh, never Marvel's copyright 
 - **The button icon** is an original sleek helmet front with two eye slits, not the Iron Man faceplate.
 - Everything else in "Revision" stands: metallic finish, the kept animation, no visor.
 
+**Built (2026-12-03): a custom model, sculpted in code.** `components/hero/helmetShell.js` lofts the shell from profile curves (front, side and plan) with explicit creases (split normals), cuts it along designed seams into the suit-up's plates (crown with spine, faceplate, side panels with stepped ear discs, chin band), each with thickness, a bevel and a gap onto the dark undersuit; `components/hero/helmet.js` dresses it (polished silver and royal-blue metal in the headset's studio light, cyan eyes) and keeps the choreography. About 22k triangles, built once on the first press. No credit is needed.
+
 ## References (concept only; never committed or traced)
 
 Three images Damian supplied (kept outside the repo; two are third-party artists' work):
