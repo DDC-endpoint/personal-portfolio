@@ -1,5 +1,4 @@
 "use client";
-import { motion } from "framer-motion";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { useEffect, useRef } from "react";
 import WipeLines from "./WipeLines";
@@ -98,14 +97,8 @@ export default function Timeline() {
 
           <YearCounter variant="strip" index={lit - 1} reduce={reduce} />
 
-          <motion.div
-            ref={wrapperRef}
-            data-timeline-list
-            data-flowing="false"
-            style={{ "--d": drawn }}
-            className="relative mt-16 md:mt-24"
-          >
-            <CircuitTrace trace={trace} headRef={headRef} />
+          <div ref={wrapperRef} data-timeline-list data-flowing="false" className="relative mt-16 md:mt-24">
+            <CircuitTrace trace={trace} headRef={headRef} drawn={drawn} />
 
             <ol className="flex flex-col gap-12 md:gap-16">
               {ENTRIES.map((e, i) => {
@@ -146,7 +139,7 @@ export default function Timeline() {
                 );
               })}
             </ol>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

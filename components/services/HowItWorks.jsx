@@ -13,8 +13,8 @@ import { STEPS } from "@/lib/services";
 //
 // Nothing pins and nothing is measured on scroll: Framer's useScroll (fed by
 // Lenis, the only scroll source) drives one sprung value, written as --d on
-// the band, and the line is a full-size element scaled by it (transform
-// only). The text never animates on its own.
+// the line (its only reader, so the band's steps aren't restyled by it), a
+// full-size element scaled by it (transform only). The text never animates on its own.
 // No JS and reduced motion: the line fully drawn (the scale applies only
 // under `js:motion-safe:`).
 export default function HowItWorks() {
@@ -35,12 +35,13 @@ export default function HowItWorks() {
         </div>
       </div>
 
-      <motion.div ref={bandRef} data-steps style={{ "--d": drawn }} className="relative">
+      <div ref={bandRef} data-steps className="relative">
         {/* the line: a faint rail, and the electric line over it, scaled by --d */}
         <div aria-hidden className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] bg-rule lg:bottom-auto lg:left-0 lg:right-0 lg:top-[5px] lg:h-[2px] lg:w-auto" />
-        <div
+        <motion.div
           aria-hidden
           data-step-line
+          style={{ "--d": drawn }}
           className="absolute left-[5px] top-1.5 bottom-1.5 w-[2px] origin-top bg-electric will-change-transform lg:bottom-auto lg:left-0 lg:right-0 lg:top-[5px] lg:h-[2px] lg:w-auto lg:origin-left js:motion-safe:max-lg:[transform:scaleY(var(--d,0))] js:motion-safe:lg:[transform:scaleX(var(--d,0))]"
         />
         <ol className="relative grid gap-10 lg:grid-cols-4 lg:gap-8">
@@ -53,7 +54,7 @@ export default function HowItWorks() {
             </li>
           ))}
         </ol>
-      </motion.div>
+      </div>
     </section>
   );
 }
