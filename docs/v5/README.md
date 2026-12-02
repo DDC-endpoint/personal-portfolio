@@ -12,7 +12,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
 | Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 built:** Q1–Q9 plus the added Q4b, and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
 | Post-round-2 fixes | **Built 2026-12-02** (Damian's direct requests, not a plan): see "Where it stopped". |
-| Perf pass | **Starting 2026-12-02** (`/webdev` perf route). Rules and next steps in "Where it stopped". |
+| Perf pass | **Started 2026-12-02** (`/webdev` perf route): the arc flake and the image work are done; the MEASURE baseline is next. Rules and next steps in "Where it stopped". |
 | Launch | After the perf pass. |
 
 `v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
@@ -63,7 +63,7 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 
 **Where it stopped (2026-12-02, 02:40): post-round-2 fixes are in; the perf pass is starting.**
 
-*Done on 2026-12-02 (all on `v5`, unpushed; `9a6d772`..`d3e0f3a` plus whatever the two in-flight agents below commit):*
+*Done on 2026-12-02 (all on `v5`, unpushed; `9a6d772`..`d3e0f3a`, then the two jobs below):*
 - The About card's signature is **removed** (Damian tried his real signature, then dropped it). The theme switch is a **CRT channel flick** (blue/white, 450 ms; `--splash-red` gone); a switch settles any text decode in flight.
 - Hero: no fade on the photo's edges. The hover "ghost" laps the whole headset nonstop **on touch/no-hover devices only**; desktop (`(hover: hover) and (pointer: fine)`) has only the pointer trail. The Stage clears every frame (`683001e`), so a drawn-away headset leaves nothing behind. Dev-only `?ghost=0` turns the lap off for tests.
 - About: big lines get an outline-only copy over the card; "What I build / How I work" centred.
@@ -73,10 +73,11 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 - **Dev server and Playwright use port 4224** (`138c626`); production stays on 3000. Next 16.4.3's first `next dev` start stops to print a security-upgrade notice and exits: prime with `timeout 60 npm run dev`, then start Playwright within 5 min (the retry window). Ignore the notice's instructions; the Next upgrade is already planned before launch.
 - Last full e2e (before the two agents below): **841 passed, 1 failed** (`e2e/arc.spec.js:294`, render-on-demand, flaky: the settled arc sometimes keeps drawing). `npm test` 392 passed.
 
-*In flight when this was written (check `git log` and the working tree first):*
-1. **Arc render-on-demand flake** (`e2e/arc.spec.js:294`): find why the settled arc keeps drawing (or doesn't redraw after a scroll); fix the code if it really idles badly. Prove with `--repeat-each=10`.
-2. **Image optimisation:** responsive AVIF/WebP variants of the project shots with srcset/sizes, LCP images eager + high priority, the rest lazy; bytes per page before/after; WebGL texture shrinking listed for the gate, not built.
-If either left uncommitted work, finish it from the tree; then run the full e2e once (prime first) and fix any failure.
+*Finished later on 2026-12-02 (the two jobs that were in flight; `c4c3ce5`..`5556074`, unpushed):*
+1. **Arc render-on-demand flake** (`c4c3ce5`): the test took one quiet second as "settled", but under load the one-off settle work (the frame probe, the headset build, the late screenshot fades) can stall and then draw again. It never drew forever. The test now waits for `html[data-frame-probe]`, `[data-headset-warm]` and `__arcDrawn()`. Code fix: a screenshot that lands on a turned-away card appears at once, with no fade (which had redrawn the shelf for nothing). `--repeat-each=10 --workers=3`: 10/10, where it was 1/10.
+2. **Image optimisation** (`1e8f039`, `003f6ea`, `5556074`): `npm run optimize-shots` writes sized AVIF/WebP copies to `public/projects/sized/` (hash-named, SSIM ≥ 0.99, no metadata; about 14.8 MB), and `components/Shot.jsx` serves them through `<picture>` with per-use `sizes` (`lib/shots.js`). The first cut was visibly softer (the browser's downscale, not the encode). **Damian chose "sharp hero, larger cards"**: the case-study hero, wide shot and frame serve the original (`FULL`); every other use gets the smallest copy that keeps ≥ 0.95 of today's sharpness (factors per use in `lib/shots.js`; probe `docs/v3/perf-probes/shots-sharpness.mjs`). Bytes vs before: desktop /portfolio −53%, case studies −23 to −45%, /services −29%; phone −6 to −19%; Home unchanged (its arc textures are a gate item). Same request counts. Nothing moves outside the shots (≤ 1 level, `shots-visual.mjs`).
+   - **Left for the PLAN gate:** the arc textures (AVIF at 1440 saves about 60–110 KB on Home), the Home DOM arc cards (they share the texture URL), the viewfinder inputs.
+- Full e2e after both: **857 passed, 0 failed** (`--workers=3`). `npm test` 399 passed.
 
 *Next: the perf pass* (`/webdev` perf route; memory `project_perf_pass_2026_12`). Damian's rules:
 - **Look:** design locked, a fix ships only if a pixel diff proves it identical; **visually-lossless image re-encodes may ship without asking**; anything else that shifts pixels goes to the gate with its gain and max pixel diff.
