@@ -33,10 +33,16 @@ import { SCAN, VISOR_FIT } from "@/lib/headsetFit";
 //   uStage  the stage's box in drawing-buffer pixels (lib/headsetFit.js →
 //           stageRect), mapping gl_FragCoord onto uTrail;
 //   uInk, uElectric  the theme's ink-faint and electric, as sRGB 0..1;
-//   uBounds the headset's top and bottom (model y), for the draw and scan.
+//   uBounds the headset's top and bottom (model y), for the draw and scan;
+//   uFade   0..1, the whole headset's opacity: 1 but while the helmet easter
+//           egg's suit-up drops it away (components/hero/helmet.js).
+//
+// The helmet (components/hero/helmet.js, loaded on the HUD toggle's first
+// press) draws with the same layers and shaders, so the line and trail code
+// is exported for it.
 
-const LINE_ALPHA = 0.25;
-const EDGE_ANGLE = 25; // scripts/build-headset.mjs: any 15–35° draws the same lines
+export const LINE_ALPHA = 0.25;
+export const EDGE_ANGLE = 25; // scripts/build-headset.mjs: any 15–35° draws the same lines
 const SHELL = 0x111418;
 const VISOR_TINT = 0.18;
 // Each part's in-game material, by node name.
@@ -44,7 +50,7 @@ const SHELL_PARTS = ["band", "cupL", "cupR", "mic"];
 
 // The trail mask at this fragment; parts drawn only inside the trail call it
 // first and bail out where it's empty.
-const TRAIL_GLSL = /* glsl */ `
+export const TRAIL_GLSL = /* glsl */ `
 uniform sampler2D uTrail;
 uniform vec4 uStage;
 float trailMask() {
@@ -52,7 +58,7 @@ float trailMask() {
 }
 `;
 
-const LINE_VERT = /* glsl */ `
+export const LINE_VERT = /* glsl */ `
 varying float vY;
 void main() {
   vY = position.y;
@@ -62,8 +68,9 @@ void main() {
 
 // The draw-on runs top to bottom (band → cups → mic) with a soft, electric
 // leading edge; the scan band passes the same way and fades out low down.
-const LINE_FRAG = /* glsl */ `
+export const LINE_FRAG = /* glsl */ `
 uniform float uDraw;
+uniform float uFade;
 uniform float uScan;
 uniform vec3 uInk;
 uniform vec3 uElectric;
@@ -87,11 +94,11 @@ void main() {
   if (shown <= 0.0) discard;
   float tip = (1.0 - smoothstep(0.0, 2.0 * DRAW_SOFT, head - order)) * (1.0 - smoothstep(0.85, 1.0, uDraw));
   float lift = max(scanGlow(), 0.8 * tip);
-  gl_FragColor = vec4(mix(uInk, uElectric, lift), mix(LINE_ALPHA, 0.85, lift) * shown);
+  gl_FragColor = vec4(mix(uInk, uElectric, lift), mix(LINE_ALPHA, 0.85, lift) * shown * uFade);
 }
 `;
 
-const VIEW_VERT = /* glsl */ `
+export const VIEW_VERT = /* glsl */ `
 varying vec3 vN;
 varying vec3 vV;
 varying vec2 vUv;
@@ -108,6 +115,7 @@ void main() {
 // surface faces the camera, like a lit tube.
 const RING_FRAG = /* glsl */ `
 uniform vec3 uElectric;
+uniform float uFade;
 varying vec3 vN;
 varying vec3 vV;
 ${TRAIL_GLSL}
@@ -115,7 +123,7 @@ void main() {
   float m = trailMask();
   if (m <= 0.002) discard;
   float core = pow(abs(dot(normalize(vN), normalize(vV))), 2.5);
-  gl_FragColor = vec4(mix(uElectric, vec3(1.0), 0.9 * core), m);
+  gl_FragColor = vec4(mix(uElectric, vec3(1.0), 0.9 * core), m * uFade);
 }
 `;
 
@@ -123,6 +131,7 @@ void main() {
 // rim and glowing edges along its outline. Nothing printed on it.
 const VISOR_FRAG = /* glsl */ `
 uniform vec3 uElectric;
+uniform float uFade;
 varying vec3 vN;
 varying vec3 vV;
 varying vec2 vUv;
@@ -139,9 +148,33 @@ void main() {
   float sheen = exp(-pow((vUv.x * 0.8 + vUv.y * 0.6 - 0.62) / 0.07, 2.0));
   vec3 col = mix(uElectric, vec3(1.0), clamp(0.45 * edge + 0.7 * sheen, 0.0, 1.0));
   float a = clamp(VISOR_TINT + 0.2 * fres + 0.16 * sheen + 0.75 * edge, 0.0, 1.0);
-  gl_FragColor = vec4(col, a * m);
+  gl_FragColor = vec4(col, a * m * uFade);
 }
 `;
+
+// The wireframe's defines (LINE_FRAG): the headset's and the helmet's alike.
+export const lineDefines = () => ({
+  SCAN_PERIOD: SCAN.periodS.toFixed(3),
+  SCAN_SWEEP: SCAN.sweepS.toFixed(3),
+  SCAN_BAND: "0.018",
+  DRAW_SOFT: "0.12",
+  LINE_ALPHA: LINE_ALPHA.toFixed(3),
+});
+
+// A standard material that draws only inside the trail: its fragments read
+// the mask (uTrail through uStage, both shared uniform objects) and bail out
+// where it's empty. One program key for every material that injects it.
+export function inTrail(material, uniforms) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTrail = uniforms.uTrail;
+    shader.uniforms.uStage = uniforms.uStage;
+    shader.fragmentShader = TRAIL_GLSL + shader.fragmentShader
+      .replace("void main() {", "void main() {\n  float hdTrail = trailMask();\n  if (hdTrail <= 0.002) discard;")
+      .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.a *= hdTrail;");
+  };
+  material.customProgramCacheKey = () => "ddc-headset-trail";
+  return material;
+}
 
 // A theme colour token ("37 99 235") as sRGB 0..1.
 export const tokenRgb = (value) => {
@@ -202,13 +235,18 @@ function logoTextures(onChange, alive) {
 // Builds the headset from the loaded glTF scene; it allocates GPU resources,
 // so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// bounds, showGame, showBase, prewarm, dispose, reuse, trail } (bounds: the
-// visible parts' Box3 in root's frame, for the ghost's route): showGame(on)
+// bounds, showGame, showBase, prewarm, dispose, reuse, trail, fade, env,
+// attach, attached } (bounds: the visible parts' Box3 in root's frame, for
+// the ghost's route): showGame(on)
 // shows or hides the in-game layer (hidden while the trail is known to be
 // empty, so it costs nothing); showBase(on) the occluder and the wireframe
 // (below); prewarm(camera, scene) readies it ahead of its first show;
 // reuse(invalidate) puts a kept build back as built, still warm (takeHeadset,
-// below).
+// below). For the helmet easter egg (components/hero/helmet.js): fade(k)
+// sets the whole headset's opacity, env() bakes the studio light if it isn't
+// yet and returns it (the helmet shares it), and attach(x) hands it a build
+// to dispose with its own, so a kept headset keeps its helmet too
+// (attached() returns it).
 export function buildHeadset(source, gl, { invalidate, trail = false }) {
   // Asked through `ask`, so a kept build (takeHeadset) reaches the scene
   // it's in now.
@@ -249,6 +287,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     uInk: { value: new Vector3(90 / 255, 107 / 255, 130 / 255) },
     uElectric: { value: new Vector3(37 / 255, 99 / 255, 235 / 255) },
     uBounds: { value: new Vector2(box.max.y, box.min.y) },
+    uFade: { value: 1 },
   };
   const pick = (...keys) => Object.fromEntries(keys.map((k) => [k, uniforms[k]]));
 
@@ -279,16 +318,10 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
 
   // 1. The wireframe.
   const lines = keep(new ShaderMaterial({
-    uniforms: pick("uDraw", "uScan", "uInk", "uElectric", "uBounds"),
+    uniforms: pick("uDraw", "uScan", "uInk", "uElectric", "uBounds", "uFade"),
     vertexShader: LINE_VERT,
     fragmentShader: LINE_FRAG,
-    defines: {
-      SCAN_PERIOD: SCAN.periodS.toFixed(3),
-      SCAN_SWEEP: SCAN.sweepS.toFixed(3),
-      SCAN_BAND: "0.018",
-      DRAW_SOFT: "0.12",
-      LINE_ALPHA: LINE_ALPHA.toFixed(3),
-    },
+    defines: lineDefines(),
     transparent: true,
     depthWrite: false,
   }));
@@ -304,19 +337,9 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   root.add(game);
 
   // Standard materials see the trail through an injected mask.
-  const inTrail = (material) => {
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uTrail = uniforms.uTrail;
-      shader.uniforms.uStage = uniforms.uStage;
-      shader.fragmentShader = TRAIL_GLSL + shader.fragmentShader
-        .replace("void main() {", "void main() {\n  float hdTrail = trailMask();\n  if (hdTrail <= 0.002) discard;")
-        .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.a *= hdTrail;");
-    };
-    material.customProgramCacheKey = () => "ddc-headset-trail";
-    return keep(material);
-  };
+  const trailed = (material) => keep(inTrail(material, uniforms));
 
-  const shell = inTrail(new MeshStandardMaterial({
+  const shell = trailed(new MeshStandardMaterial({
     color: SHELL, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.9, transparent: true, depthWrite: false,
   }));
   let disposed = false;
@@ -325,16 +348,16 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   keep(logoMaps.emissiveMap);
   // The logo discs stand 0.5 mm proud of the cups: pulled forward so they
   // never z-fight with the shell.
-  const logo = inTrail(new MeshStandardMaterial({
+  const logo = trailed(new MeshStandardMaterial({
     color: 0xffffff, map: logoMaps.map, emissive: 0xffffff, emissiveMap: logoMaps.emissiveMap, roughness: 0.5, metalness: 0.1,
     envMapIntensity: 0.9, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
   }));
   const ring = keep(new ShaderMaterial({
-    uniforms: pick("uElectric", "uTrail", "uStage"), vertexShader: VIEW_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false,
+    uniforms: pick("uElectric", "uTrail", "uStage", "uFade"), vertexShader: VIEW_VERT, fragmentShader: RING_FRAG, transparent: true, depthWrite: false,
   }));
   const visor = keep(new ShaderMaterial({
-    uniforms: pick("uElectric", "uTrail", "uStage"), vertexShader: VIEW_VERT, fragmentShader: VISOR_FRAG,
+    uniforms: pick("uElectric", "uTrail", "uStage", "uFade"), vertexShader: VIEW_VERT, fragmentShader: VISOR_FRAG,
     defines: { VISOR_TINT: VISOR_TINT.toFixed(3) }, side: DoubleSide, transparent: true, depthWrite: false,
   }));
 
@@ -396,6 +419,20 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   const showBase = (on) => {
     base.visible = on;
   };
+  // The helmet's suit-up: the whole headset's opacity (its lines and its
+  // in-game layer), 1 at rest.
+  const fade = (k) => {
+    uniforms.uFade.value = k;
+    shell.opacity = logo.opacity = k;
+  };
+  const env = () => {
+    bakeEnv();
+    return envRT?.texture ?? null;
+  };
+  let attached = null;
+  const attach = (x) => {
+    attached = x;
+  };
 
   // Back to how the build left it (bar the baked light and the compiled
   // shaders, which are the point of keeping it): the uniforms the scene
@@ -407,6 +444,9 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     uniforms.uStage.value.set(0, 0, 1, 1);
     uniforms.uInk.value.set(90 / 255, 107 / 255, 130 / 255);
     uniforms.uElectric.value.set(37 / 255, 99 / 255, 235 / 255);
+    root.position.set(0, 0, 0);
+    root.rotation.set(0, 0, 0);
+    fade(1);
     showBase(true);
     showGame(trail);
   };
@@ -416,6 +456,8 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
   };
 
   const dispose = () => {
+    attached?.dispose();
+    attached = null;
     disposed = true;
     for (const g of Object.values(parts)) g.dispose();
     for (const d of disposables) d.dispose();
@@ -425,7 +467,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     mask.dispose();
   };
 
-  return { root, uniforms, bounds: box, showGame, showBase, prewarm, dispose, reuse, trail };
+  return { root, uniforms, bounds: box, showGame, showBase, prewarm, dispose, reuse, trail, fade, env, attach, attached: () => attached };
 }
 
 // The build outlives the hero (perf round 3): returning to Home rebuilt it,

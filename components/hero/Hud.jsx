@@ -1,4 +1,5 @@
 import { HUD, STATUS } from "@/lib/site";
+import HelmetToggle from "./HelmetToggle";
 
 // The hero's light game HUD (docs/v5/design.md § 6.1): thin hairlines and
 // JetBrains Mono at 11 px in muted ink, laid over the whole hero (above the
@@ -12,7 +13,9 @@ import { HUD, STATUS } from "@/lib/site";
 //   - the "XP ▓▓▓░ LVL 2" bar, bottom left. LVL 2 is year two of the degree,
 //     said in its title and accessible name;
 //   - the hero's one lede line, bottom right (passed in: it's copy, painted
-//     from the first frame, never part of the arrival).
+//     from the first frame, never part of the arrival);
+//   - the helmet toggle (components/hero/HelmetToggle.jsx), right of the XP
+//     bar, only while the live 3D headset exists (docs/v5/helmet.md).
 // The "TAP TO PLAY" hint is gone (Damian, 2026-12-02): on phones the ghost
 // laps the headset nonstop, which already shows the photo is alive.
 // Positions come from the hero's layout tokens (globals.css → "The hero"),
@@ -58,26 +61,30 @@ export default function Hud({ lede }) {
 
       {/* Below lg: the lede over the XP bar, under the name; desktop: one row. */}
       <div className="absolute bottom-(--hud-bottom) inset-x-(--hud-x) flex flex-col-reverse items-start gap-3 px-5 -mb-px lg:flex-row lg:items-end lg:justify-between lg:gap-4">
-        <div
-          data-hud-xp=""
-          role="img"
-          aria-label={level}
-          title={HUD.levelNote}
-          className="pointer-events-auto flex shrink-0 items-center gap-2.5 whitespace-nowrap"
-        >
-          <span data-hud-fade="">XP</span>
-          {/* Ten cells: a mask on the still parent cuts the track and the
-              fill into segments, so the fill scales without squashing them. */}
-          <span
-            data-hud-fade=""
-            className="relative block h-[5px] w-[72px] [mask-image:repeating-linear-gradient(to_right,#000_0_calc(10%-2px),transparent_calc(10%-2px)_10%)]"
+        {/* The XP bar, and the helmet toggle once the live headset is in. */}
+        <div className="flex items-center gap-3">
+          <div
+            data-hud-xp=""
+            role="img"
+            aria-label={level}
+            title={HUD.levelNote}
+            className="pointer-events-auto flex shrink-0 items-center gap-2.5 whitespace-nowrap"
           >
-            <span className="absolute inset-0 bg-ink-faint/25" />
-            {/* --xp is the fill's one value: the CSS rests on it and the
-                arrival (useHeroArrival) reads it to fill to. */}
-            <span data-hud-fill="" className="absolute inset-0 origin-left bg-ink-faint" style={{ "--xp": xp }} />
-          </span>
-          <span data-hud-fade="">LVL {HUD.level}</span>
+            <span data-hud-fade="">XP</span>
+            {/* Ten cells: a mask on the still parent cuts the track and the
+                fill into segments, so the fill scales without squashing them. */}
+            <span
+              data-hud-fade=""
+              className="relative block h-[5px] w-[72px] [mask-image:repeating-linear-gradient(to_right,#000_0_calc(10%-2px),transparent_calc(10%-2px)_10%)]"
+            >
+              <span className="absolute inset-0 bg-ink-faint/25" />
+              {/* --xp is the fill's one value: the CSS rests on it and the
+                  arrival (useHeroArrival) reads it to fill to. */}
+              <span data-hud-fill="" className="absolute inset-0 origin-left bg-ink-faint" style={{ "--xp": xp }} />
+            </span>
+            <span data-hud-fade="">LVL {HUD.level}</span>
+          </div>
+          <HelmetToggle />
         </div>
         {lede}
       </div>
