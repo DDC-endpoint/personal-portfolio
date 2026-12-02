@@ -527,7 +527,7 @@ main[tabindex="-1"]:focus-visible { outline: none; }
    curtain mirrors that onto <html> as .curtain-covers, components/transition/
    curtain.js): the shot paints (and becomes the LCP) underneath, and the clip
    is back the moment the curtain starts to lift, before a pixel of the page
-   shows, so the wipe plays exactly as it did. Only that one image: every other
+   shows, so the wipe plays exactly as it did. Only those images: every other
    wipe keeps its clip, which also keeps a below-fold lazy image from loading
    early (Chrome's lazy-load check sees a fully clipped image as out of view).
    Not with forced colours (no curtain is drawn there). A class, never a :has()
