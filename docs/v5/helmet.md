@@ -26,6 +26,15 @@ These win over the decisions above where they conflict.
 - **The button icon is the Iron Man faceplate seen from the front**: a line icon in the HUD style, the faceplate outline with the two eye slits. This replaces "a generic helmet glyph, never the Iron Man logo".
 - **The headset loses its holographic visor**, in the 3D and in the static image (`npm run headset-still`).
 
+## Revision 2 (Damian, 2026-12-03): original, but Mark 30 quality
+
+A fan model's licence covers only the modeller's mesh, never Marvel's copyright in the helmet design, so a faithful Iron Man helmet stays a takedown risk on a business site. Damian's decision: **an original helmet, "as close as we can get to looking clean and proper like the Mark 30"**. That means:
+- **The quality bar is the Mark 30's**: a sleek, angular, precisely panelled armoured helmet with crisp seams, polished metallic silver, royal-blue side panels and chin, and cyan-glowing eye slits. It must not look bulbous or toy-like.
+- **The shapes are ours**: not Iron Man's faceplate pattern (its mouth line, cheek plates or brow).
+- **Sourced as** a CC0/CC-BY sci-fi or armoured helmet model recoloured to that scheme, or a well-designed custom model. Candidates are rendered on the hero for Damian to pick. A credit, if one is needed, goes on /privacy.
+- **The button icon** is an original sleek helmet front with two eye slits, not the Iron Man faceplate.
+- Everything else in "Revision" stands: metallic finish, the kept animation, no visor.
+
 ## References (concept only; never committed or traced)
 
 Three images Damian supplied (kept outside the repo; two are third-party artists' work):
