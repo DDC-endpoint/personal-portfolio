@@ -245,58 +245,14 @@ test.describe("the arrival", () => {
   });
 });
 
-// The hint shows only over a live headset (the stage's data-headset), so
-// these ask for the full tier and wait for the draw.
-const liveHeadset = (page) => expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
-
-test("phones get a TAP TO PLAY hint in the HUD; a mouse doesn't", async ({ page }, info) => {
+// The "TAP TO PLAY" hint was dropped (2026-12-02): the ghost's lap already
+// shows phones the photo is alive. No HUD hint, on a live headset or not.
+test("no TAP TO PLAY hint, on phones or desktop", async ({ page }) => {
   await page.goto("/?tier=full");
   await arrived(page);
-  await liveHeadset(page);
-  const hint = page.locator("[data-hud] [data-hud-hint]");
-  await expect(hint).toHaveCount(1);
-  if (info.project.name === "mobile") {
-    await expect(hint).toBeVisible();
-    await expect(hint).toHaveText(/tap to play/i);
-  } else await expect(hint).toBeHidden();
-});
-
-// The WCAG contrast ratio of two "rgb(r, g, b)" colours.
-const contrast = (a, b) => {
-  const lum = (c) => {
-    const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map((v) => {
-      const s = v / 255;
-      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-
-for (const theme of ["light", "dark"]) {
-  test(`phones: the TAP TO PLAY hint is an opaque chip with AA contrast (${theme})`, async ({ page }, info) => {
-    test.skip(info.project.name !== "mobile");
-    if (theme === "dark") await page.addInitScript(() => localStorage.setItem("theme", "dark"));
-    await page.goto("/?tier=full");
-    await arrived(page);
-    await liveHeadset(page);
-    const { color, bg } = await page.locator("[data-hud-hint]").evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { color: s.color, bg: s.backgroundColor };
-    });
-    // Opaque: what's under it (the photo's faded edge) can't change it.
-    expect(bg).toMatch(/^rgb\(/);
-    expect(contrast(color, bg)).toBeGreaterThanOrEqual(4.5);
-  });
-}
-
-test("phones: no hint where there is no live headset (the lite tier)", async ({ page }, info) => {
-  test.skip(info.project.name !== "mobile");
-  await page.goto("/?tier=lite");
-  await arrived(page);
-  await page.waitForTimeout(2500);
-  await expect(page.locator("[data-hud-hint]")).toBeHidden();
+  await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset", "drawn", { timeout: 20_000 });
+  await expect(page.locator("[data-hud-hint]")).toHaveCount(0);
+  await expect(page.locator("[data-hud]")).not.toContainText(/tap to play/i);
 });
 
 test("a short phone screen (390 × 664): the name, the lede and the XP bar all fit", async ({ page }, info) => {
@@ -908,15 +864,13 @@ test.describe("the headset", () => {
     expect(errors).toEqual([]);
   });
 
-  test("phones: a tap bursts the in-game headset open and takes the hint away", async ({ page }, info) => {
+  test("phones: a tap bursts the in-game headset open", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile");
     const errors = trackErrors(page);
     // The tap on its own: ?ghost=0 takes the ghost's lap out.
     await page.goto("/?tier=full&ghost=0");
     await arrived(page);
     await expect(page.locator("[data-hero-stage]")).toHaveAttribute("data-headset-warm", "", { timeout: 20_000 });
-    const hint = page.locator("[data-hud-hint]");
-    await expect(hint).toBeVisible();
     const bb = await page.locator("[data-hero-stage]").boundingBox();
     const clip = { x: bb.x + bb.width * 0.2, y: bb.y + bb.height * 0.2, width: bb.width * 0.6, height: bb.height * 0.3 };
     const crop = async () => {
@@ -927,7 +881,6 @@ test.describe("the headset", () => {
     await page.touchscreen.tap(bb.x + bb.width * 0.5, bb.y + bb.height * 0.36);
     await page.waitForTimeout(250);
     expect(changedPixels(before, await crop())).toBeGreaterThan(400);
-    await expect(hint).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -941,8 +894,7 @@ test.describe("the headset", () => {
       await expect(still).toBeVisible();
       await expect(still).toHaveCSS("opacity", "1");
       await expect(page.locator("[data-stage]")).toHaveCount(0);
-      // No canvas, so no trail to play with, and no hint saying so.
-      await expect(page.locator("[data-hud-hint]")).toBeHidden();
+      // No canvas, so no trail to play with.
       expect(errors).toEqual([]);
     });
   });

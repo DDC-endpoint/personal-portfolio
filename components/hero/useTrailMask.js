@@ -81,7 +81,6 @@ export default function useTrailMask({ stageRef, enabled }) {
     hold: { x: 0, y: 0, k: 0, t: 0 },
     ghost: { from: null, prev: null, t: 0 },
     tap: null,
-    hintHide: 0,
     active: false,
   });
 
@@ -141,14 +140,6 @@ export default function useTrailMask({ stageRef, enabled }) {
       const now = performance.now();
       const p = local(e);
       if (now - tap.t > TAP_MAX_MS || Math.hypot(p.x - tap.x, p.y - tap.y) > TAP_SLOP_PX) return;
-      // The hint has done its job: fade it, then take it out of the layout.
-      const hint = stage.closest("[data-hero]")?.querySelector("[data-hud-hint]");
-      if (hint && hint.style.display !== "none") {
-        hint.style.transition = `opacity ${FADE_S}s linear`;
-        hint.style.opacity = "0";
-        clearTimeout(s.hintHide);
-        s.hintHide = setTimeout(() => (hint.style.display = "none"), FADE_S * 1000);
-      }
       if (!ready()) return;
       push({ x: p.x, y: p.y, t: now, r: TAP.r0, r1: TAP.r1, life: TAP.lifeS });
       invalidate();
@@ -168,7 +159,6 @@ export default function useTrailMask({ stageRef, enabled }) {
       stage.removeEventListener("pointerdown", onDown);
       stage.removeEventListener("pointerup", onUp);
       stage.removeEventListener("pointercancel", onCancel);
-      clearTimeout(s.hintHide);
     };
   }, [mask, stageRef, invalidate]);
 

@@ -595,12 +595,6 @@ html:not(.js) .addr-caret { display: none; }
 html:not(.js) [style*="opacity:0"],
 html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform: none !important; }
 
-/* "Tap to play": only where there is no hover, motion is on and the stage
-   has a live headset (the scene sets data-headset): not on the lite tier,
-   without WebGL or without JS. components/hero/Hud.jsx */
-@media (hover: none) and (prefers-reduced-motion: no-preference) {
-  [data-hero-stage][data-headset] ~ [data-hud] [data-hud-hint] { display: block; }
-}
 
 /* ------------------------------------------------------------------ */
 /*  The hero (components/Hero.jsx, components/hero/Hud.jsx;            */
@@ -686,9 +680,6 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   .js [data-about-card]:not([data-landed]) { visibility: hidden; }
   .js [data-hero][data-exit="landed"] [data-hero-exit] { visibility: hidden; }
 }
-/* TAP TO PLAY, at the stage's bottom right, never outside the HUD's gutter. */
-[data-hud-hint] { top: calc(var(--stage-top) + var(--stage-h) - 36px); right: max(var(--hud-x), calc(50% - var(--stage-w) / 2 + 12px)); }
-@media (min-width: 64rem) { [data-hud-hint] { top: auto; bottom: 16px; } }
 
 /* The arrival's start states (components/hero/useHeroArrival.js), only with
    JS and motion allowed, until the hero's data-arrival is "done". Each is
@@ -701,7 +692,7 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   .js [data-hero]:not([data-arrival="done"], [data-handoff]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
   .js [data-hero]:not([data-arrival]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-bracket] { animation: hero-hold-bracket 15s step-end; }
-  .js [data-hero]:not([data-arrival="done"], [data-handoff]) :is([data-hud-decode], [data-hud-fade], [data-hud-hint]) { animation: hero-hold-fade 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"], [data-handoff]) :is([data-hud-decode], [data-hud-fade]) { animation: hero-hold-fade 15s step-end; }
   .js [data-hero]:not([data-arrival="done"]) [data-hud-fill] { animation: hero-hold-fill 15s step-end; }
 }
 @keyframes hero-hold-rise { from, to { transform: translateY(110%); } }

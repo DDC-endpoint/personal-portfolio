@@ -230,7 +230,7 @@ Modelled on Lando Norris's hero; the frame-by-frame analysis is in `research.md`
 **Phones**
 - **The ghost loop** runs on its own.
 - **Tapping the photo** fires a reveal burst at the tap point. Taps only, no drag, so vertical scrolling is never captured.
-- **A small HUD-style hint, "TAP TO PLAY",** sits in mono at the bottom right of the stage. It fades after the first tap (Damian).
+- ~~**A small HUD-style hint, "TAP TO PLAY",** sits in mono at the bottom right of the stage. It fades after the first tap (Damian).~~ **Dropped 2026-12-02 (Damian):** the ghost now laps the headset nonstop on phones, which already shows the photo is alive.
 - **Off-screen,** the loop stops.
 
 **Arrival** (after the curtain clears, on the existing `onReveal`)

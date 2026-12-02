@@ -144,7 +144,7 @@ export function useHeroArrival(ref) {
       //    its --xp (components/hero/Hud.jsx, the one place it's set).
       const [h0] = ARRIVAL.hud;
       handable = true;
-      for (const el of q("[data-hud-decode], [data-hud-fade], [data-hud-hint]")) run(el, [{ opacity: 0 }, { opacity: 1 }], [h0, h0 + FADE_S], "linear");
+      for (const el of q("[data-hud-decode], [data-hud-fade]")) run(el, [{ opacity: 0 }, { opacity: 1 }], [h0, h0 + FADE_S], "linear");
       handable = false;
       for (const el of q("[data-hud-fill]")) {
         const xp = getComputedStyle(el).getPropertyValue("--xp").trim() || "1";

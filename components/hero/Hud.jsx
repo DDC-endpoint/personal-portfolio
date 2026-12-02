@@ -12,11 +12,9 @@ import { HUD, STATUS } from "@/lib/site";
 //   - the "XP ▓▓▓░ LVL 2" bar, bottom left. LVL 2 is year two of the degree,
 //     said in its title and accessible name;
 //   - the hero's one lede line, bottom right (passed in: it's copy, painted
-//     from the first frame, never part of the arrival);
-//   - "TAP TO PLAY", at the stage's bottom right, only on phones (no hover)
-//     with motion on and a live headset (globals.css gates on the stage's
-//     data-headset). The trail (useTrailMask.js) hides it after the first
-//     tap, by its data-hud-hint.
+//     from the first frame, never part of the arrival).
+// The "TAP TO PLAY" hint is gone (Damian, 2026-12-02): on phones the ghost
+// laps the headset nonstop, which already shows the photo is alive.
 // Positions come from the hero's layout tokens (globals.css → "The hero"),
 // so the HUD and the stage never drift apart. The arrival
 // (components/hero/useHeroArrival.js) finds its parts by their data-hud-*
@@ -83,16 +81,6 @@ export default function Hud({ lede }) {
         </div>
         {lede}
       </div>
-
-      {/* An opaque chip (paper, a hairline rim): it sits over the photo's
-          faded edge, so its contrast can't depend on what's under it. */}
-      <p
-        data-hud-hint=""
-        aria-hidden="true"
-        className="absolute hidden rounded-full border border-ink-faint/40 bg-paper px-2.5 py-1"
-      >
-        Tap to play
-      </p>
     </div>
   );
 }
