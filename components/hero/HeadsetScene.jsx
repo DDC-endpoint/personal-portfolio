@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
 import { FINE_HOVER } from "@/lib/motion";
 import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
-import { buildHeadset, tokenRgb } from "./headsetMaterials";
+import { parkHeadset, takeHeadset, tokenRgb } from "./headsetMaterials";
 import useTrailMask from "./useTrailMask";
 
 // The hero's 3D headset (docs/v5/design.md § 6.1), drawn by the one Stage
@@ -72,16 +72,19 @@ export default function HeadsetScene({ stageRef, exit }) {
   const [flags] = useState(() => sceneFlags(window.location.search, process.env.NODE_ENV !== "production"));
   // The GPU-side build (buffers, the PMREM bake) happens in a commit, never
   // in render: a render React throws away would leak it. A layout effect, so
-  // the headset is in the scene before the View's first frame.
+  // the headset is in the scene before the View's first frame. Unmounting
+  // parks it rather than freeing it, and the next mount takes it back
+  // (headsetMaterials.js → takeHeadset), so a return to Home doesn't rebuild,
+  // rebake or recompile it.
   const [headset, setHeadset] = useState(null);
   // The trail's mask, ours to free (the headset frees only its own). Off in
   // the still's capture mode, and held full by the dev-only ?trail=1.
   const trail = useTrailMask({ stageRef, enabled: !flags.trail && !flags.still });
   useLayoutEffect(() => {
-    const built = buildHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
+    const built = takeHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
     clock.current.game = false;
     setHeadset(built);
-    return () => built.dispose();
+    return () => parkHeadset(built, gltf.scene, gl);
   }, [gltf, gl, invalidate, flags]);
   // The trail's texture arrives from an effect (useTrailMask), after the
   // first render: it's wired in without rebuilding the headset.

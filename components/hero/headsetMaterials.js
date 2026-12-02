@@ -202,12 +202,17 @@ function logoTextures(onChange, alive) {
 // Builds the headset from the loaded glTF scene; it allocates GPU resources,
 // so call it from an effect, never in render. `invalidate` asks the stage
 // for a frame (a texture that changes later). Returns { root, uniforms,
-// bounds, showGame, showBase, prewarm, dispose } (bounds: the visible parts'
-// Box3 in root's frame, for the ghost's route): showGame(on) shows or hides the
-// in-game layer (hidden while the trail is known to be empty, so it costs
-// nothing); showBase(on) the occluder and the wireframe (below);
-// prewarm(camera, scene) readies it ahead of its first show.
+// bounds, showGame, showBase, prewarm, dispose, reuse, trail } (bounds: the
+// visible parts' Box3 in root's frame, for the ghost's route): showGame(on)
+// shows or hides the in-game layer (hidden while the trail is known to be
+// empty, so it costs nothing); showBase(on) the occluder and the wireframe
+// (below); prewarm(camera, scene) readies it ahead of its first show;
+// reuse(invalidate) puts a kept build back as built, still warm (takeHeadset,
+// below).
 export function buildHeadset(source, gl, { invalidate, trail = false }) {
+  // Asked through `ask`, so a kept build (takeHeadset) reaches the scene
+  // it's in now.
+  let ask = invalidate;
   source.updateMatrixWorld(true);
   // Each part's geometry in the headset's own frame (the build bakes every
   // transform in, but a node matrix would be honoured).
@@ -315,7 +320,7 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     color: SHELL, roughness: 0.55, metalness: 0.15, envMapIntensity: 0.9, transparent: true, depthWrite: false,
   }));
   let disposed = false;
-  const logoMaps = logoTextures(invalidate, () => !disposed);
+  const logoMaps = logoTextures(() => ask(), () => !disposed);
   keep(logoMaps.map);
   keep(logoMaps.emissiveMap);
   // The logo discs stand 0.5 mm proud of the cups: pulled forward so they
@@ -392,6 +397,24 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     base.visible = on;
   };
 
+  // Back to how the build left it (bar the baked light and the compiled
+  // shaders, which are the point of keeping it): the uniforms the scene
+  // writes, the trail mask, and both layers' visibility.
+  const fresh = () => {
+    uniforms.uDraw.value = 0;
+    uniforms.uScan.value = -1;
+    uniforms.uTrail.value = mask;
+    uniforms.uStage.value.set(0, 0, 1, 1);
+    uniforms.uInk.value.set(90 / 255, 107 / 255, 130 / 255);
+    uniforms.uElectric.value.set(37 / 255, 99 / 255, 235 / 255);
+    showBase(true);
+    showGame(trail);
+  };
+  const reuse = (next) => {
+    ask = next;
+    fresh();
+  };
+
   const dispose = () => {
     disposed = true;
     for (const g of Object.values(parts)) g.dispose();
@@ -402,5 +425,49 @@ export function buildHeadset(source, gl, { invalidate, trail = false }) {
     mask.dispose();
   };
 
-  return { root, uniforms, bounds: box, showGame, showBase, prewarm, dispose };
+  return { root, uniforms, bounds: box, showGame, showBase, prewarm, dispose, reuse, trail };
+}
+
+// The build outlives the hero (perf round 3): returning to Home rebuilt it,
+// rebaking the light and recompiling the in-game shaders (a 72 ms stall at
+// 4× CPU, 223 ms on a mid-range phone, about a second after the page came
+// back). HeadsetScene parks its build on unmount and takes it back on the
+// next mount, so only the first visit builds and warms it.
+// One build is kept at most, for the renderer it was built on (the Stage's
+// one canvas, which outlives page changes) and from the same model. It's
+// disposed when that context is lost (the Stage drops to "lite" and
+// unmounts; R3F loses the context of a renderer it releases), when a
+// different build is parked, or if the context is already lost at parking.
+let parked = null;
+
+function unpark() {
+  const p = parked;
+  parked = null;
+  p?.off();
+  return p;
+}
+
+// The kept build if it fits this scene (back to its just-built state), else
+// a new one.
+export function takeHeadset(source, gl, { invalidate, trail = false }) {
+  const p = unpark();
+  if (p && p.gl === gl && p.source === source && p.build.trail === trail && !gl.getContext().isContextLost()) {
+    p.build.reuse(invalidate);
+    return p.build;
+  }
+  p?.build.dispose();
+  return buildHeadset(source, gl, { invalidate, trail });
+}
+
+// Keeps `build` for the next takeHeadset (any build kept before is freed).
+export function parkHeadset(build, source, gl) {
+  unpark()?.build.dispose();
+  if (gl.getContext().isContextLost()) return build.dispose();
+  const canvas = gl.domElement;
+  const onLost = () => {
+    if (parked?.build === build) unpark();
+    build.dispose();
+  };
+  canvas.addEventListener("webglcontextlost", onLost);
+  parked = { build, source, gl, off: () => canvas.removeEventListener("webglcontextlost", onLost) };
 }
