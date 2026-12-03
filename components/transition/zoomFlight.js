@@ -9,12 +9,17 @@ import { ZOOM_MS, coverBox, flightFrames, placeAt } from "@/lib/zoom";
 //
 // 1. launch (a card's click, or Back/Forward across a zoom): the shot is
 //    copied into a fixed overlay at its rectangle on screen (the same file the
-//    page already shows, so it's decoded), over the page it's leaving. The
-//    page navigates underneath, as the view transition's old snapshot did.
+//    page already shows), over the page it's leaving. The page navigates
+//    underneath, as the view transition's old snapshot did. The overlay's
+//    copy is decoded off the main thread (decoding="async" and img.decode(),
+//    started here, so it runs while the next page commits): until then it
+//    paints nothing over the same shot on the page it covers.
 // 2. arrive (ZoomLanding, in the commit that brings the next page in, before
 //    it paints): the shot it lands on is hidden (and the hero's frame cleared)
 //    so it never shows twice. The next frame reads its rectangle, once, and
-//    the overlay flies there: two Web Animations of transform alone.
+//    the overlay flies there: two Web Animations of transform alone. It
+//    waits for the overlay's decode first (in practice done during the
+//    commit), so it never moves a blank or half-decoded shot.
 // 3. land (the flight has finished, and the shot it lands on is decoded):
 //    the real shot shows and the overlay goes, in the same frame.
 //
@@ -29,6 +34,10 @@ const ARRIVE_MS = 6000; // a flight whose page never arrives is dropped
 // its card at once (or never: then the page simply changes).
 const FIND_FRAMES = { in: 60, out: 6 };
 const DECODE_MS = 300; // the longest a landing waits for its shot's decode
+// The longest the flight waits for the overlay's own decode; past it, the
+// overlay decodes as it paints (decoding="sync", the main thread's work), so
+// it still never shows blank.
+const OVERLAY_DECODE_MS = 300;
 
 let f = null; // the flight in progress
 let waiters = []; // afterZoom's
@@ -65,7 +74,7 @@ function image(src, avif) {
   const img = document.createElement("img");
   img.alt = "";
   img.draggable = false;
-  img.decoding = "sync";
+  img.decoding = "async";
   if (!avif) {
     img.src = src;
     return img;
@@ -97,14 +106,19 @@ export function launch({ slug, path, dir, el, rect, src, avif, hi }) {
   root.setAttribute("aria-hidden", "true");
   root.dataset.zoomFlight = slug;
   const wrap = document.createElement("div");
-  wrap.append(image(file, avif));
+  const shot = image(file, avif);
+  wrap.append(shot);
   root.append(wrap);
-  const fl = { slug, path, dir, from, r: aspectOf(img), root, wrap, target: null, frame: null, anims: [], state: "waiting", raf: 0 };
+  const fl = { slug, path, dir, from, r: aspectOf(img), root, wrap, shot: imgOf(shot), decoded: false, target: null, frame: null, anims: [], state: "waiting", raf: 0 };
   size(fl, from);
   place(fl, from);
   fl.timer = setTimeout(() => f === fl && cancel(), ARRIVE_MS);
   f = fl;
   document.body.append(root);
+  // Decoded off the main thread while the next page commits (a failed
+  // decode has nothing to wait for).
+  const settled = () => (fl.decoded = true);
+  fl.ready = fl.shot.decode().then(settled, settled);
   const hiFile = hi && new URL(hi, location.href).href;
   if (hiFile && hiFile !== new URL(file, location.href).href) {
     const sharp = new Image();
@@ -154,7 +168,14 @@ export function arrive(path) {
       }
       hide(fl, late);
     }
-    fly(fl);
+    if (fl.decoded) return fly(fl);
+    // The overlay's decode isn't in yet: wait for it (bounded), then fly.
+    fl.state = "decoding";
+    Promise.race([fl.ready, new Promise((r) => setTimeout(r, OVERLAY_DECODE_MS))]).then(() => {
+      if (f !== fl) return;
+      if (!fl.decoded) fl.shot.decoding = "sync";
+      fly(fl);
+    });
   };
   fl.raf = requestAnimationFrame(next);
 }
