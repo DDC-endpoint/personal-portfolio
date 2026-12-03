@@ -61,7 +61,14 @@ V5 reached `main` by PR #14 (2026-12-03). New work branches off `v5` (level with
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-03, evening): V5 launched (PR #14, merged and deployed 2026-12-03).**
+**Where it stopped (2026-12-03, night): post-launch fixes on `v5`, for a small PR to `main`.**
+- **Mosaic jitter (every case study):** on the first pass the drift started only once the reveal wipe had opened (the wipe's clip-path hid the frame from its IntersectionObserver), so the grid snapped ~33 px into place. `Mosaic.jsx` now observes the wipe (as `lib/eagerNear.js` does); a probe of the first pass shows the drift already running as the wipe opens, with no jumps. One ~65 ms frame as the wipe first opens remains (rendering, no script); not chased.
+- **Theme switch slower (Damian):** about 700 ms in all, every phase 1.7× (off 255, hold ≥100, on 340 ms; it was 150/60/200).
+- **Home share card:** `public/og.jpg` is the V5 hero (`scripts/capture-og.mjs`; it was the V3 ASCII portrait), served as `/og.jpg?v=5` so social caches refetch. `/services` keeps its card. The Person structured-data image is still the suit portrait (`public/hero/portrait.webp`), by the earlier decision.
+- Also live already (PR #14): the calendar's current-week fix, the daily contributions workflow, the Portfolio shots from V5, ai-studio's full shot set. `e2e/work.spec.js`'s two ai-studio tests are updated for it.
+- **Open:** the 9 `CONFIRM (Damian)` copy notes in `lib/caseStudies.js`; the Portfolio case study's About shot is weak (mostly the portrait).
+
+**Where it stopped before that (2026-12-03, evening): V5 launched (PR #14, merged and deployed 2026-12-03).**
 - The combined test pass ran (full record: [`perf-2026-12.md`](perf-2026-12.md) → "Final pass" and "Redmi re-check"). Lighthouse desktop 95-99 on every page; scrolling 59-60 desktop 4×, 56-60 on the Redmi; the CRT theme switch and the zooms faster than PROVE.
 - Fixed from it: Lens frame 06's asset hash (`f6dd3cb`), the Lens photos re-encoded and preloaded only near (`c1af652`), `data-near` under mask wipes (`78f1a65`), the zoom shot decoded off the main thread (`6441a67`).
 - **Accepted known limits (Damian):** the phone theme switch's restyle, and the phone deck zooms (Back → deck waits 611-679 ms; deck → case study 51-53 fps).

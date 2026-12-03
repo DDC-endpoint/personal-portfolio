@@ -1,5 +1,6 @@
-// Renders the share cards in og-cards.html to public/og.jpg and
-// public/og-services.jpg (lib/shareImages.js). Needs the spike server
+// Renders the /services share card in og-cards.html to
+// public/og-services.jpg (lib/shareImages.js). Home's card (public/og.jpg) is
+// the V5 hero since 2026-12-03: scripts/capture-og.mjs. Needs the spike server
 // (node docs/v3/spike/serve.cjs) on :3200. Run from the repo root:
 // node docs/v3/spike/og-cards.cjs
 const path = require("path");
@@ -9,7 +10,6 @@ const path = require("path");
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   const out = {
-    home: "public/og.jpg",
     services: "public/og-services.jpg",
   };
   for (const [card, file] of Object.entries(out)) {

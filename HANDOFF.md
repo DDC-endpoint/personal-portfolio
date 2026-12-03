@@ -398,7 +398,7 @@ lib/
                           (single source for motion values — import, never re-hardcode the ease)
 
 public/
-  og.jpg                — 1200×630 OG image (45KB JPEG)
+  og.jpg                — 1200×630 OG image (Home): the V5 hero, by scripts/capture-og.mjs (~59KB JPEG)
   photography/          — optimized 1600px-wide JPEGs for Lens.jsx (EXIF stripped)
 
 assets/
@@ -561,7 +561,7 @@ A 1:1 (2160×2160 at 2×) services poster lives at `posts/DDC-Services-Poster.pn
 
 ## Critical Design Rules — DO NOT RE-BREAK
 1. **Italic name clipping** — `overflow-hidden` on LINE-LEVEL divs (`pb-[0.04em]`), never on word spans
-2. **OG images** — static files in `public/` only: `public/og.jpg` (Home, `/privacy`) and `public/og-services.jpg`, wired through `lib/shareImages.js` (V3). No `opengraph-image` route or file in `app/` — a dynamic one caused 502 on nginx+PM2
+2. **OG images** — static files in `public/` only: `public/og.jpg` (Home, `/privacy`, `/portfolio`; the V5 hero since 2026-12-03, `scripts/capture-og.mjs`, served as `/og.jpg?v=5` so social caches refetch) and `public/og-services.jpg`, wired through `lib/shareImages.js`. No `opengraph-image` route or file in `app/` — a dynamic one caused 502 on nginx+PM2
 3. **"Available · 2026"** — (V3 rule; the nav pill and `Availability` component are retired in V5) the Contact section still shows the `AVAILABILITY` string, as plain text, never `<a>`
 4. **Mobile hamburger X** — y offset exactly `6` (not 7); lines use `gap-[5px]`
 5. **Footer** — option B (V3, Damian): three columns (© + trading name · tagline + Home/Services/Privacy links · version) read left, centre, right on desktop and are all centred on phones. Supersedes the old `text-right` at all sizes
