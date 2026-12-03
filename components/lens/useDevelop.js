@@ -162,6 +162,22 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
     // the screen's density picked, and a crop in those units lands off the
     // photo. The downscale happens in createImageBitmap, so the main thread
     // only ever reads a cols × rows bitmap.
+    //
+    // The file is decoded off the main thread: createImageBitmap(img) decodes
+    // it on the main thread (54-57 ms a shutter on a mid-range phone, for an
+    // image the page already decodes on a raster worker to show it), where
+    // the same file, read back from the HTTP cache as a Blob, decodes on a
+    // worker. Same decoder, same pixels: the print is unchanged. If the file
+    // can't be read back, the <img> itself is decoded, as before.
+    async function decodeFile() {
+      try {
+        const res = await fetch(img.currentSrc, { cache: "force-cache" });
+        if (res.ok) return await createImageBitmap(await res.blob());
+      } catch {
+        // read back below
+      }
+      return createImageBitmap(img);
+    }
     async function sample() {
       if (failed || !W || !H || !img.complete || !img.naturalWidth) return;
       const run = ++sampleRun;
@@ -169,7 +185,7 @@ export function useDevelop({ rootRef, canvasRef, imgRef, driveRef = null }) {
       const { cols: c, rows: r } = dotGrid(W, H, CELL);
       let full, bitmap;
       try {
-        full = await createImageBitmap(img);
+        full = await decodeFile();
         const nw = full.width, nh = full.height;
         const scale = Math.max(W / nw, H / nh);
         const sw = W / scale, sh = H / scale;

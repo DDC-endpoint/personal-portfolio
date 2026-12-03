@@ -1,6 +1,6 @@
 "use client";
 import Photo from "../Photo";
-import { PHOTO_SIZES } from "@/lib/photos";
+import { PHOTO_MIN, PHOTO_SIZES } from "@/lib/photos";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FRAMES } from "@/lib/lens";
@@ -158,6 +158,7 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
           alt={`${f.caption}, ${f.month}`}
           draggable={false}
           sizes={PHOTO_SIZES.viewer}
+          min={PHOTO_MIN.viewer}
           className="object-contain"
         />
       </div>

@@ -1,6 +1,6 @@
 "use client";
 import Photo from "../Photo";
-import { PHOTO_SIZES, warmPhoto } from "@/lib/photos";
+import { PHOTO_MIN, PHOTO_SIZES, warmPhoto } from "@/lib/photos";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDevelop } from "./useDevelop";
 import { FRAMES } from "@/lib/lens";
@@ -45,6 +45,12 @@ const PIN = `${pinSvh(COUNT)}svh`;
 // it at 60%), and on phones at most 76% of the width.
 const PHOTO_STYLE = { width: `min(76vw, calc(${VIEWFINDER.photoShare * 100}svh * 0.75))` };
 const SIZES = PHOTO_SIZES.viewfinder;
+const MIN_W = PHOTO_MIN.viewfinder;
+// The photos start loading (the shown one, the warmed ones and the rest for
+// the cache) once the track is within a viewport of the screen: the distance
+// lib/eagerNear.js gives a below-the-fold image, and above it too, as the pin
+// can be come back to from below. Never at the top of the page.
+const NEAR = "100% 100% 100% 100%";
 const CLOSE_EASE = "cubic-bezier(.55,0,1,.45)";
 const OPEN_EASE = "cubic-bezier(0,.55,.45,1)";
 // The arrow keys' steps scroll the pin there over this long (Lenis).
@@ -80,7 +86,7 @@ export default function Viewfinder({ onOpen, restoring }) {
   const phone = useSyncExternalStore(onWide, isPhone, () => false);
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
-  // The other photos load once the track is within two screens, so each
+  // The photos load once the track is within a viewport (NEAR), so each
   // shutter click finds its photo in the cache.
   const [near, setNear] = useState(false);
   // What the live region announces: set when the shown frame changes.
@@ -235,13 +241,15 @@ export default function Viewfinder({ onOpen, restoring }) {
     if (ctl.current.shown === shown) api.current?.committed();
   }, [shown]);
 
-  // The frame after the one shown is fetched and decoded in the background
-  // (and the one before it wherever the visitor can step back: not on phones,
-  // whose pill and tap only go on), so the next click swaps from the cache.
+  // Once near, the frame after the one shown is fetched and decoded in the
+  // background (and the one before it wherever the visitor can step back: not
+  // on phones, whose pill and tap only go on), so the next click swaps from
+  // the cache.
   useEffect(() => {
-    warmPhoto(FRAMES[(shown + 1) % COUNT].src, SIZES);
-    if (!isPhone()) warmPhoto(FRAMES[(shown - 1 + COUNT) % COUNT].src, SIZES);
-  }, [shown]);
+    if (!near) return;
+    warmPhoto(FRAMES[(shown + 1) % COUNT].src, SIZES, MIN_W);
+    if (!isPhone()) warmPhoto(FRAMES[(shown - 1 + COUNT) % COUNT].src, SIZES, MIN_W);
+  }, [shown, near]);
 
   // Announced politely (the focused button's label changes, but the caption
   // is aria-hidden). Not on the first frame.
@@ -267,7 +275,7 @@ export default function Viewfinder({ onOpen, restoring }) {
 
   useEffect(() => {
     if (near) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "200% 0px 200% 0px" });
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: NEAR });
     io.observe(trackRef.current);
     return () => io.disconnect();
   }, [near]);
@@ -472,7 +480,7 @@ export default function Viewfinder({ onOpen, restoring }) {
             >
               <span data-photo="" className="absolute inset-0 overflow-hidden">
                 <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 h-full w-full" />
-                <Photo ref={imgRef} src={f.src} alt={`${f.caption}, ${f.month}`} sizes={SIZES} draggable={false} className="object-cover" />
+                <Photo ref={imgRef} src={f.src} alt={`${f.caption}, ${f.month}`} sizes={SIZES} min={MIN_W} loading={near ? "eager" : "lazy"} draggable={false} className="object-cover" />
               </span>
               {/* The shutter's two blades, meeting in the middle. */}
               <span ref={shutterRef} data-shutter="" aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -535,7 +543,7 @@ export default function Viewfinder({ onOpen, restoring }) {
       {near && (
         <div hidden aria-hidden="true">
           {FRAMES.map((x) => (
-            <Photo key={x.n} src={x.src} alt="" sizes={SIZES} loading="eager" />
+            <Photo key={x.n} src={x.src} alt="" sizes={SIZES} min={MIN_W} loading="eager" />
           ))}
         </div>
       )}

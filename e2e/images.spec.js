@@ -147,7 +147,7 @@ test("the Lens photos are sized AVIF/WebP copies, not /_next/image", async ({ pa
   await expect(page.locator("#lens")).toHaveAttribute("data-lens-mode", "viewfinder");
   await page.locator("#lens").scrollIntoViewIfNeeded();
   const img = page.locator("#lens [data-viewfinder] [data-photo] img").first();
-  await expect.poll(() => img.evaluate((i) => i.currentSrc)).toMatch(/\/photography\/sized\/[0-9a-f]{8}-\d+\.(avif|webp)$/);
+  await expect.poll(() => img.evaluate((i) => i.currentSrc)).toMatch(/\/photography\/sized\/[0-9a-f]{8}-[0-9a-f]{6}-\d+\.(avif|webp)$/);
   expect(await img.evaluate((i) => i.parentElement.tagName)).toBe("PICTURE");
   await expect.poll(() => urls.length).toBeGreaterThan(0);
   expect(urls.filter((u) => /_next\/image/.test(u))).toEqual([]);
