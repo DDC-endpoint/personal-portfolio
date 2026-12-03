@@ -271,7 +271,7 @@ test("a double click inside the switch-off lands back on the same theme, with on
   await settle(page);
   await record(page);
   const btn = await toggle(page);
-  // Both clicks in one task, so the second surely lands inside the 150 ms off.
+  // Both clicks in one task, so the second surely lands inside the 255 ms off.
   await btn.evaluate((b) => {
     b.click();
     b.click();

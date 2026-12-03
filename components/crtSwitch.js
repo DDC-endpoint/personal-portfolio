@@ -1,13 +1,13 @@
 // The CRT channel change (ThemeToggle): the theme switch. A fixed overlay
 // above everything plays a CRT switch-off, the theme flips while the screen is
 // covered by static, and the switch-on reveals the new theme.
-//   off (150 ms): two tube-dark bars close from the top and bottom onto a
+//   off (255 ms): two tube-dark bars close from the top and bottom onto a
 //     bright line at the centre, while a white wash flattens the band still
 //     showing; the static fades in over the line.
 //   covered: the static (a noise canvas drawn once, jittered by transform)
 //     holds while `dark` flips under it, for at least HOLD_MS and until two
 //     frames have rendered the new theme. The theme observers run here.
-//   on (200 ms): the static gives way to the bright line, and the bars open
+//   on (340 ms): the static gives way to the bright line, and the bars open
 //     back out onto the new theme.
 // Every animation is a WAAPI transform/opacity animation on the overlay's own
 // layers, so the compositor runs it: the page itself is never animated or
@@ -23,9 +23,11 @@
 
 export const THEME_APPLIED = "ddc:theme-applied";
 
-const OFF_MS = 150;
-const HOLD_MS = 60;
-const ON_MS = 200;
+// About 700 ms in all (Damian, 2026-12-03: "a little slower"; it was
+// 150/60/200, ~410 ms): each phase 1.7x, so the rhythm is unchanged.
+const OFF_MS = 255;
+const HOLD_MS = 100;
+const ON_MS = 340;
 const PAD = 64; // the noise canvas overhangs the screen by this, for its jitter
 const TUBE = "#020a1c";
 const GLOW = "#3b82f6";
