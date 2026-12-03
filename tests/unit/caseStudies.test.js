@@ -49,10 +49,10 @@ test("every project's mosaic pages resolve; a self project's against the site", 
   expect(pageUrl(href("aloys-travels"), "/tours/")).toBe("https://aloys-travels.com/tours/");
 });
 
-test("ai-studio sits behind a login: no mosaic and no phone shot", () => {
-  expect(caseStudyFor("ai-studio")).toMatchObject({ pages: [], phone: false });
-  expect(shotsFor("ai-studio").phone).toBeNull();
-  expect(shotsFor("ai-studio").mosaic).toEqual([]);
+test("ai-studio, shot by hand behind its login: four pages and a phone shot", () => {
+  expect(caseStudyFor("ai-studio")).toMatchObject({ phone: true });
+  expect(shotsFor("ai-studio").phone).toBe("/projects/ai-studio/phone.webp");
+  expect(shotsFor("ai-studio").mosaic).toEqual([1, 2, 3, 4].map((i) => `/projects/ai-studio/page-${i}.webp`));
 });
 
 test("more projects: the next two in PROJECTS order, wrapping round", () => {

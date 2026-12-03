@@ -12,7 +12,8 @@
 // case study asks for one) and page-<n>.webp (1440×900 of each path in
 // CASE_STUDIES[slug].pages, resolved by pageUrl). A path with a #anchor is
 // scrolled so that element sits at the top of the viewport. ai-studio sits
-// behind a login and is skipped. The "portfolio" project is shot from the
+// behind a login and is skipped: its shots are taken by hand from a
+// logged-in browser (lib/caseStudies.js). The "portfolio" project is shot from the
 // live https://damiandc.com, not local dev.
 //
 // After any capture, run `npm run optimize-shots`: it makes the shots' sized
@@ -34,12 +35,23 @@
 
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { copyFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { PROJECTS } from "../lib/projects.js";
 import { CASE_STUDIES, pageUrl } from "../lib/caseStudies.js";
 
 const OUT = "public/projects";
-const LOCAL = "http://localhost:4224/";
+const LOCAL = "http://localhost:4224/?tier=full"; // the 3D hero, as a desktop sees it
+
+// CAPTURE_SELF=http://localhost:4224 shoots the "portfolio" project's
+// --all-shots from that origin instead of the live site (a redesign not yet
+// on main), with ?tier=full so the hero shows its 3D headset.
+const SELF = process.env.CAPTURE_SELF;
+const urlFor = (p, path) => {
+  if (!(p.self && SELF)) return pageUrl(p.href, path);
+  const u = new URL(path || "/", SELF);
+  u.searchParams.set("tier", "full");
+  return u.href;
+};
 
 // Per-site preparation before the shot.
 const PREP = {
@@ -125,7 +137,7 @@ const shootAll = async (p) => {
   const dir = `${OUT}/${p.slug}`;
   await mkdir(dir, { recursive: true });
   const c = CASE_STUDIES[p.slug];
-  const home = pageUrl(p.href, "");
+  const home = urlFor(p, "");
   const goto = async (page, url) => {
     await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
     await settle(page, p.slug);
@@ -162,7 +174,7 @@ const shootAll = async (p) => {
   await PREP[p.slug]?.(page);
   await save(page, `${dir}/hero.webp`);
   for (const [i, path] of (c.pages ?? []).entries()) {
-    await goto(page, pageUrl(p.href, path));
+    await goto(page, urlFor(p, path));
     await save(page, `${dir}/page-${i + 1}.webp`);
   }
   await page.close();
@@ -186,10 +198,7 @@ try {
   for (const p of targets) {
     if (allShots) {
       if (p.slug === "ai-studio") {
-        // Behind a login: its one shot is the card's.
-        await mkdir(`${OUT}/ai-studio`, { recursive: true });
-        await copyFile(`${OUT}/ai-studio.webp`, `${OUT}/ai-studio/hero.webp`);
-        console.log("ai-studio/hero.webp  copied from ai-studio.webp");
+        console.log("ai-studio  skipped: behind a login, shot by hand");
         continue;
       }
       await shootAll(p);
