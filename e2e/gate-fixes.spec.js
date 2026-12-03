@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { showLensFrame } from "./helpers";
 
 // Damian's last Phase 5 gate fixes: privacy links underline their words only,
 // closing the Lens viewer never moves the page, and the electric cards'
@@ -21,47 +22,46 @@ test("privacy: each link at the end is as wide as its words, not the column", as
   }
 });
 
+// The Lens viewer tests open it from the viewfinder (round 2, Q5), which
+// shows one frame at a time: a photo the Viewer was stepped on to isn't on
+// the page, so closing on it fades out where it is.
 test.describe("the Lens viewer", () => {
-  const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
+  const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
   const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
 
-  test("closing on a photo whose tile is off-screen leaves the page where it was", async ({ page }, info) => {
+  test("closing on a photo the viewfinder isn't showing leaves the page where it was", async ({ page }, info) => {
     desktopOnly(info);
-    await page.goto("/");
+    await page.goto("/?tier=lite");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-    // Scroll frame 01's tile just above the screen, open a tile still on
-    // screen, then step round to frame 01.
-    await expect(frame(page, "01")).toHaveAttribute("data-develop", /.+/);
-    await frame(page, "01").evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom + 10));
+    // Open frame 03 in the viewfinder, then step back round to frame 10.
+    await showLensFrame(page, "03");
+    await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
     await page.waitForTimeout(400);
-    expect(await frame(page, "01").evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(0);
-    const low = await page.evaluate(() => {
-      for (const el of document.querySelectorAll("[data-frame]")) {
-        const r = el.getBoundingClientRect();
-        if (r.top >= 0 && r.bottom <= innerHeight) return el.dataset.frame;
-      }
-    });
-    expect(low).toBeTruthy();
-    await frame(page, low).click();
+    await expect(frame(page, "10")).toHaveCount(0);
+    await frame(page, "03").click();
     await expect(dialog(page)).toBeVisible();
     await page.waitForTimeout(500);
     const caption = dialog(page).locator("[data-viewer-caption]");
-    for (let i = 0; i < 10 && !(await caption.innerText()).includes("FRAME 01"); i++) await page.keyboard.press("ArrowRight");
-    await expect(caption).toContainText("FRAME 01");
+    for (let i = 0; i < 10 && !(await caption.innerText()).includes("FRAME 10"); i++) await page.keyboard.press("ArrowLeft");
+    await expect(caption).toContainText("FRAME 10");
     const y = await page.evaluate(() => scrollY);
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
     await page.waitForTimeout(300);
     expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
-    // Focus is back on that frame's tile, without scrolling to it.
-    expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("01");
+    // Focus is back on the viewfinder, still on the frame it showed.
+    expect(await page.evaluate(() => document.activeElement?.dataset.frame)).toBe("03");
   });
 });
+
+// Phones don't open the Viewer from the viewfinder: a tap on its photo steps
+// the frames (Damian, 2026-12-02; lens.spec.js). The phone Viewer tests below
+// open it from the still strip, under reduced motion.
 
 test.describe("the electric cards' buttons", () => {
   const bg = (loc) => loc.evaluate((a) => getComputedStyle(a).backgroundColor);
 
-  for (const [path, card] of [["/", "#contact"], ["/services", "#start"]]) {
+  for (const [path, card] of [["/services", "#start"]]) {
     test(`${path}: both buttons change colour on hover and on keyboard focus`, async ({ page }, info) => {
       desktopOnly(info);
       await page.goto(path);
@@ -115,30 +115,38 @@ test("privacy: the Google links' arrows nudge up and right on hover", async ({ p
   }
 });
 
-test("the hero lede is a little wider, and never runs into the portrait", async ({ page }, info) => {
+// V5 (plan Task 12): the lede sits in the HUD's bottom-right corner, beside
+// the bottom-anchored photo; it must clear the photo wherever the one-row
+// desktop layout applies.
+test("the hero lede never runs into the photo", async ({ page }, info) => {
   desktopOnly(info);
   for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-    const { lede, portrait } = await page.evaluate(() => ({
-      lede: document.querySelector("#top p").getBoundingClientRect().toJSON(),
-      portrait: document.querySelector("[data-portrait]").getBoundingClientRect().toJSON(),
+    const { lede, photo } = await page.evaluate(() => ({
+      lede: document.querySelector("[data-hero-lede]").getBoundingClientRect().toJSON(),
+      photo: document.querySelector("[data-hero-photo]").getBoundingClientRect().toJSON(),
     }));
-    if (width === 1440) expect(lede.width).toBeGreaterThan(500);
-    expect(lede.right).toBeLessThan(portrait.left - 24);
+    expect(lede.height, `${width}: one line`).toBeLessThan(30);
+    expect(lede.left, `${width}`).toBeGreaterThan(photo.right + 12);
   }
 });
 
 const mobileOnly = (info) => test.skip(info.project.name !== "mobile", "phone");
 
+// Phones open the Viewer from the still strip (reduced motion): the
+// viewfinder's photo steps the frames there.
+const viewerFromStrip = (page, info) => info.project.name === "mobile" && page.emulateMedia({ reducedMotion: "reduce" });
+
 test("phones: the viewer's arrows sit at the bottom of the screen, clear of the photo", async ({ page }, info) => {
   mobileOnly(info);
-  await page.goto("/");
+  await viewerFromStrip(page, info);
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  const tile = page.locator('[data-frame="03"]');
+  const tile = page.locator('#lens [data-frame="03"]');
+  await showLensFrame(page, "03");
   await expect(tile).toHaveAttribute("data-develop", /.+/);
-  await tile.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await tile.click();
   const dialog = page.getByRole("dialog", { name: "Photo viewer" });
@@ -164,11 +172,11 @@ test("phones: the viewer's arrows sit at the bottom of the screen, clear of the 
 
 test("desktop: the viewer's arrows stay beside the photo", async ({ page }, info) => {
   desktopOnly(info);
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  const tile = page.locator('[data-frame="03"]');
+  const tile = page.locator('#lens [data-frame="03"]');
+  await showLensFrame(page, "03");
   await expect(tile).toHaveAttribute("data-develop", /.+/);
-  await tile.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await tile.click();
   const dialog = page.getByRole("dialog", { name: "Photo viewer" });
@@ -200,16 +208,17 @@ test("phones: while the year strip is pinned, nothing shows through behind the h
   expect(cover.bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
   expect(cover.height).toBeGreaterThanOrEqual(cover.stripTop);
   // Scrolled past the Timeline: unpinned again.
-  await page.locator("#resume").scrollIntoViewIfNeeded();
+  await page.locator("#lens").scrollIntoViewIfNeeded();
   await expect(strip).not.toHaveAttribute("data-stuck");
 });
 
 test("the viewer's caption is two lines: the frame and month, then the title", async ({ page }, info) => {
-  await page.goto("/");
+  await viewerFromStrip(page, info);
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  const tile = page.locator('[data-frame="03"]');
+  const tile = page.locator('#lens [data-frame="03"]');
+  await showLensFrame(page, "03");
   await expect(tile).toHaveAttribute("data-develop", /.+/);
-  await tile.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   await tile.click();
   const caption = page.getByRole("dialog", { name: "Photo viewer" }).locator("[data-viewer-caption]");

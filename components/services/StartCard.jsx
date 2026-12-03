@@ -8,12 +8,11 @@ import { EMAIL, WHATSAPP_LINK } from "@/lib/site";
 import { CONTACT } from "@/lib/contact";
 import { START_TEXT } from "@/lib/services";
 
-// /services § 05 Start a project: the growing electric card from Home's
-// Contact (useGrowCard). The label stays above the card. Like Contact, the
-// card is #2563EB in both themes, and its "ivory" text is text-ivory in light
+// /services § 05 Start a project: the growing electric card
+// (useGrowCard). The label stays above the card. The card is #2563EB in both themes, and its "ivory" text is text-ivory in light
 // mode and text-ink in dark mode, because the ivory token turns navy there.
 // The Isometric Board in ivory glass sits beside the text (above it on
-// phones), as on Home's Contact (Damian, Phase 6 gate).
+// phones) (Damian, Phase 6 gate).
 export default function StartCard() {
   const cardRef = useRef(null);
   const contentRef = useRef(null);

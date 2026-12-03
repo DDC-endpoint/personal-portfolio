@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { showLensFrame } from "./helpers";
 
 // The Lens viewer's backdrop follows the theme (frosted ivory in light mode,
 // frosted navy in dark), and opening it never shifts the page (Damian, Phase 5
@@ -7,20 +8,21 @@ import { test, expect } from "@playwright/test";
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "desktop has a classic scrollbar"));
 
-const frame = (page, n) => page.locator(`[data-frame="${n}"]`);
+const frame = (page, n) => page.locator(`#lens [data-frame="${n}"]`);
 const dialog = (page) => page.getByRole("dialog", { name: "Photo viewer" });
+// Opened from the Lens's viewfinder (round 2, Q5).
 
 // Where the page's content and the fixed header's right-hand controls sit.
 const measure = () => ({
-  tile: document.querySelector('[data-frame="04"]').getBoundingClientRect().left,
+  shot: document.querySelector("#lens [data-viewfinder]").getBoundingClientRect().left,
   header: document.querySelector("header > div").lastElementChild.getBoundingClientRect().right,
 });
 
 async function openViewer(page) {
-  await page.goto("/");
+  await page.goto("/?tier=lite");
   await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
+  await showLensFrame(page, "03");
   await expect(frame(page, "03")).toHaveAttribute("data-develop", /.+/);
-  await frame(page, "03").scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const before = await page.evaluate(measure);
   await frame(page, "03").click();
@@ -55,13 +57,14 @@ test("dark mode: a frosted navy backdrop", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await openViewer(page);
   const b = await backdrop(page);
-  expect(near(b.colour, [11, 31, 58, 0.8]), `got ${b.colour}`).toBe(true);
+  // The dark theme's background, #06142A (revisions R1).
+  expect(near(b.colour, [6, 20, 42, 0.8]), `got ${b.colour}`).toBe(true);
   expect(b.filter).toContain("blur");
 });
 
 test("opening it never shifts the page", async ({ page }) => {
   const before = await openViewer(page);
   const after = await page.evaluate(measure);
-  expect(after.tile).toBe(before.tile);
+  expect(after.shot).toBe(before.shot);
   expect(after.header).toBe(before.header);
 });

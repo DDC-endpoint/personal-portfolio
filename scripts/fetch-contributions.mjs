@@ -1,6 +1,7 @@
 // Snapshots the GitHub contribution calendar for § 03's skyline into
-// lib/contributions.json. Run `npm run contributions` before a deploy to
-// refresh it; the site itself never calls GitHub.
+// lib/contributions.json. .github/workflows/contributions.yml runs it daily and
+// deploys; `npm run contributions` runs it by hand. The site itself never
+// calls GitHub.
 //
 // Needs a GitHub token to call the GraphQL API (any token works, no scopes):
 // GITHUB_TOKEN from the environment, else the gh CLI's (`gh auth token`).

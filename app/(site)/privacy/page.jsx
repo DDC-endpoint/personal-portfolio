@@ -1,7 +1,8 @@
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
-import EagerReveal from "@/components/EagerReveal";
+import WipeLines from "@/components/WipeLines";
+import { DecodeLabel } from "@/components/Scramble";
 import { EMAIL } from "@/lib/site";
 import { SHARE } from "@/lib/shareImages";
 
@@ -80,21 +81,23 @@ export default function PrivacyPage() {
         <section className="px-6 md:px-10 pt-40 md:pt-56 pb-24 md:pb-36">
           <div className="grid grid-cols-12 gap-6">
             <div className="col-span-12 md:col-span-3">
-              <div className="section-label">Privacy</div>
+              <DecodeLabel className="section-label">Privacy</DecodeLabel>
               <div className="mt-3 font-mono text-[11px] uppercase tracking-[0.18em] text-ink-faint">Updated {UPDATED}</div>
             </div>
             <div className="col-span-12 md:col-span-9 md:col-start-4 max-w-2xl">
-              {/* Rises as the curtain clears; the lede below is the LCP element. */}
-              <EagerReveal as="h1" y={24} className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
+              {/* Wipes in as the curtain clears; the lede below is the LCP element. */}
+              <WipeLines as="h1" className="font-display text-5xl md:text-7xl leading-[0.95] tracking-tight text-ink">
                 Privacy
-              </EagerReveal>
+              </WipeLines>
               <p className="mt-6 text-lg md:text-xl leading-relaxed text-ink-soft">
                 What this site collects, why, and how to have it removed. In short: visit statistics, and whatever
                 you choose to send me.
               </p>
               {SECTIONS.map((s) => (
                 <div key={s.title} className="mt-12 border-t border-rule pt-8">
-                  <h2 className="font-display text-2xl md:text-3xl text-ink">{s.title}</h2>
+                  <WipeLines as="h2" className="font-display text-2xl md:text-3xl text-ink">
+                    {s.title}
+                  </WipeLines>
                   {s.body.map((p) => (
                     <p key={p} className="mt-4 text-base md:text-lg leading-relaxed text-ink-soft">
                       {p}
@@ -122,8 +125,8 @@ export default function PrivacyPage() {
             </div>
           </div>
         </section>
-        <Footer />
       </main>
+      <Footer />
     </>
   );
 }

@@ -13,6 +13,10 @@ import {
 // is a snapshot in lib/contributions.json (`npm run contributions` refreshes
 // it); the numbers are lib/contribCalendar.js.
 //
+// Each week is a column element that carries the transition (53 of them, not
+// 371 cells: per-cell transitions cost ~10 fps at 4x CPU throttle), so a
+// column's cells grow and fade together.
+//
 // When the grid is 40% in view the week columns fade and grow in, left to
 // right, and the total counts up with them (data-shown flips once; the rest
 // is CSS). On hover-capable screens a tooltip names the day under the
@@ -27,6 +31,7 @@ const DATA = layout(snapshot);
 const STATS = stats(snapshot);
 const MONTHS = monthLabels(snapshot.start, DATA.weeks);
 const LEVELS = DATA.days.map((d) => level(d.count, DATA.max));
+const WEEKS = Array.from({ length: DATA.weeks }, (_, w) => DATA.days.filter((d) => d.week === w));
 const TODAY = DATA.days.length - 1;
 const COLS = { gridTemplateColumns: `repeat(${DATA.weeks}, minmax(0, 1fr))` };
 const fmt = (n) => n.toLocaleString("en-US");
@@ -188,25 +193,33 @@ export default function Contributions() {
             data-contrib-grid
             onPointerOver={onOver}
             onPointerLeave={() => setTipOpen(false)}
-            className="grid grid-rows-7 gap-[3px] md:gap-1"
+            className="grid gap-x-[3px] md:gap-x-1"
             style={COLS}
           >
-            {DATA.days.map((d) => (
-              <span
-                key={d.i}
-                data-day={d.i}
-                data-level={LEVELS[d.i]}
-                data-today={d.i === TODAY ? "" : undefined}
+            {WEEKS.map((days, w) => (
+              <div
+                key={w}
+                data-week={w}
                 style={{
-                  gridColumn: d.week + 1,
-                  gridRow: d.dow + 1,
+                  gridColumn: w + 1,
                   transitionDuration: `${CAL.DUR}ms`,
-                  transitionDelay: `${weekDelay(d.week, DATA.weeks)}ms`,
+                  transitionDelay: `${weekDelay(w, DATA.weeks)}ms`,
                 }}
-                className={`aspect-square rounded-[3px] transition-[opacity,scale] ease-[cubic-bezier(0.33,1,0.68,1)] js:motion-safe:group-data-[shown=false]/cal:scale-50 js:motion-safe:group-data-[shown=false]/cal:opacity-0 can-hover:hover:outline can-hover:hover:outline-2 can-hover:hover:outline-offset-1 can-hover:hover:outline-ink ${FILL[LEVELS[d.i]]} ${
-                  d.i === TODAY ? "outline outline-2 outline-offset-1 outline-electric" : ""
-                }`}
-              />
+                className="grid grid-rows-[repeat(7,auto)] content-start gap-[3px] transition-[opacity,scale] ease-[cubic-bezier(0.33,1,0.68,1)] md:gap-1 js:motion-safe:group-data-[shown=false]/cal:scale-50 js:motion-safe:group-data-[shown=false]/cal:opacity-0"
+              >
+                {days.map((d) => (
+                  <span
+                    key={d.i}
+                    data-day={d.i}
+                    data-level={LEVELS[d.i]}
+                    data-today={d.i === TODAY ? "" : undefined}
+                    style={{ gridRow: d.dow + 1 }}
+                    className={`aspect-square w-full min-w-0 rounded-[3px] can-hover:hover:outline can-hover:hover:outline-2 can-hover:hover:outline-offset-1 can-hover:hover:outline-ink ${FILL[LEVELS[d.i]]} ${
+                      d.i === TODAY ? "outline outline-2 outline-offset-1 outline-electric" : ""
+                    }`}
+                  />
+                ))}
+              </div>
             ))}
           </div>
         </div>

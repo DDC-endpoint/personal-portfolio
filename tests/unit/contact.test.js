@@ -1,13 +1,9 @@
-import { CONTACT, growInset, colomboClock, growProgress } from "@/lib/contact";
+import { CONTACT, growInset, growProgress, cvRequestHref } from "@/lib/contact";
 
 const box = { W: 1000, H: 500, tile: 96 };
 
-test("copy", () => {
-  expect(CONTACT).toEqual({
-    headline: ["Got something in ", "mind", "?"],
-    body: "Need a website? I design and build them for businesses and creatives, and many go live within a couple of days. Internships, collaborations and good ideas are welcome too. Pick whichever channel suits you.",
-    tile: 96,
-  });
+test("the tile is a 96px square", () => {
+  expect(CONTACT).toEqual({ tile: 96 });
 });
 
 test("the card starts as a tile in the top-left corner", () => {
@@ -34,11 +30,6 @@ test("growth eases and only shrinks the insets", () => {
   }
 });
 
-test("Colombo clock is 24-hour local time", () => {
-  expect(colomboClock(new Date("2026-10-27T00:00:00Z"))).toBe("Colombo · 05:30");
-  expect(colomboClock(new Date("2026-10-27T13:05:00Z"))).toBe("Colombo · 18:35");
-});
-
 test("growth spans from the card entering to its top reaching 25%", () => {
   const g = { cardTop: 3000, vh: 1000, maxScroll: 9000 };
   expect(growProgress(3000 - 950, g)).toBe(0);
@@ -59,4 +50,10 @@ test("growth always completes by the bottom of the page", () => {
 
 test("a card that is in view at the very top is already grown", () => {
   expect(growProgress(0, { cardTop: 400, vh: 1000, maxScroll: 0 })).toBe(1);
+});
+
+test("cvRequestHref is a mailto to the site email with the CV subject", () => {
+  const href = cvRequestHref();
+  expect(href.startsWith("mailto:hello@damiandc.com")).toBe(true);
+  expect(href).toBe(`mailto:hello@damiandc.com?subject=${encodeURIComponent("CV request — damiandc.com")}`);
 });

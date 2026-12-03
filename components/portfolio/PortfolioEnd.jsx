@@ -6,7 +6,7 @@ import { END_CARD } from "@/lib/projects";
 
 // /portfolio's last card: a wide empty window whose address bar types
 // "your-site.com" as it comes into view, "Your project next." and a link to
-// Contact on Home.
+// the footer.
 
 export default function PortfolioEnd() {
   const rootRef = useRef(null);
@@ -48,7 +48,7 @@ export default function PortfolioEnd() {
       <div className="grid justify-items-center gap-[22px] px-[6vw] py-[9vh] text-center">
         <h2 className="font-display text-[clamp(44px,6vw,6rem)] italic leading-[0.95] text-ink">{END_CARD.line}</h2>
         <a
-          href={`/${END_CARD.href}`}
+          href={END_CARD.href}
           className="group inline-flex items-center gap-2 bg-electric px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-ivory transition-colors duration-300 hover:bg-electric/90 dark:bg-ink dark:text-ivory dark:hover:bg-ink/90"
         >
           <ScrambleText text={END_CARD.cta} />

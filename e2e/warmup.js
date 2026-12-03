@@ -6,6 +6,6 @@ import { chromium } from "@playwright/test";
 export default async function warmup() {
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto("http://localhost:3000/", { waitUntil: "networkidle" });
+  await page.goto("http://localhost:4224/", { waitUntil: "networkidle" });
   await browser.close();
 }

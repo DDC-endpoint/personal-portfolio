@@ -1,15 +1,22 @@
 @import 'tailwindcss';
 
+/* dark: the .dark class on <html>, set by the light/dark toggle (one theme;
+   there are no chapters any more). */
 @custom-variant dark (&:is(.dark *));
 /* Set pre-paint by the inline script in (site)/layout.jsx when JS runs. */
 @custom-variant js (&:is(.js *));
 /* The opposite: no JS ran. For class-based start states that must not hide
    content from no-JS visitors (e.g. nojs:opacity-100). */
 @custom-variant nojs (&:is(html:not(.js) *));
-/* md+ with a real hover: the Lens captions hide at rest only here. */
-@custom-variant can-hover (@media (hover: hover) and (min-width: 48rem));
+/* md+ with a fine pointer that can hover (the media features of FINE_HOVER in
+   lib/motion.js: keep in sync): hover-only reveals hide at rest only here. The
+   min-width is for layout: OfferCard's lift and the reveals need the desktop grid. */
+@custom-variant can-hover (@media (hover: hover) and (pointer: fine) and (min-width: 48rem));
 
-@theme {
+/* Inline: the utilities read rgb(var(--c-*)) where they're used, not a
+   --color-* resolved once on :root, so a scoped remap of the --c-* tokens
+   (.dark, .tokens-dark) recolours everything inside it. */
+@theme inline {
   --color-ivory: rgb(var(--c-ivory));
   --color-paper: rgb(var(--c-paper));
   --color-ink: rgb(var(--c-ink));
@@ -25,7 +32,9 @@
   --color-lab-line: rgb(var(--lab-line));
   --color-lab-text: rgb(var(--lab-text));
   --color-lab-dim: rgb(var(--lab-dim));
+}
 
+@theme {
   --font-display: var(--font-instrument-serif), serif;
   --font-sans: var(--font-manrope), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
@@ -82,19 +91,26 @@
     --electric: rgb(var(--c-electric));
   }
 
-  .dark {
+  /* The dark theme (the toggle puts .dark on <html>). Background #06142A
+     (Damian, 2026-12-01); raised surfaces (paper, mist) sit one step
+     lighter. .tokens-dark takes the same set on an element that is always
+     dark, whatever the theme: the "in progress" project faces, which paint
+     their own #06142A. */
+  .dark,
+  .tokens-dark {
     color-scheme: dark;
 
-    --c-ivory: 11 31 58; /* #0B1F3A  navy background — white inverts to navy */
-    --c-paper: 17 38 70; /* #112646  elevated surface                       */
-    --c-ink: 246 246 241; /* #F6F6F1  ivory text — navy inverts to white      */
-    --c-ink-soft: 162 180 208; /* #A2B4D0  muted blue-grey secondary text          */
-    --c-ink-faint: 142 161 192; /* #8EA1C0 faint micro-labels — AA-safe on navy (~6:1) */
-    --c-electric: 59 130 246; /* #3B82F6  brightened accent for navy contrast     */
-    --c-sky: 45 84 150; /* #2D5496  luminous glow                           */
-    --c-mist: 20 44 82; /* #142C52  deep surface glow                       */
-    --c-rule: 42 63 99; /* #2A3F63  hairline rules on navy                  */
+    --c-ivory: 6 20 42; /* #06142A  background                                */
+    --c-paper: 15 36 66; /* #0F2442  raised surface, one step lighter          */
+    --c-ink: 246 246 241; /* #F6F6F1  ivory text                                */
+    --c-ink-soft: 162 180 208; /* #A2B4D0  muted blue-grey secondary text            */
+    --c-ink-faint: 142 161 192; /* #8EA1C0  faint micro-labels                        */
+    --c-electric: 59 130 246; /* #3B82F6  brightened accent                         */
+    --c-sky: 45 84 150; /* #2D5496  luminous glow                             */
+    --c-mist: 20 44 82; /* #142C52  deep surface glow                         */
+    --c-rule: 42 63 99; /* #2A3F63  hairline rules                            */
   }
+  .tokens-dark { color: rgb(var(--c-ink)); }
 
   html,
   body {
@@ -118,22 +134,94 @@
   body {
     transition: background-color 0.45s ease, color 0.45s ease;
   }
+
 }
 
-/* The ink flood (ThemeToggle): the old theme stays put as a still snapshot,
-   and the new one floods over it through an ink-blot mask that grows out of
-   the toggle (the mask's size and position are animated from JS). The colour
-   transitions are frozen meanwhile, so the new snapshot is the final theme
-   instead of a 0.45s fade happening inside the ink. */
-html.ink-switch *,
-html.ink-switch *::before,
-html.ink-switch *::after { transition: none !important; }
-html.ink-switch::view-transition-old(root),
-html.ink-switch::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-html.ink-switch::view-transition-new(root) {
-  mask-image: var(--ink-mask);
-  mask-repeat: no-repeat;
-  mask-size: 0 0;
+/* The CRT channel change (components/crtSwitch.js): the theme switch's overlay.
+   Fixed above everything (the nav, the curtain at 120, the Lens viewer), never
+   hit-testable, and hidden between switches. Its layers are only ever moved
+   by transform and opacity (WAAPI), so the compositor runs the whole switch:
+     - .crt-wash: white, flattening the band still showing as the screen closes;
+     - .crt-bar-top/-bottom: the tube (#020a1c), closing from the edges onto
+       the centre line (scaleY), and opening again;
+     - .crt-static: the static, a noise canvas drawn once (crisp, a pixel per
+       CSS px, scanlines in it), jittered by transform while the theme flips;
+     - .crt-line: the bright line, white with the electric glow.
+   Forced colours keep its own colours (it's a picture, not text).
+   data-theme-freeze (set with the theme flip, cleared when the switch ends,
+   two frames after a reduced-motion cut) stops the colour transitions, so the
+   new theme is final at once rather than a 0.45 s fade under the cover. */
+html[data-theme-freeze],
+html[data-theme-freeze] *,
+html[data-theme-freeze] *::before,
+html[data-theme-freeze] *::after { transition: none !important; }
+.crt {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  forced-color-adjust: none;
+}
+.crt[hidden] { display: none; }
+.crt > * { position: absolute; left: 0; right: 0; will-change: transform, opacity; }
+.crt-wash { inset: 0; background: #fff; opacity: 0; }
+.crt-bar { height: 51%; background: #020a1c; transform: scaleY(0); }
+.crt-bar-top { top: 0; transform-origin: 50% 0; }
+.crt-bar-bottom { bottom: 0; transform-origin: 50% 100%; }
+.crt-static { inset: 0; overflow: hidden; background: #143b8f; opacity: 0; }
+.crt-noise { position: absolute; left: -64px; top: -64px; image-rendering: pixelated; will-change: transform; }
+.crt-line {
+  top: 50%;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 6px 1px #3b82f6, 0 0 28px 6px #3b82f6;
+  opacity: 0;
+}
+
+/* The card → case-study zoom (components/transition/zoomFlight.js, Task 25):
+   the shot's flight, an overlay outside React. The outer box clips, the inner
+   holds the shot; both are laid out once (their sizes, set by the script) and
+   moved by transform alone. Over the page and the 3D stage (z-30, the arc's
+   frame z-35) and the top fade (z-40), under the nav (z-50), as the view
+   transition it replaced drew it (its group under the nav's). Reduced motion
+   never launches one (the curtain's still path swaps the page at once). */
+.zoom-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 45;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.zoom-flight > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.zoom-flight img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+/* The shot a flight lands on stays hidden until it has landed (the view
+   transition showed only the hero's picture in flight), and the hero's frame
+   stays clear meanwhile (its mist would show as an empty box). */
+[data-zoom-hidden] { visibility: hidden; }
+[data-zoom-frame][data-zooming] { background-color: transparent; border-color: transparent; }
+/* The card's gradient and text (ZoomCopy) are under the shot until it lands;
+   on a zoom Back they start clear and fade in once it has landed. */
+[data-zoom-copy] { transition: opacity 0.3s ease; }
+[data-zoom-copy]:not([data-shown]) { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  [data-zoom-copy] { transition: none; }
 }
 
 ::selection { background: rgb(var(--c-ink)); color: rgb(var(--c-ivory)); }
@@ -144,12 +232,17 @@ html.ink-switch::view-transition-new(root) {
   outline-offset: 3px;
   border-radius: 2px;
 }
-/* On the electric cards (Contact, /services "Start a project") an electric
+/* On the electric card (/services "Start a project") an electric
    ring would vanish: it takes the card's text colour instead (ivory, which is
    the ink token in dark mode), and the pill buttons keep their shape. */
 [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ivory)); }
 .dark [data-electric-card] :focus-visible { outline-color: rgb(var(--c-ink)); }
+/* A WipeLines headline on an electric card: its block is the card's text
+   colour (the electric block would vanish on the electric card). */
+[data-electric-card] [data-wipe-block] { background-color: currentColor; }
 [data-electric-card] .rounded-full:focus-visible { border-radius: 9999px; }
+/* The nav's "Let's talk" pill keeps its shape too. */
+[data-pill]:focus-visible { border-radius: 9999px; }
 
 /* Grain overlay */
 .grain {
@@ -179,13 +272,23 @@ html.ink-switch::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .curtain[data-curtain="intro"] { display: none; }
 }
-/* A short load (later loads in the session, lib/loader.js → loadKind): only
-   the name resolves. The pre-paint script sets .ddc-seen from the same
-   session flag, so the blob never flashes on a reload. */
-html.ddc-seen .morph-loader [data-orb],
-.morph-loader[data-kind="short"] [data-orb] { display: none; }
-/* The count's digits are fixed-width, so the number never jitters. */
-.ml-d { display: inline-block; width: 0.5em; text-align: center; }
+/* A short load (later loads in the session, lib/loader.js → loadKind): the
+   solid blob settles and the text decodes, with no count in the blob. The
+   pre-paint script sets .ddc-seen from the same session flag, so the count
+   never flashes on a reload. */
+html.ddc-seen .morph-loader [data-count],
+.morph-loader[data-kind="short"] [data-count] { display: none; }
+/* The loader's text decodes in (components/MorphLoader.jsx). Each part's real
+   text holds the layout; the overlay carries the scrambled text on top of it.
+   The real text is hidden before the decode starts (js only: the text is in
+   the server HTML, readable without it) and while it runs; if the scripts are
+   late enough that ml-late has shown it, the decode doesn't run. */
+.ml-part { position: relative; display: inline-block; }
+.ml-ov { position: absolute; left: 0; top: 0; white-space: pre; display: none; }
+.morph-loader[data-run="running"] .ml-ov { display: block; }
+.morph-loader[data-run="running"] .ml-real { visibility: hidden; }
+html.js .morph-loader:not([data-run]) .ml-real { visibility: hidden; animation: ml-late 0s var(--ml-late, 3s) forwards; }
+@keyframes ml-late { to { visibility: visible; } }
 /* The loader sits in a box as wide as the middle panel (the panels' 20%, a
    third below md; see .curtain-panel) and sizes itself from it, so it never
    crosses a seam, at rest or riding the panel away. On a panel too narrow
@@ -197,16 +300,28 @@ html.ddc-seen .morph-loader [data-orb],
   width: min(clamp(150px, 19vw, 240px), 76cqi);
   container-type: inline-size;
 }
-.morph-loader .ml-count { font-size: clamp(44px, 5.2vw, 72px); font-size: 30cqi; }
+/* The count in the blob: sized from the orb (its container), so three digits
+   always sit inside the blob's solid fill. */
+.morph-loader [data-count] {
+  font-size: clamp(26px, 3.4vw, 44px);
+  font-size: 18cqi;
+}
 .morph-loader [data-name] {
   font-size: clamp(15px, 1.5vw, 20px);
   font-size: min(clamp(15px, 1.5vw, 20px), 6.8cqi);
 }
+/* The status never renders below 9 px: its one line needs about 250 px, so
+   below that it stacks by its parts (the name, the seam's dash, then the
+   activity's two words), at 9 px or more, never shrunk to fit. */
+.morph-loader [data-status] { font-size: min(11px, 3.6cqi); }
+@container (max-width: 249.98px) {
+  .morph-loader [data-status] { font-size: max(9px, min(11px, 8.5cqi)); line-height: 1.7; }
+  .morph-loader [data-status] { display: flex; flex-direction: column; align-items: center; }
+  .morph-loader .ml-sep { display: none; }
+}
 @container (max-width: 229.98px) {
   .morph-loader [data-name] { font-size: min(15px, 13cqi); line-height: 1.6; }
-  .morph-loader [data-coords] { line-height: 1.7; }
-  .morph-loader .ml-part { display: block; }
-  .morph-loader .ml-sep { display: none; }
+  .morph-loader [data-name] { display: flex; flex-direction: column; align-items: center; }
 }
 @media (max-width: 767px) {
   .morph-loader { left: calc(100% / 3); width: calc(100% / 3); }
@@ -311,37 +426,87 @@ main[tabindex="-1"]:focus-visible { outline: none; }
 }
 @keyframes term-blink { 50% { opacity: 0; } }
 
-/* /portfolio (Phase 6). Each card rises as its row enters (WorkCard sets
-   data-in and --in-delay); only with JS and motion allowed, with a failsafe
-   in case scripts never run, at 15 s as the curtain's (a slow load's cards
-   would otherwise show under the curtain and skip their rise). */
+/* Skills terminal build (components/skills/Terminal.jsx, OUTLINE_MS and
+   FILL_MS; docs/v5/design.md § 6.4). Once in view, the outline (an SVG beside
+   the panel, pathLength 1) draws in 500 ms, the panel fills in 300 ms, then
+   the typing starts. The outline is a build effect only: it is shown while
+   data-build is outline, fill or typing, and fades out at done, leaving the
+   panel's own border. No-JS and reduced-motion visitors never see it.
+   The terminal mounts at data-build="pending" (Terminal.jsx), and the start
+   states key off pending and outline only, so they hold for as long as the
+   build hasn't started, however late the terminal comes into view. With no
+   JS, or if hydration fails (no attribute), the panel shows as it is. The
+   draw is stroke-dashoffset, the one SVG exception; the fill is opacity. */
+[data-build-outline] { opacity: 0; }
+[data-build-outline] rect { fill: none; stroke: rgb(var(--c-term-accent)); stroke-width: 1px; }
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-work-card]:not([data-in]) { opacity: 0; transform: translateY(44px); }
-  /* Only until hydration: afterwards each card rises when its row enters. */
-  .js [data-work][data-ready="false"] [data-work-card]:not([data-in]) { animation: work-failsafe 0.4s ease 15s forwards; }
-  [data-work-card][data-in] { transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 1s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
+  .js [data-terminal][data-build="pending"],
+  .js [data-terminal][data-build="outline"] { opacity: 0; }
+  .js [data-terminal][data-build="fill"] { animation: term-fill 300ms ease-out both; }
+  .js [data-terminal][data-build="outline"] + [data-build-outline],
+  .js [data-terminal][data-build="fill"] + [data-build-outline],
+  .js [data-terminal][data-build="typing"] + [data-build-outline] { opacity: 1; }
+  .js [data-terminal][data-build="done"] + [data-build-outline] { opacity: 0; transition: opacity 300ms ease-out; }
+  .js [data-terminal][data-build="outline"] + [data-build-outline] rect { stroke-dasharray: 1; animation: term-draw 500ms linear forwards; }
 }
-@keyframes work-failsafe { to { opacity: 1; transform: none; } }
-/* List view: the frame is a bare thumbnail, with no window bar or shadow. */
-[data-work][data-view="list"] [data-chrome] { display: none; }
-[data-work][data-view="list"] [data-frame] > div { box-shadow: none; }
-/* Grid view, hover or keyboard focus (2026-11-15): the window lifts on a
-   deeper shadow and the name turns electric (the arrow's nudge is
-   WorkCard's); the screenshot stays still (Damian: no zoom). The lift is on the window, not [data-frame]:
-   framer writes that one's transform for the View Morph. Pointer devices
-   only; a tap goes straight to the site. */
+@keyframes term-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes term-fill { from { opacity: 0; } to { opacity: 1; } }
+
+/* Home's arc shelf (components/work/SelectedWork.jsx). While its 3D scene is
+   live the list of card links is for the keyboard and screen readers only:
+   visually hidden but still focusable. SceneView hides its fallback layer
+   then, so the list opts back in to visibility, and the strip's slide (a
+   transform the script writes) is dropped. */
+/* Back across a zoom: until the scene has drawn the card the bridge covers,
+   the strip of DOM cards (the scene's fallback layer, ivory frames) stays
+   clear: it showed as a grey slab beside the bridge for two frames. */
+[data-arc-list][data-returning] { opacity: 0; }
+[data-arc] [data-scene="live"] [data-arc-list] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  visibility: visible;
+  transform: none !important;
+}
+
+/* /portfolio, V5: each card's shot rises through a mask wipe as its row enters
+   (WorkCard sets data-in and --in-delay on the card; the clip is on its
+   [data-face], never glyph noise). Only with JS and motion allowed, with a
+   failsafe at 15 s in case scripts never run (as the curtain's: a slow
+   load's cards would otherwise show under it and skip their rise). */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-work-card]:not([data-in]) [data-face] { clip-path: inset(100% 0 0 0); }
+  /* Only until hydration: afterwards each card rises when its row enters. */
+  .js [data-work][data-ready="false"] [data-work-card]:not([data-in]) [data-face] { animation: work-failsafe 0.4s ease 15s forwards; }
+  [data-work-card][data-in] [data-face] { clip-path: inset(0 0 0 0); transition: clip-path 1.1s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
+}
+@keyframes work-failsafe { to { clip-path: inset(0 0 0 0); } }
+/* The page's LCP image (the first row's shots, data-lcp) skips the start
+   clip while the curtain is opaque over the page (intro or covered; the
+   curtain mirrors that onto <html> as .curtain-covers, components/transition/
+   curtain.js): the shot paints (and becomes the LCP) underneath, and the clip
+   is back the moment the curtain starts to lift, before a pixel of the page
+   shows, so the wipe plays exactly as it did. Only those images: every other
+   wipe keeps its clip, which also keeps a below-fold lazy image from loading
+   early (Chrome's lazy-load check sees a fully clipped image as out of view).
+   Not with forced colours (no curtain is drawn there). A class, never a :has()
+   on the root: that restyled far more per frame (perf-2026-12, "Round 2").
+   Proof: docs/v5/perf-probes/wipe-identical.mjs. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html.js.curtain-covers [data-work-card][data-lcp]:not([data-in]) [data-face] { clip-path: none; }
+}
+/* The "+" corner turns and fills electric on hover or keyboard focus. */
 @media (hover: hover) and (pointer: fine) {
-  [data-work][data-view="grid"] [data-frame] > div { transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
-  [data-work][data-view="grid"] [data-meta] h3 { transition: color 0.3s ease; }
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div {
-    transform: translateY(-6px);
-    box-shadow: 0 40px 80px -34px rgb(11 31 58 / 0.5);
-  }
-  .dark [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div { box-shadow: 0 40px 80px -34px rgb(0 0 0 / 0.75); }
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-meta] h3 { color: rgb(var(--c-electric)); }
+  [data-work-card] [data-plus] { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease; }
+  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: rotate(90deg); background-color: rgb(var(--c-electric)); border-color: rgb(var(--c-electric)); }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
-  [data-work][data-view="grid"] [data-work-card]:has(> a):is(:hover, :has(> a:focus-visible)) [data-frame] > div { transform: none; }
+  [data-work-card]:is(:hover, :has(a:focus-visible)) [data-plus] { transform: none; }
 }
 
 /* The address bar's caret blinks while the domain types, then twice more,
@@ -408,7 +573,116 @@ html:not(.js) .addr-caret { display: none; }
 html:not(.js) [style*="opacity:0"],
 html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform: none !important; }
 
-/* Hero blob */
+
+/* ------------------------------------------------------------------ */
+/*  The hero (components/Hero.jsx, components/hero/Hud.jsx;            */
+/*  docs/v5/design.md § 6.1)                                           */
+/* ------------------------------------------------------------------ */
+/* Layout tokens, shared by the stage, the name and the HUD so they never
+   drift apart. Phones: the stage is a little over half the screen's height
+   and never wider than the screen; the space left over goes above it, so
+   the name, the lede and the XP bar end the first screen. On a short phone
+   screen (with its browser bars, 390 × 664) the stage shrinks instead, so
+   it starts under the HUD's top row and the XP bar still fits. The stacked
+   name's two lines take 1.76 × its size (2 × 0.84 line height, plus the
+   masks' padding). */
+[data-hero] {
+  --hud-x: 24px;
+  --hud-top: 100px;
+  --hud-bottom: 16px;
+  --hero-pb: 84px;
+  --name-stack: 17vw;
+  --hud-floor: 140px; /* the stage starts under the HUD's top row */
+  --stage-h: min(58svh, 125vw, calc(100svh - var(--hud-floor) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
+  --stage-w: calc(var(--stage-h) * 0.8);
+  --stage-top: max(var(--hud-floor), calc(100svh - var(--stage-h) - var(--name-stack) * 1.76 - var(--hero-pb) - 12px));
+}
+/* Tablets keep the plain stage height (the short-screen shrink is phones'). */
+@media (min-width: 48rem) {
+  [data-hero] { --hud-x: 40px; --name-stack: 12vw; --stage-h: min(58svh, 125vw); }
+}
+/* Desktop (lg, where the side zones fit the name and the lede): the stage is
+   as tall as the screen allows under the nav, never wider than 46vw,
+   bottom-anchored and centred; the name's row sits behind the shoulders (its
+   top a little over halfway down the stage). */
+@media (min-width: 64rem) {
+  [data-hero] {
+    --hud-top: 108px;
+    --hud-bottom: 24px;
+    --stage-h: min(calc(100svh - 104px), 57.5vw);
+    --name-size: 10.5vw;
+    --name-top: calc(100% - var(--stage-h) * 0.47);
+  }
+}
+
+/* The cut-out's own edge is the photo's edge, on every side: no fade, not
+   even where the frame cuts the body at the chest (Damian, 2026-12-01). */
+/* Dark theme: a faint electric glow behind the shoulders. */
+.hero-glow { background: radial-gradient(55% 40% at 50% 68%, rgb(var(--c-electric) / 0.16), transparent 72%); }
+/* ?still=1 (scripts/render-headset-still.mjs) leaves the headset alone on the
+   stage. This rule ships, but it's inert in production: only a development
+   build ever sets data-still (lib/headsetFit.js → sceneFlags). */
+[data-hero][data-still] :is([data-hero-photo], .hero-glow, [data-hud]) { visibility: hidden; }
+
+/* The arrival's cover and the XP fill, at rest (and without JS): the cover
+   is gone, the bar is filled. */
+[data-hero-cover] { transform: scaleX(0); transform-origin: right; }
+[data-hud-fill] { transform: scaleX(var(--xp, 1)); }
+/* The scroll exit (components/hero/useHeroExit.js; round 2 spec § 1): the
+   travelling layer scales from its top left, and the card's surface behind
+   the photo is off at rest. While the photo is out on its way to About's
+   centred card, the layer is fixed on the stage's box as it sat on screen at
+   the start (the hero's --exit-* properties, set at layout time), so the
+   compositor holds it whatever the scroll does; the exit only shrinks it. */
+[data-hero-exit] { transform-origin: 0 0; }
+[data-hero-card] { opacity: 0; }
+[data-hero][data-exit] [data-hero-exit] {
+  position: fixed;
+  /* The travelling layer is only a picture: it never takes About's clicks. */
+  pointer-events: none;
+  left: var(--exit-x);
+  top: var(--exit-y);
+  right: auto;
+  bottom: auto;
+  width: var(--exit-w);
+  height: var(--exit-h);
+  will-change: transform;
+}
+/* About's card (components/About.jsx): small, the photo's own 4:5. */
+#about { --about-card-w: min(32svh, 54vw); }
+/* One photo at a time, with JS and motion allowed: About's card waits
+   invisible until the hero's photo has landed on it (data-landed), and the
+   hero's layer goes in that frame. Without JS or with reduced motion the
+   card shows as it is. */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-about-card]:not([data-landed]) { visibility: hidden; }
+  .js [data-hero][data-exit="landed"] [data-hero-exit] { visibility: hidden; }
+}
+
+/* The arrival's start states (components/hero/useHeroArrival.js), only with
+   JS and motion allowed, until the hero's data-arrival is "done". Each is
+   held by a 15 s step-end animation rather than a plain style: if the
+   scripts never run, the hero shows when the curtain's own 15 s failsafe
+   does. The arrival's WAAPI animations sit above these and take over. A scroll
+   during the arrival sets data-handoff: the name's lines and the HUD text
+   leave the arrival for the scroll exit (their hold and animation go). */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .js [data-hero]:not([data-arrival="done"], [data-handoff]) [data-hero-line] { animation: hero-hold-rise 15s step-end; }
+  .js [data-hero]:not([data-arrival]) [data-hero-cover] { animation: hero-hold-cover 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) [data-hud-bracket] { animation: hero-hold-bracket 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"], [data-handoff]) :is([data-hud-decode], [data-hud-fade]) { animation: hero-hold-fade 15s step-end; }
+  .js [data-hero]:not([data-arrival="done"]) [data-hud-fill] { animation: hero-hold-fill 15s step-end; }
+}
+@keyframes hero-hold-rise { from, to { transform: translateY(110%); } }
+/* Until the arrival starts, the photo waits in place under the page-coloured
+   cover, so it paints (and counts as the LCP element) under the curtain; the
+   rise then starts it below the screen in the same frame the cover goes. */
+@keyframes hero-hold-cover { from, to { transform: scaleX(1); } }
+@keyframes hero-hold-bracket { from, to { transform: scale(0); opacity: 0; } }
+@keyframes hero-hold-fade { from, to { opacity: 0; } }
+@keyframes hero-hold-fill { from, to { transform: scaleX(0); } }
+
+/* Services' blob */
 @keyframes float-slow {
   0%, 100% { transform: translate3d(0,0,0) scale(1); }
   50%      { transform: translate3d(-20px,-30px,0) scale(1.05); }
@@ -459,10 +733,7 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   mix-blend-mode: difference;
 }
 .cursor-dot  { width: 6px; height: 6px; background: #F6F6F1; transition: opacity .2s; }
-.cursor-dot.is-hidden { opacity: 0; }
 .cursor-ring { width: 36px; height: 36px; border: 1px solid #F6F6F1; transition: width .25s, height .25s, opacity .25s; }
-/* Over the hero portrait the ring becomes the lens's thin electric rim */
-.cursor-ring.is-lens { border-color: rgb(var(--c-electric) / .5); mix-blend-mode: normal; }
 
 @media (max-width: 768px) {
   .cursor-dot, .cursor-ring { display: none; }
@@ -535,5 +806,39 @@ html:not(.js) [style*="transform:translateY"] { opacity: 1 !important; transform
   }
   .animate-pulse {
     animation: none !important;
+  }
+}
+
+/* Case studies (/work/<slug>, components/case/Enter.jsx): a block rises, or an
+   image is uncovered by a mask wipe, once it has entered the viewport and the
+   curtain has cleared. The start states hold only with JS and motion allowed,
+   with a failsafe at 15 s in case scripts never run. */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-enter]:not([data-in]) { animation: enter-failsafe 0.4s ease 15s forwards; }
+  .js [data-enter="rise"]:not([data-in]) { opacity: 0; transform: translateY(18px); }
+  .js [data-enter="mask"]:not([data-in]) { clip-path: inset(0 0 100% 0); }
+  [data-enter="rise"][data-in] { transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
+  [data-enter="mask"][data-in] { clip-path: inset(0 0 0 0); transition: clip-path 1.1s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--in-delay, 0ms); }
+}
+@keyframes enter-failsafe { to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); } }
+/* The same for a case study's hero shot, its LCP (see "/portfolio" above). */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html.js.curtain-covers [data-enter="mask"][data-lcp]:not([data-in]) { clip-path: none; }
+}
+
+/* /services FAQ (components/services/FaqItem.jsx): a details item opens with a
+   smooth height change where interpolate-size and ::details-content are
+   supported (elsewhere FaqItem measures and animates the height), and its
+   answer's real text is transparent while the decode overlay shows the noise.
+   Reduced motion: neither (the item just opens). */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    [data-faq] { interpolate-size: allow-keywords; }
+    [data-faq]::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition: block-size 0.4s cubic-bezier(0.22, 1, 0.36, 1), content-visibility 0.4s allow-discrete;
+    }
+    [data-faq][open]::details-content { block-size: auto; }
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
-import { scrambleText, TICK_MS, LABEL_MS, LINK_MS } from "@/lib/decode";
+import { scrambleText, TICK_MS, LABEL_MS, LINK_MS, THEME_SWITCH } from "@/lib/decode";
 
 // Scramble-and-resolve for mono text: § section labels decode as they enter
 // view, mono buttons scramble on hover/focus. Links that already have the
@@ -8,6 +8,7 @@ import { scrambleText, TICK_MS, LABEL_MS, LINK_MS } from "@/lib/decode";
 // in ONE node and the font is mono, so the width never changes mid-run.
 // Text is written straight to the DOM node each tick — never React state.
 // Reduced motion: play() is a no-op, the text stays as rendered.
+// A theme switch (lib/decode.js → THEME_SWITCH) settles a run at once.
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -16,25 +17,31 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 // onRun(true / false) brackets the run.
 export function useScramble(ref, text, durationMs, onRun) {
   const raf = useRef(0);
+  const end = useRef(null); // the run in flight's finish
 
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => () => end.current?.(), []);
 
   return useCallback(() => {
     const el = ref.current;
     if (!el || reducedMotion()) return;
-    cancelAnimationFrame(raf.current);
+    end.current?.();
     const start = performance.now();
     let last = -Infinity;
     el.setAttribute("aria-busy", "true");
     onRun?.(true);
+    const finish = () => {
+      cancelAnimationFrame(raf.current);
+      window.removeEventListener(THEME_SWITCH, finish);
+      end.current = null;
+      el.textContent = text;
+      el.removeAttribute("aria-busy");
+      onRun?.(false);
+    };
+    end.current = finish;
+    window.addEventListener(THEME_SWITCH, finish);
     const step = (now) => {
       const t = now - start;
-      if (t >= durationMs) {
-        el.textContent = text;
-        el.removeAttribute("aria-busy");
-        onRun?.(false);
-        return;
-      }
+      if (t >= durationMs) return finish();
       if (now - last >= TICK_MS) {
         last = now;
         el.textContent = scrambleText(text, t / durationMs);

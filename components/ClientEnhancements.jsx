@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 // is interactive — the site renders and scrolls fine before they arrive.
 const SmoothScroll = dynamic(() => import("./SmoothScroll"), { ssr: false });
 const Cursor = dynamic(() => import("./Cursor"), { ssr: false });
+const CursorMist = dynamic(() => import("./CursorMist"), { ssr: false });
 
 export default function ClientEnhancements() {
   return <SmoothScroll />;
@@ -16,4 +17,10 @@ export default function ClientEnhancements() {
 // at the corner of the screen on the next page.
 export function SiteCursor() {
   return <Cursor />;
+}
+
+// The faint cursor mist on every page (components/CursorMist.jsx), mounted
+// once like the cursor so its trail carries across page changes.
+export function SiteMist() {
+  return <CursorMist />;
 }

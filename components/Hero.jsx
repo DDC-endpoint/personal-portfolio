@@ -1,143 +1,170 @@
 "use client";
-import { motion, useAnimationControls } from "framer-motion";
-import { createContext, useContext, useEffect, useRef } from "react";
-import EagerReveal from "./EagerReveal";
-import HeroPortrait from "./HeroPortrait";
-import { useHeroDrift } from "./useHeroDrift";
-import { EASE, onReveal } from "@/lib/motion";
-import { useReducedMotion } from "@/lib/useReducedMotion";
+import { lazy, useEffect, useRef, useState } from "react";
+import Hud from "./hero/Hud";
+import { useHeadsetStill } from "./hero/useHeadsetStill";
+import { useHeroArrival } from "./hero/useHeroArrival";
+import { useHeroExit } from "./hero/useHeroExit";
+import SceneView from "./three/SceneView";
+import { asset } from "@/lib/assets";
+import { sceneFlags } from "@/lib/headsetFit";
+import { FADE_S } from "@/lib/heroArrival";
+import { HERO_PHOTO } from "@/lib/heroPhoto";
 
-// The hero's entrance plays on every arrival on Home (Phase 6: first load,
-// reload or page change), starting as the curtain clears (lib/motion.js →
-// onReveal). Until then the name waits below its line mask. It runs on
-// animation controls, not state, so the reveal re-renders nothing: that
-// frame is already busy with the lifting curtain and the portrait's wave.
-const Entrance = createContext({ words: null, fades: null });
+// The headset's scene is 3D code: its chunk loads only once the stage is
+// ready (SceneView renders it then). React.lazy, not next/dynamic, so it
+// suspends into SceneView's own boundary and the still stays until it draws.
+const HeadsetScene = lazy(() => import("./hero/HeadsetScene"));
+const HEADSET_LABEL = "A wireframe gaming headset, drawn over the photo";
 
-function Word({ children, delay = 0 }) {
-  const { words } = useContext(Entrance);
-  // No overflow-hidden here — clipping is handled at the line-div level so
-  // italic glyph overhang is never cut on either side.
-  return (
-    <motion.span custom={delay} initial={{ y: "110%" }} animate={words} className="inline-block">
-      {children}
-    </motion.span>
-  );
-}
-
-function Fade({ children, delay }) {
-  const { fades } = useContext(Entrance);
-  return (
-    <motion.div custom={delay} initial={{ opacity: 0 }} animate={fades}>
-      {children}
-    </motion.div>
-  );
-}
-
+// The V5 hero (docs/v5/design.md § 6.1): the hoodie photo, the giant name and
+// a light game HUD, and nothing else (the anti-goal is clutter).
+//
+// Layout (globals.css → "The hero" holds the tokens):
+//   - phones and tablets (below lg): the HUD's top row, the 4:5 stage (a
+//     little over half the screen), the name on two lines under it, then
+//     the lede and the XP bar;
+//   - desktop (lg and up): the stage is bottom-anchored and centred, and the name spans
+//     the width on one row behind the shoulders, so the photo overlaps it.
+//
+// Hooks for the headset (plan Task 13), the trail (Task 14) and the scroll
+// exit (components/hero/useHeroExit.js): #top[data-hero], [data-hero-stage]
+// (the headset's SceneView mounts inside it), [data-hero-exit] (the layer
+// the exit shrinks onto About's centred card) with [data-hero-card],
+// [data-hero-photo], [data-hero-name], [data-hud] with
+// [data-hud-xp], and the window event "ddc:hero-drawn"
+// (components/hero/useHeroArrival.js).
+//
+// The headset (plan Task 13) is a SceneView over the stage: the Stage canvas
+// draws components/hero/HeadsetScene.jsx there on the "full" tier; every
+// other case (no JS, reduced motion, no WebGL, a weak device) gets the still,
+// public/hero/headset-still.webp (scripts/render-headset-still.mjs). The
+// still rides in [data-hero-rise] with the photo, so it arrives with it; on
+// the full tier it waits hidden for the live headset instead, and fades in
+// only if the scene is late or gone (components/hero/useHeadsetStill.js →
+// the stage's data-headset-still). In development, ?still=1 hides the photo
+// and the HUD for that script's capture (lib/headsetFit.js → sceneFlags).
+//
+// The photo: head and shoulders, cut at the chest (scripts/process-hoodie.mjs
+// → FRAME). Preloaded at high priority (app/(site)/page.jsx), in the server
+// HTML with its srcset, never hidden by opacity. It paints under the
+// curtain, under the page-coloured cover; the arrival (components/hero/
+// useHeroArrival.js) takes the cover away and raises [data-hero-rise] (the
+// glow, the photo and the headset) from below the screen's bottom edge into
+// place. The stage itself never moves, so its box is the photo's rest box.
 export default function Hero() {
   const ref = useRef(null);
-  const reduced = useReducedMotion();
-  const words = useAnimationControls();
-  const fades = useAnimationControls();
-  const entrance = useRef({ words, fades }).current;
-  useEffect(() => {
-    if (reduced) {
-      words.set({ y: 0 });
-      fades.set({ opacity: 1 });
-      return;
-    }
-    return onReveal(() => {
-      words.start((delay) => ({ y: 0, transition: { duration: 1, ease: EASE, delay } }));
-      fades.start((delay) => ({ opacity: 1, transition: { delay, duration: 0.8 } }));
-    });
-  }, [reduced, words, fades]);
-  // The content drifts up and fades as the page scrolls away; the corner
-  // metadata fades as soon as it scrolls, so it never collides
-  // (lib/heroDrift.js, drawn by the compositor where it can be).
-  useHeroDrift(ref);
+  const stageRef = useRef(null);
+  const [still, setStill] = useState(false);
+  const headsetStill = useHeadsetStill(stageRef);
+  // The scroll exit (components/hero/useHeroExit.js) feeds the headset its
+  // drawn share through this ref (1 at rest).
+  const exit = useRef({ draw: 1 });
+  useHeroArrival(ref);
+  useHeroExit(ref, exit);
+  useEffect(() => setStill(sceneFlags(window.location.search, process.env.NODE_ENV !== "production").still), []);
 
   return (
-    <Entrance.Provider value={entrance}>
-    <section id="top" ref={ref} className="relative min-h-screen w-full overflow-hidden pt-44 md:pt-52">
-      {/* atmospheric blue blobs — dimmed in dark mode so the sky orb behind
-          the portrait doesn't fight the blue glyphs */}
-      <div className="absolute -top-40 -right-32 w-[60vw] h-[60vw] rounded-full bg-sky/70 dark:bg-sky/15 blur-3xl blob pointer-events-none" />
-      <div className="absolute top-1/3 -left-40 w-[40vw] h-[40vw] rounded-full bg-mist dark:bg-[#122848] blur-3xl blob pointer-events-none" style={{ animationDelay: "-6s" }} />
-
-      {/* corner metadata — coordinates top-left, index top-right; both fade out on scroll */}
-      <div data-drift-meta className="absolute top-28 left-6 md:left-10 section-label">
-        <Fade delay={1.15}>
-          <div>N 6.9271° / E 79.8612°</div>
-          <div className="mt-1 text-ink-faint">Colombo · Sri Lanka</div>
-        </Fade>
-      </div>
-      <div className="absolute top-28 right-6 md:right-10 flex flex-col items-end gap-4 z-10">
-        <div data-drift-meta className="section-label text-right">
-          <Fade delay={1.15}>
-            <div>(001)</div>
-            <div className="mt-1 text-ink-faint">Index / Landing</div>
-          </Fade>
-        </div>
-      </div>
-
-      {/* The drifting content is three siblings sharing one scroll drift, so
-          on mobile the portrait sits between the name and the lede while on
-          desktop it is absolute against the section (a transformed parent
-          would otherwise become its containing block). */}
-      <div data-drift className="relative px-6 md:px-10">
-        {/* Role kicker — fades in before the name animates. EagerReveal keeps
-            it painted in the SSR HTML (early LCP) and replays the entrance
-            after hydration, invisible behind the intro curtain. */}
-        <EagerReveal
-          delay={0.1}
-          y={8}
-          duration={0.6}
-          className="mb-4 md:mb-6 font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft"
-        >
-          Creative Technologist · Freelance Web Designer
-        </EagerReveal>
-
-        <h1 className="font-display tracking-tightest leading-[0.82] text-ink text-[17vw] md:text-[13.5vw] uppercase">
-          {/* Each line rises as one unit from behind its line-level mask. */}
-          <div className="overflow-hidden pb-[0.04em] flex flex-wrap items-end gap-x-[0.04em]">
-            <Word delay={0.25}>Damian</Word>
-          </div>
-          <div className="overflow-hidden pb-[0.04em] flex flex-wrap items-end gap-x-[0.04em] -mt-2 md:-mt-4">
-            <Word delay={0.4}>
-              <span className="italic font-display text-electric">De&nbsp;</span>
-            </Word>
-            <Word delay={0.4}>Cruz.</Word>
-          </div>
-        </h1>
-      </div>
-
-      {/* Portrait stage — 4:5, bottom-anchored on desktop, height-capped so
-          its label clears the nav (values: docs/v3/hero-portrait.md) */}
-      <div
-        data-drift
-        className="mx-auto mt-8 w-[min(86vw,60vh)] aspect-[4/5] md:absolute md:bottom-0 md:mt-0 md:right-[calc(40px+5vw)] md:w-[min(40vw,72vh,calc((100vh-190px)*0.8))] max-[1100px]:md:right-10 max-[1100px]:md:w-[min(38vw,72vh,calc((100vh-190px)*0.8))]"
+    <section
+      id="top"
+      ref={ref}
+      data-hero=""
+      data-still={still ? "" : undefined}
+      className="relative flex flex-col overflow-hidden pt-(--stage-top) pb-(--hero-pb) lg:block lg:h-svh lg:min-h-[560px] lg:p-0"
+    >
+      {/* The giant name. Each line rises as one unit from behind its own
+          line mask; the masks overhang a little so the italic is never cut.
+          The masks are block spans: an h1 holds phrasing content only. */}
+      <h1
+        data-hero-name=""
+        className="relative order-2 mt-3 px-6 font-display text-(length:--name-stack) leading-[0.84] tracking-tightest uppercase text-ink lg:absolute lg:inset-x-0 lg:top-(--name-top) lg:m-0 lg:flex lg:items-end lg:justify-between lg:px-10 lg:text-(length:--name-size)"
       >
-        <HeroPortrait />
-      </div>
+        <span className="-mx-[0.08em] block overflow-hidden px-[0.08em] pb-[0.04em]">
+          <span data-hero-line="" className="inline-block">
+            Damian
+          </span>
+        </span>{" "}
+        <span className="-mx-[0.08em] block overflow-hidden px-[0.08em] pb-[0.04em]">
+          <span data-hero-line="" className="inline-block whitespace-nowrap">
+            <span className="font-display italic text-electric">De</span> Cruz.
+          </span>
+        </span>
+      </h1>
 
-      <div data-drift className="relative px-6 md:px-10 pb-16 md:pb-0">
-        <div className="mt-10 md:mt-16 grid grid-cols-12 gap-6 items-end">
-          {/* The largest above-fold text block = the LCP element on both form
-              factors — replay={false} keeps it painted from the very first
-              frame and it never fades (Damian, V3 planning). */}
-          <EagerReveal
-            as="p"
-            replay={false}
-            className="col-span-12 md:col-span-5 text-lg md:text-xl leading-snug text-ink-soft max-w-lg"
-          >
-            In my second year of <span className="italic font-display text-ink">BSc (Hons) Computer Science</span>{" "}
-            at the Informatics Institute of Technology, Colombo, the University of Westminster&rsquo;s
-            campus in Sri Lanka. Building things on the internet at the seam of code, design and curiosity.
-          </EagerReveal>
+      {/* The 4:5 stage, in front of the name. */}
+      <div
+        ref={stageRef}
+        data-hero-stage=""
+        data-headset-still={headsetStill ?? undefined}
+        className="group/stage relative z-10 order-1 mx-auto h-(--stage-h) w-(--stage-w) lg:absolute lg:bottom-0 lg:left-[calc(50%-var(--stage-w)/2)] lg:mx-0"
+      >
+        {/* The travelling layer (components/hero/useHeroExit.js): on the
+            way down to About it shrinks the photo, its own 4:5, onto About's
+            card in the centre of the screen, with the card's surface fading
+            in behind it. At rest it is the stage. */}
+        <div data-hero-exit="" className="absolute inset-0">
+          <div data-hero-card="" aria-hidden="true" className="absolute inset-0 bg-mist" />
+          {/* What the arrival raises from below the screen, as one: the
+              glow, the photo and the headset. */}
+          <div data-hero-rise="" className="absolute inset-0">
+            {/* Dark theme only: a faint electric glow behind the shoulders, so
+                the navy hoodie doesn't sink into the navy page. */}
+            <div aria-hidden="true" className="hero-glow absolute inset-0 hidden dark:block" />
+            <img
+              data-hero-photo=""
+              src={HERO_PHOTO.src}
+              srcSet={HERO_PHOTO.srcSet}
+              sizes={HERO_PHOTO.sizes}
+              width={HERO_PHOTO.width}
+              height={HERO_PHOTO.height}
+              fetchPriority="high"
+              alt="Damian De Cruz in a navy hoodie"
+              draggable={false}
+              className="hero-photo absolute inset-0 h-full w-full select-none object-contain object-bottom"
+            />
+            {/* The headset: live 3D, or the still (lines only, so the dark
+                theme lifts it to its own ink-faint). The exit fades it out
+                before the photo moves. */}
+            <div data-hero-headset="" className="absolute inset-0">
+              <SceneView
+                className="h-full w-full"
+                label={HEADSET_LABEL}
+                fallback={
+                  <img
+                    src={asset("/hero/headset-still.webp")}
+                    width={1000}
+                    height={1250}
+                    alt={HEADSET_LABEL}
+                    // Low, so the photo (same box, preloaded high) paints first
+                    // and stays the LCP element.
+                    fetchPriority="low"
+                    decoding="async"
+                    draggable={false}
+                    style={{ transition: `opacity ${FADE_S}s linear` }}
+                    className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain dark:brightness-150 js:group-data-[headset-still=wait]/stage:opacity-0"
+                  />
+                }
+              >
+                <HeadsetScene stageRef={stageRef} exit={exit} />
+              </SceneView>
+            </div>
+          </div>
         </div>
-
+        {/* The cover: page-coloured, over the photo until the arrival starts
+            (globals.css → hero-hold-cover), so the photo paints in place (the
+            LCP element) before it rises. Off at rest and in the server HTML. */}
+        <div aria-hidden="true" data-hero-clip="" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div data-hero-cover="" className="absolute inset-0 bg-ivory" />
+        </div>
       </div>
+
+      <Hud
+        lede={
+          // COPY DRAFT — Damian approves
+          <p data-hero-lede="" className="whitespace-nowrap font-sans text-[13px] leading-snug normal-case tracking-normal text-ink-soft lg:text-right xl:text-[15px]">
+            Creative technologist · Colombo
+          </p>
+        }
+      />
     </section>
-    </Entrance.Provider>
   );
 }

@@ -1,23 +1,63 @@
 import { test, expect } from "@playwright/test";
 import { trackErrors } from "./helpers";
 
-// The 404 page's Isometric Board (Phase 6 Task 9).
-const board = (page) => page.locator("[data-iso-board]");
-const lift = (loc) => loc.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m43);
+// The V5 404: a big "404" that wipes in (serif: the wipe, never noise), a
+// short line, three links. No board.
+const big = (page) => page.locator("main h1");
+const links = (page) => page.locator("main a");
 
-test("the 404 shows the board above the message, and the link home", async ({ page }) => {
+test("the 404 has the number, a line and three links, and no board", async ({ page }) => {
   const errors = trackErrors(page);
   const res = await page.goto("/no-such-page");
   expect(res.status()).toBe(404);
-  await expect(board(page)).toBeVisible();
-  await expect(board(page)).toHaveAttribute("aria-hidden", "true");
-  await expect(board(page).locator("[data-tile]")).toHaveCount(25);
-  const boardBottom = await board(page).evaluate((el) => el.getBoundingClientRect().bottom);
-  const headingTop = await page.getByRole("heading", { name: "Nothing here." }).evaluate((el) => el.getBoundingClientRect().top);
-  expect(boardBottom).toBeLessThanOrEqual(headingTop);
-  await expect(page.getByRole("link", { name: "Back to damiandc.com" })).toHaveAttribute("href", "/");
-  // The 404 status itself logs a failed resource: not the board's.
+  await expect(big(page)).toHaveAccessibleName("404");
+  await expect(page.locator("main")).toContainText("404");
+  await expect(links(page)).toHaveCount(3);
+  await expect(links(page).nth(0)).toHaveAttribute("href", "/");
+  await expect(links(page).nth(1)).toHaveAttribute("href", "/portfolio");
+  await expect(links(page).nth(1)).toHaveText("Work");
+  await expect(links(page).nth(2)).toHaveAttribute("href", "/services");
+  await expect(page.locator("[data-iso-board]")).toHaveCount(0);
+  await expect(page.locator("[data-iso]")).toHaveCount(0);
+  // The 404 status itself logs a failed resource: not ours.
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("the server HTML has the number and all three links", async ({ page }) => {
+  const html = await (await page.request.get("/no-such-page")).text();
+  expect(html).toMatch(/<h1[^>]*>[\s\S]*404[\s\S]*<\/h1>/);
+  for (const href of ["/", "/portfolio", "/services"]) expect(html).toContain(`href="${href}"`);
+  expect(html).not.toContain("data-iso-board");
+});
+
+test("the number wipes in with no noise and ends on 404", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__seen = [];
+    const tick = () => {
+      const h = document.querySelector("main h1");
+      const o = h?.querySelector("[data-overlay]");
+      if (o && o.textContent) window.__seen.push(o.textContent);
+      if (h?.dataset.wipe !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto("/no-such-page");
+  await expect(big(page)).toHaveAttribute("data-wipe", "done", { timeout: 15000 });
+  const seen = await page.evaluate(() => window.__seen);
+  // Serif text wipes: every frame holds a real prefix of "404", never glyph noise.
+  expect(seen.length).toBeGreaterThan(0);
+  for (const t of seen) expect("404".startsWith(t), t).toBe(true);
+  await expect(page.locator("main h1 [data-wipe-block]")).toHaveCount(0);
+  await expect(big(page)).toHaveAccessibleName("404");
+  await expect(page.getByRole("heading", { level: 1, name: "404", exact: true })).toBeVisible();
+});
+
+test("reduced motion: 404 shows still, no wipe", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/no-such-page");
+  await expect(big(page)).toHaveAttribute("data-wipe", "done", { timeout: 1000 });
+  await expect(big(page)).toBeVisible();
+  await expect(page.locator("main h1 [data-wipe-block]")).toHaveCount(0);
 });
 
 // The 404 used to reach the browser as Next's empty error shell and render
@@ -62,7 +102,7 @@ test("the link home is covered by the curtain, and later page changes are too", 
   test.skip(isMobile, "one check is enough");
   await page.goto("/no-such-page");
   await settled(page);
-  await page.getByRole("link", { name: "Back to damiandc.com" }).click();
+  await page.locator("main").getByRole("link", { name: "Home" }).click();
   await curtainShows(page);
   await page.waitForURL((url) => url.pathname === "/");
   await settled(page);
@@ -76,74 +116,13 @@ test("the link home is covered by the curtain, and later page changes are too", 
 test("/404 itself is the styled 404", async ({ page }) => {
   const res = await page.goto("/404");
   expect(res.status()).toBe(404);
-  await expect(page.getByRole("heading", { name: "Nothing here." })).toBeVisible();
-});
-
-test("hovering lifts the tile under the pointer, and it holds", async ({ page, isMobile }) => {
-  test.skip(isMobile, "phones tap instead");
-  await page.goto("/no-such-page");
-  await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  const tile = board(page).locator('[data-tile="12"]');
-  const box = await tile.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  const face = tile.locator("[data-face]");
-  await expect.poll(() => lift(face), { timeout: 3000 }).toBeGreaterThan(20);
-  // A neighbour rises less; a far corner barely moves.
-  expect(await lift(board(page).locator('[data-tile="13"] [data-face]'))).toBeLessThan(await lift(face));
-  expect(await lift(board(page).locator('[data-tile="0"] [data-face]'))).toBeLessThan(3);
-  await page.waitForTimeout(600);
-  expect(await lift(face)).toBeGreaterThan(20);
-});
-
-// Phones don't follow touch (a tap held a tile, and the JS loop lagged
-// while scrolling): the board tours on its own, as Web Animations the
-// compositor runs, livelier than the desktop idle.
-test("phones: the board tours on its own, on the compositor", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "phones");
-  await page.goto("/no-such-page");
-  await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 9000 });
-  // 25 tiles × face, edge and shadow × rise and loop
-  await expect.poll(() => page.evaluate(() => document.querySelector("[data-iso-board]").getAnimations({ subtree: true }).length)).toBe(150);
-  const lifts = () => board(page).locator("[data-face]").evaluateAll((els) => els.map((el) => new DOMMatrix(getComputedStyle(el).transform).m43));
-  // over a few seconds some tile rises well past the idle wave's 0.24 × 26 px
-  let peak = 0;
-  for (let k = 0; k < 12; k++) {
-    peak = Math.max(peak, ...(await lifts()));
-    await page.waitForTimeout(250);
-  }
-  expect(peak).toBeGreaterThan(12);
-  // a tap doesn't hold a tile: no pointer handlers, the tour carries on
-  const box = await board(page).locator('[data-tile="6"]').boundingBox();
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  const a = await lifts();
-  await page.waitForTimeout(500);
-  const b = await lifts();
-  expect(Math.max(...b.map((v, i) => Math.abs(v - a[i])))).toBeGreaterThan(0.5);
-});
-
-test("idle, the wave drifts", async ({ page }) => {
-  await page.goto("/no-such-page");
-  const face = board(page).locator('[data-tile="0"] [data-face]');
-  const a = await lift(face);
-  await page.waitForTimeout(700);
-  expect(await lift(face)).not.toBeCloseTo(a, 1);
-});
-
-test("reduced motion: the settled cluster, still", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/no-such-page");
-  const peak = board(page).locator('[data-tile="8"] [data-face]'); // row 1, column 3
-  await expect.poll(() => lift(peak)).toBeGreaterThan(18);
-  const a = await lift(peak);
-  await page.waitForTimeout(600);
-  expect(await lift(peak)).toBe(a);
-  expect(await lift(board(page).locator('[data-tile="20"] [data-face]'))).toBeLessThan(1);
+  await expect(big(page)).toHaveAccessibleName("404");
 });
 
 test("the lab demo still renders, in its own look", async ({ page, isMobile }) => {
   test.skip(isMobile, "one check is enough");
   const errors = trackErrors(page);
-  await page.goto("http://lab.localhost:3000/isometric-board");
+  await page.goto("http://lab.localhost:4224/isometric-board");
   await expect(page.getByText("Iso / 5×5")).toBeVisible({ timeout: 15000 });
   expect(errors).toEqual([]);
 });

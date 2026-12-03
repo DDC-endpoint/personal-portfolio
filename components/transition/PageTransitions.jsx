@@ -3,12 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import MorphLoader from "@/components/MorphLoader";
 import Curtain from "./Curtain";
-import { createCurtain } from "./curtain";
+import { createCurtain, setCurtainState } from "./curtain";
 import { FALLBACK_MS, PAGES, intercept, pageOf } from "@/lib/pageTransition";
 import { TIMING } from "@/lib/curtain";
 import { NAV_LINKS } from "@/lib/site";
 import { coverStarts, markRevealed, shouldPlayIntro } from "@/lib/motion";
-import { getLenis } from "@/lib/lenis";
+import { getLenis, halt } from "@/lib/lenis";
+import { targetTop } from "@/lib/scrollTarget";
+import { findZoomEdge } from "@/lib/zoom";
+import { arm, canZoom, clearLanding, disarm, holdScroll, isHeld, registerNav, scrollRestoration, setLanding } from "./zoomState";
+import { cancel as cancelFlight, launch } from "./zoomFlight";
 
 // The page transition (docs/v3/plan-phase-5.md, its look from Phase 6: the
 // curtain). Mounted once in the site layout, which persists across
@@ -41,9 +45,18 @@ import { getLenis } from "@/lib/lenis";
 // hydration: one more round trip before the first load could lift, 350 ms
 // at a 300 ms RTT.) html[data-transitions="ready"] says the controller is
 // live.
+//
+// Card → case-study links zoom instead (Task 25, ./ZoomLink.jsx): the click
+// handler passes them over (data-zoom) and they navigate themselves, after
+// telling this controller (zoomState → registerNav: zoom) so it keeps track
+// of the page on screen, where the page was left, and which steps were
+// zooms, and launches the flight (./zoomFlight.js). Back or Forward across a
+// zoom zooms again (no curtain), landing the page where it was left
+// (ZoomLanding); every other step, and every link the curtain takes, disarms
+// the zoom and calls off any flight first. With reduced motion a zoom link
+// comes back here as a normal one (the curtain's still path).
 
-const NAV_OFFSET = 80; // the fixed nav, as SmoothScroll's in-page links
-const PORTRAIT_WAIT_MS = 400; // the reveal waits this long for Home's portrait
+const PHOTO_WAIT_MS = 400; // the reveal waits this long for Home's hero photo
 const FAILSAFE_MS = 15000; // the CSS failsafe has started hiding the curtain (globals.css)
 const SMOOTH_MS = 20; // a frame this quick: the main thread is keeping up
 const SETTLE_MAX_MS = 1500; // the longest the curtain waits for that
@@ -89,19 +102,6 @@ const whenIdle = (fn) => {
   return () => clearTimeout(id);
 };
 
-// Where the page should sit for `hash` ("" is the top; null: no such target).
-function targetTop(hash) {
-  if (!hash) return 0;
-  let id = hash.slice(1);
-  try {
-    id = decodeURIComponent(id);
-  } catch {
-    // a malformed escape: look the id up as written
-  }
-  const el = document.getElementById(id);
-  return el ? el.getBoundingClientRect().top + window.scrollY - NAV_OFFSET : null;
-}
-
 // The new page is in: put it at `top` and move focus to it.
 function land(top) {
   window.scrollTo({ top, behavior: "instant" });
@@ -111,12 +111,13 @@ function land(top) {
   main.focus({ preventScroll: true });
 }
 
-// Home's portrait marks itself data-prepared once it can draw (its wave then
-// waits for the lift); don't uncover an empty stage, but never wait long.
-async function portraitDrawn() {
-  const until = performance.now() + PORTRAIT_WAIT_MS;
+// Home's hero photo: don't uncover an empty stage, but never wait long (a
+// failed image is complete too).
+async function heroPhotoReady() {
+  const until = performance.now() + PHOTO_WAIT_MS;
   while (performance.now() < until) {
-    if (document.querySelector("[data-portrait][data-prepared]")) return;
+    const photo = document.querySelector("[data-hero-photo]");
+    if (!photo || photo.complete) return;
     await frames(1);
   }
 }
@@ -132,6 +133,9 @@ export default function PageTransitions() {
   const waiters = useRef([]);
   // Where each page was left (by URL), so Back and Forward return there.
   const positions = useRef(new Map());
+  // The zooms made in this tab ({ from, to, slug }), so Back and Forward
+  // across one zoom too.
+  const zooms = useRef([]);
   // The first-load intro: the loader is in the server HTML, on the covering
   // curtain (data-curtain="intro"); it unmounts once the curtain has lifted.
   const [intro, setIntro] = useState(true);
@@ -157,7 +161,7 @@ export default function PageTransitions() {
     state.done = true;
     const root = curtainRef.current;
     if (root) {
-      root.dataset.curtain = "idle";
+      setCurtainState(root, "idle");
       delete root.dataset.intro;
     }
     setIntro(false);
@@ -282,12 +286,37 @@ export default function PageTransitions() {
     const here = () => window.location.pathname + window.location.hash;
     let current = here(); // the URL whose page (and scroll) is on screen
 
+    // The history entries (Navigation API: each has its own key, kept across a
+    // replace), so a Back or Forward step is matched to the zoom that made it
+    // by entry, not by the two URLs it joins. prevKey and curKey are the
+    // entries the latest step went between (the browser updates the entry
+    // before it fires popstate). `joining` is the zoom whose new entry hasn't
+    // appeared yet.
+    const entries = window.navigation;
+    let curKey = entries?.currentEntry?.key ?? null;
+    let prevKey = null;
+    let joining = null;
+    const onEntry = () => {
+      prevKey = curKey;
+      curKey = entries.currentEntry?.key ?? null;
+      if (joining && here() === joining.to) {
+        joining.toKey = curKey;
+        joining = null;
+      }
+    };
+    entries?.addEventListener?.("currententrychange", onEntry);
+
     // `covered`: the curtain already covers the page (a click during the intro).
     async function go(path, hash, { covered = false } = {}) {
       const run = ++token.current;
       const live = () => run === token.current;
       const url = path + hash;
       busy.current = true;
+      halt(); // a glide still running would carry on into the next page
+      cancelFlight(); // no shot flies under (or over) the curtain
+      disarm();
+      clearLanding(); // a zoom Back that was superseded must not land this page
+      joining = null;
       positions.current.set(current, window.scrollY);
       try {
         if (still()) {
@@ -309,7 +338,7 @@ export default function PageTransitions() {
           if (!(await arrive(path, run, () => window.location.assign(url)))) return;
           current = url;
           await frames(2); // let the new page paint under the curtain
-          if (path === "/") await portraitDrawn();
+          if (path === "/") await heroPhotoReady();
           if (!live()) return;
           land(targetTop(hash) ?? 0);
           await settled();
@@ -327,7 +356,9 @@ export default function PageTransitions() {
     // Back and Forward: the browser has already switched the URL, so there's
     // nothing to sweep over. Cover at once, wait for the page, and reveal it
     // where the visitor left it. During a transition, this calls it off.
-    async function onPop() {
+    async function onPop(e) {
+      if (e === zoomPop) return; // onPopZoom took it
+      cancelFlight();
       const inFlight = busy.current;
       // Back during the first-load intro: the intro is over, so the loader
       // can't lift the curtain again later.
@@ -341,6 +372,8 @@ export default function PageTransitions() {
       positions.current.set(current, window.scrollY); // the page still on screen
       current = here();
       const path = pageOf(window.location.pathname);
+      disarm();
+      clearLanding();
       if (!inFlight && (!path || path === pathRef.current)) return;
       if (inFlight) callOff();
       // Back to somewhere that isn't one of the pages, mid-transition: load it.
@@ -362,7 +395,7 @@ export default function PageTransitions() {
           engine.coverNow(nameOf(path));
           if (!(await arrive(path, run, reload))) return;
           await frames(2);
-          if (path === "/") await portraitDrawn();
+          if (path === "/") await heroPhotoReady();
           if (!live()) return;
           land(positions.current.get(current) ?? 0);
           await settled();
@@ -389,7 +422,14 @@ export default function PageTransitions() {
       if (!a || !(a instanceof HTMLAnchorElement)) return;
       const hit = intercept(
         e,
-        { href: a.href, origin: a.origin, target: a.target, download: a.hasAttribute("download"), raw: a.getAttribute("href") },
+        {
+          href: a.href,
+          origin: a.origin,
+          target: a.target,
+          download: a.hasAttribute("download"),
+          raw: a.getAttribute("href"),
+          zoom: a.hasAttribute("data-zoom"),
+        },
         window.location,
       );
       if (!hit) return;
@@ -404,8 +444,93 @@ export default function PageTransitions() {
       else go(hit.path, hit.hash);
     }
 
+    // Back or Forward across a zoom zooms again, with no curtain, landing the
+    // page where it was left. A capturing listener on window, so it runs
+    // before the router's (which brings the page in, as for any history step)
+    // and the curtain's onPop (which leaves this one alone): the shot on
+    // screen is copied into the flight's overlay before the page changes.
+    // Everything else that watches history (the site's analytics) hears the
+    // popstate as usual.
+    let zoomPop = null; // the popstate onPopZoom took
+    function onPopZoom(e) {
+      // Any history step: a glide still running would carry on into the page
+      // it brings in, past where that page lands (lib/lenis.js → halt).
+      halt();
+      const to = here();
+      const zoom = findZoomEdge(zooms.current, current, to, prevKey && curKey ? { a: prevKey, b: curKey } : null);
+      const path = pageOf(window.location.pathname);
+      if (!zoom || !path || busy.current || !introRef.current.done || !canZoom()) return;
+      zoomPop = e;
+      // Into the case study (Forward) the card's shot flies to the hero;
+      // out of it (Back) the hero's shot flies to the card. No shot on screen
+      // (the arc's 3D card has none once its bridge has gone): the page
+      // simply changes.
+      const dir = zoom.to === to ? "in" : "out";
+      const el = document.querySelector(dir === "in" ? `[data-zoom-shot="${zoom.slug}"]` : `img[data-zoom-target="${zoom.slug}"]`);
+      positions.current.set(current, window.scrollY);
+      current = to;
+      holdScroll();
+      setLanding({ path, top: positions.current.get(to) ?? 0 });
+      arm(zoom.slug);
+      launch({ slug: zoom.slug, path, dir, el, hi: dir === "in" ? el?.getAttribute("src") : null });
+    }
+
+    // A zoom link (./ZoomLink.jsx) about to navigate: keep track, arm its
+    // slug and launch its flight from `source` (zoomFlight.js → launch).
+    // false: not now (a transition is running; during the intro the page
+    // opens once the intro allows, under the curtain).
+    function zoom(href, slug, source = {}) {
+      const url = new URL(href, window.location.href);
+      const path = pageOf(url.pathname);
+      if (!path) return true; // not one of the pages: the link's own navigation
+      if (busy.current) {
+        if (!introRef.current.done) introRef.current.pending = { kind: "transition", path, hash: url.hash };
+        return false;
+      }
+      const to = path + url.hash;
+      // The page's glide (a wheel's ease) ends here: it would otherwise carry
+      // on into the case study, past the top ZoomLanding puts it at.
+      halt();
+      positions.current.set(current, window.scrollY);
+      // The browser mustn't restore this entry's scroll itself on Back: it
+      // would move the page on screen before the flight has measured its
+      // shot (see holdScroll). The entry pushed next inherits it.
+      holdScroll();
+      const edge = { from: current, to, slug, fromKey: curKey, toKey: null };
+      joining = entries ? edge : null; // its new entry's key arrives with the push
+      zooms.current = [...zooms.current.slice(-30), edge];
+      current = to;
+      setLanding({ path, top: 0 });
+      arm(slug);
+      launch({ slug, path, dir: "in", ...source });
+      return true;
+    }
+
+    // A zoom link that can't zoom (reduced motion): what a click on a normal
+    // link does.
+    function curtain(href) {
+      const url = new URL(href, window.location.href);
+      const path = pageOf(url.pathname);
+      if (!path) return window.location.assign(url.href);
+      if (busy.current) {
+        if (!introRef.current.done) introRef.current.pending = { kind: "transition", path, hash: url.hash };
+        return;
+      }
+      if (path === pageOf(window.location.pathname)) scrollHere(url.hash);
+      else go(path, url.hash);
+    }
+
     goRef.current = go;
+    const unregister = registerNav({ zoom, curtain });
     document.addEventListener("click", onClick);
+    // The document is going (a reload, another site): the browser's own
+    // scroll restoration is back for its entry, and again if it returns from
+    // the back/forward cache.
+    const onHide = () => scrollRestoration("auto");
+    const onShow = (e) => e.persisted && isHeld() && scrollRestoration("manual");
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
+    window.addEventListener("popstate", onPopZoom, { capture: true });
     window.addEventListener("popstate", onPop);
     const cancelIdle = whenIdle(async () => {
       for (const p of PAGES) if (p !== window.location.pathname) router.prefetch(p);
@@ -414,9 +539,14 @@ export default function PageTransitions() {
     });
     return () => {
       cancelled = true;
+      unregister();
       cancelIdle();
       clearTimeout(fallback);
+      entries?.removeEventListener?.("currententrychange", onEntry);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
       document.removeEventListener("click", onClick);
+      window.removeEventListener("popstate", onPopZoom, { capture: true });
       window.removeEventListener("popstate", onPop);
       // Drop the curtain's engine, so a remount (React's dev double mount, for
       // one) builds a fresh one instead of reusing a destroyed one.

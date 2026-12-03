@@ -1,5 +1,5 @@
 import { chromium } from "@playwright/test";
-const base = process.argv[2] || "http://localhost:3000";
+const base = process.argv[2] || "http://localhost:4224";
 const b = await chromium.launch();
 for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   const p = await b.newPage({ viewport: vp });

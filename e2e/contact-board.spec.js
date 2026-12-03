@@ -3,7 +3,6 @@ import { test, expect } from "@playwright/test";
 // The Isometric Board on the electric contact cards (Phase 6 gate, Damian:
 // placement A, beside the text; ivory glass tiles; the 404's motion).
 const CARDS = [
-  ["/", "[data-contact-card]"],
   ["/services", "#start [data-electric-card]"],
 ];
 const lift = (loc) => loc.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m43);

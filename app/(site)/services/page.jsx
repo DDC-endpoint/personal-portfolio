@@ -46,8 +46,8 @@ export default function ServicesPage() {
       <Nav />
       <main className="relative">
         <Services />
-        <Footer />
       </main>
+      <Footer />
     </>
   );
 }

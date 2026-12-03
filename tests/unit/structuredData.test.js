@@ -1,6 +1,6 @@
-import { siteGraph, homeGraph, servicesGraph, ID, SITE } from "@/lib/structuredData";
+import { siteGraph, homeGraph, servicesGraph, ID } from "@/lib/structuredData";
 import { SERVICES } from "@/lib/services";
-import { SOCIALS, EMAIL } from "@/lib/site";
+import { EMAIL, SITE, SOCIALS } from "@/lib/site";
 
 const all = () => [...siteGraph()["@graph"], ...homeGraph()["@graph"], ...servicesGraph()["@graph"]];
 const byId = () => Object.fromEntries(all().map((n) => [n["@id"], n]));

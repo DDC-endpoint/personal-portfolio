@@ -5,9 +5,8 @@ import {
   homeStrip,
   FILTERS,
   countFor,
-  liveCount,
-  upcomingCount,
 } from "@/lib/projects";
+import { visibleFilters } from "@/lib/portfolio";
 
 // Newest first (Damian, 2026-10-28: decisions.md → "Phase 6 planning";
 // Interact District 3220 launched and went to the top, 2026-11-15).
@@ -22,7 +21,8 @@ const ORDER = [
   "ai-studio",
 ];
 
-// Verbatim from docs/v3/copy.md → § 04 Selected Work, in ORDER.
+// Verbatim from docs/v3/copy.md → § 04 Selected Work, in ORDER; ai-studio's
+// is a V5 draft (it went live 2026-11-30), awaiting Damian's approval.
 const BLURBS = [
   "Website for Interact District 3220: about 3,500 students in more than 100 school clubs across Sri Lanka and the Maldives.",
   "Website for a travel company: clean booking flows and a design that sells the journey.",
@@ -31,7 +31,7 @@ const BLURBS = [
   "Two homepage concepts for a Sri Lankan crystalline graphite producer, one dark and technical, one light and editorial, built from the same content and eleven material grades.",
   "The site you're on: Next.js, Tailwind and Framer Motion, kept as a living journal of my work.",
   "A self-updating homepage I open every morning, with RSS feeds, a reading queue and quick links.",
-  "In the works · 2026",
+  "A studio where a team drafts marketing posts with AI, refines them in plain words and keeps them in a shared library.",
 ];
 
 const byTitle = (t) => PROJECTS.find((p) => p.title === t);
@@ -71,7 +71,7 @@ test("categories, as in the demo", () => {
     "Kahatagaha Graphite": ["concept"],
     "This Portfolio": ["personal"],
     "Personal Dashboard": ["personal"],
-    "ai-studio": ["personal", "upcoming"],
+    "ai-studio": ["personal"],
   });
 });
 
@@ -83,9 +83,18 @@ test("filters and their counts", () => {
     { id: "personal", label: "Personal" },
     { id: "upcoming", label: "In progress" },
   ]);
-  expect(FILTERS.map((f) => countFor(f.id))).toEqual([8, 4, 1, 3, 1]);
-  expect(liveCount).toBe(7);
-  expect(upcomingCount).toBe(1);
+  expect(FILTERS.map((f) => countFor(f.id))).toEqual([8, 4, 1, 3, 0]);
+});
+
+// V5: nothing is in progress, so "In progress" hides (FILTERS keeps it for
+// the next upcoming project).
+test("visible filters drop any with nothing to show", () => {
+  expect(visibleFilters().map((f) => f.id)).toEqual(["all", "client", "concept", "personal"]);
+  expect(visibleFilters().map((f) => f.id)).not.toContain("upcoming");
+});
+
+test("every project is live", () => {
+  expect(PROJECTS.every((p) => p.status === "live")).toBe(true);
 });
 
 test("Aloys Travels points at its own domain", () => {
@@ -94,17 +103,20 @@ test("Aloys Travels points at its own domain", () => {
   expect(aloys.domain).toBe("aloys-travels.com");
 });
 
-test("upcoming cards have no link or screenshot", () => {
-  const upcoming = PROJECTS.filter((p) => p.status === "upcoming");
-  expect(upcoming.map((p) => p.title)).toEqual(["ai-studio"]);
-  for (const p of upcoming) {
-    expect(p.href).toBeNull();
-    expect(p.shot).toBeNull();
-    expect(p.skeleton).toBeNull();
-    expect(p.cats).toContain("upcoming");
-  }
-  expect(byTitle("ai-studio").tags).toEqual([]);
-  expect(byTitle("ai-studio").domain).toBe("ai-studio");
+test("ai-studio is live on studio.damiandc.com", () => {
+  expect(byTitle("ai-studio")).toMatchObject({
+    status: "live",
+    slug: "ai-studio",
+    href: "https://studio.damiandc.com/",
+    domain: "studio.damiandc.com",
+    shot: "/projects/ai-studio.webp",
+    self: false,
+    tags: [],
+  });
+});
+
+test("Spades Solutions keeps its not-launched tag", () => {
+  expect(PROJECTS.find((p) => p.slug === "spades-solutions").tags).toContain("Client design · not launched");
 });
 
 test("Interact District 3220 is live on its own domain", () => {
@@ -112,14 +124,13 @@ test("Interact District 3220 is live on its own domain", () => {
     status: "live",
     href: "https://www.interactdistrict3220.org/",
     domain: "interactdistrict3220.org",
-    skeleton: "interact",
     tags: ["Client Work", "Next.js", "Nonprofit"],
   });
 });
 
 test("live cards link out over https, except This Portfolio, which goes Home", () => {
   const self = byTitle("This Portfolio");
-  expect(self).toMatchObject({ self: true, href: "/", domain: "damiandc.com", skeleton: "portfolio" });
+  expect(self).toMatchObject({ self: true, href: "/", domain: "damiandc.com" });
   for (const p of PROJECTS.filter((p) => p.status === "live" && !p.self)) {
     expect(p.href).toMatch(/^https:\/\//);
     expect(p.self).toBe(false);
@@ -129,7 +140,7 @@ test("live cards link out over https, except This Portfolio, which goes Home", (
 test("live cards carry a screenshot named after their slug", () => {
   const live = PROJECTS.filter((p) => p.status === "live");
   expect(live.map((p) => p.slug)).toEqual([
-    "interact-district-3220", "aloys-travels", "danella-de-cruz", "spades-solutions", "kahatagaha-graphite", "portfolio", "personal-dashboard",
+    "interact-district-3220", "aloys-travels", "danella-de-cruz", "spades-solutions", "kahatagaha-graphite", "portfolio", "personal-dashboard", "ai-studio",
   ]);
   for (const p of live) {
     expect(p.shot).toBe(`/projects/${p.slug}.webp`);
@@ -146,6 +157,6 @@ test("end card copy", () => {
     domain: "your-site.com",
     line: "Your project next.",
     cta: "Start a project", // the arrow sits beside it, outside the scramble
-    href: "#contact",
+    href: "#footer",
   });
 });

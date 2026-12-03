@@ -1,18 +1,21 @@
 "use client";
 import { useEffect, useRef } from "react";
 import BrowserFrame from "./BrowserFrame";
-import { SKELETONS } from "./skeletons";
 import { ScrambleText } from "../Scramble";
 import { END_CARD } from "@/lib/projects";
 
-// The strip's last card: an empty window whose address bar types out
-// `your-site.com` when it comes into view, with a link to Contact. The server
-// HTML carries the full address; with motion allowed it is cleared on mount
-// and typed in. Reduced motion keeps it as rendered.
+// The shelf's last card (Home's Selected Work, components/work/
+// SelectedWork.jsx): an empty window whose address bar types out
+// `your-site.com` when it comes into view, and the line "Your project next."
+// The whole card is a link to the footer (END_CARD.href, `#footer`); the "Start a
+// project" pill is its label, not a second link. The server HTML carries the
+// full address; with motion allowed it's cleared on mount and typed in.
+// Reduced motion keeps it as rendered. Other props (data-attributes, an
+// aria-label) go to the link.
 
 const TYPE_MS = 70;
 
-export default function EndCard({ style, className = "", onFocus }) {
+export default function EndCard({ className = "", fill = false, ...rest }) {
   const rootRef = useRef(null);
   const addressRef = useRef(null);
 
@@ -42,23 +45,20 @@ export default function EndCard({ style, className = "", onFocus }) {
   }, []);
 
   return (
-    <div ref={rootRef} data-end-card="" style={style} className={className} onFocus={onFocus}>
-      <BrowserFrame domain={END_CARD.domain} addressRef={addressRef}>
-        <SKELETONS.empty />
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 text-center">
-          <p className="font-display text-4xl italic leading-none text-ink md:text-5xl">{END_CARD.line}</p>
-          <a
-            href={END_CARD.href}
-            className="group inline-flex items-center gap-2 bg-electric px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-ivory transition-colors duration-300 hover:bg-electric/90 dark:bg-ink dark:text-ivory dark:hover:bg-ink/90"
-          >
+    <a ref={rootRef} href={END_CARD.href} data-end-card="" className={`group block ${className}`} {...rest}>
+      <BrowserFrame domain={END_CARD.domain} addressRef={addressRef} fill={fill}>
+        <div className="absolute inset-0 bg-paper" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-4 text-center">
+          <span className="font-display text-3xl italic leading-none text-ink md:text-5xl">{END_CARD.line}</span>
+          <span className="inline-flex items-center gap-2 bg-electric px-5 py-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-ivory transition-colors duration-300 group-hover:bg-electric/90 dark:bg-ink dark:text-ivory dark:group-hover:bg-ink/90">
             <ScrambleText text={END_CARD.cta} />
-            {/* Outside the scramble, like the hero's SERVICES arrow, so the button never changes width. */}
+            {/* Outside the scramble, like the hero's SERVICES arrow, so the pill never changes width. */}
             <span data-arrow aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1">
               →
             </span>
-          </a>
+          </span>
         </div>
       </BrowserFrame>
-    </div>
+    </a>
   );
 }

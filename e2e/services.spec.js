@@ -1,4 +1,6 @@
 import { test, expect } from "@playwright/test";
+import { trackErrors } from "./helpers";
+import { SERVICES as SERVICES_LIST, FAQS as FAQS_LIST, STEPS as STEPS_LIST } from "../lib/services.js";
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
 
@@ -74,7 +76,7 @@ test.describe("motion basics (desktop)", () => {
 
   test("underlined links don't scramble", async ({ page }) => {
     await page.goto("/services");
-    const links = [page.locator('header nav a[href="/privacy"]'), page.locator("#recent a.link-line").first()];
+    const links = [page.locator('header nav a[href="/portfolio"]'), page.locator("#recent a.link-line").first()];
     for (const l of links) {
       await l.scrollIntoViewIfNeeded();
       await l.hover();
@@ -88,153 +90,129 @@ test.describe("motion basics (desktop)", () => {
   });
 });
 
-// § 02 How it works: the four steps on a mini circuit.
-const steps = (page) => page.locator("#process [data-milestone]");
-const litSteps = (page) => page.locator('#process [data-milestone][data-lit="true"]');
+// § 02 How it works (revisions R11): a four-column step band under one electric
+// line that draws as the section scrolls in. No pin, no sticky counter.
+const steps = (page) => page.locator("#process [data-step]");
+const stepLine = (page) => page.locator("#process [data-step-line]");
 
-// Scrolls so the circuit's raw scroll progress is p ("start 0.7" → "end 0.55").
-async function stepsProgress(page, p) {
-  await page.evaluate((pp) => {
-    const r = document.querySelector("#process [data-circuit-list]").getBoundingClientRect();
-    const top = r.top + window.scrollY, vh = innerHeight;
-    const y0 = top - 0.7 * vh, y1 = top + r.height - 0.55 * vh;
-    window.scrollTo(0, y0 + pp * (y1 - y0));
-  }, p);
-}
+// The drawn fraction of the electric line: its scale along the band's axis
+// (x on desktop, y when stacked); "none" is fully drawn.
+const drawnOf = (page) =>
+  stepLine(page).evaluate((el) => {
+    const t = getComputedStyle(el).transform;
+    if (t === "none") return 1;
+    const m = new DOMMatrix(t);
+    return Math.min(m.a, m.d); // the scaled axis is below 1, the other stays 1
+  });
+
+// Scrolls so the band's top sits at `frac` of the viewport height.
+const bandAt = (page, frac) =>
+  page.evaluate((f) => {
+    const r = document.querySelector("#process [data-steps]").getBoundingClientRect();
+    window.scrollTo(0, scrollY + r.top - f * innerHeight);
+  }, frac);
 
 test.describe("How it works (desktop)", () => {
   test.skip(({ isMobile }) => isMobile);
 
-  test("steps light as you scroll", async ({ page }) => {
+  test("four steps in one row, equal tops, in order", async ({ page }) => {
     await page.goto("/services");
     await expect(steps(page)).toHaveCount(4);
-    await stepsProgress(page, 0);
-    await page.waitForTimeout(600);
-    expect(await litSteps(page).count()).toBeLessThanOrEqual(1);
-    await stepsProgress(page, 1);
-    await expect(litSteps(page)).toHaveCount(4, { timeout: 4000 });
-    const pad = steps(page).nth(3).locator("[data-dot]");
-    await expect.poll(() => pad.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(37, 99, 235)");
-    await stepsProgress(page, 0);
-    await expect.poll(() => litSteps(page).count(), { timeout: 4000 }).toBeLessThanOrEqual(1);
+    const boxes = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+    for (const b of boxes) expect(Math.abs(b.top - boxes[0].top)).toBeLessThanOrEqual(4);
+    for (let i = 1; i < 4; i++) expect(boxes[i].left).toBeGreaterThan(boxes[i - 1].left + 100);
+    for (const [i, s] of STEPS_LIST.entries()) {
+      await expect(steps(page).nth(i)).toContainText(s.n);
+      await expect(steps(page).nth(i)).toContainText(s.title);
+      await expect(steps(page).nth(i)).toContainText(s.desc);
+    }
   });
 
-  test("every step lights by the bottom of a tall page", async ({ page }) => {
-    await page.setViewportSize({ width: 2560, height: 1600 });
+  test("the line's drawn length grows while scrolling in", async ({ page }) => {
     await page.goto("/services");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(litSteps(page)).toHaveCount(4, { timeout: 4000 });
+    await bandAt(page, 1.05);
+    await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeLessThan(0.1);
+    await bandAt(page, 0.6);
+    await page.waitForTimeout(900);
+    const mid = await drawnOf(page);
+    expect(mid).toBeGreaterThan(0.05);
+    expect(mid).toBeLessThan(0.98);
+    await bandAt(page, 0.1);
+    await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeGreaterThan(0.97);
   });
 });
 
-test("steps sit in one column", async ({ page }) => {
+test("How it works has no sticky counter and pins nothing", async ({ page }) => {
   await page.goto("/services");
-  const lefts = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-  expect(lefts).toHaveLength(4);
-  for (const x of lefts) expect(Math.abs(x - lefts[0])).toBeLessThanOrEqual(1);
-});
-
-test("pad labels P01–P04 show on desktop only", async ({ page, isMobile }) => {
-  await page.goto("/services");
-  const labels = page.locator("#process [data-pad-label]");
-  await expect(labels).toHaveText(["P01", "P02", "P03", "P04"]);
-  if (isMobile) for (const l of await labels.all()) await expect(l).toBeHidden();
-  else for (const l of await labels.all()) await expect(l).toBeVisible();
-});
-
-test("reduced motion is the finished circuit", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/services");
-  await page.locator("#process").scrollIntoViewIfNeeded();
-  await expect(litSteps(page)).toHaveCount(4);
-  await expect(page.locator("#process [data-head]")).toBeHidden();
-  await expect(page.locator("#process [data-flow]")).toBeHidden();
-  if (test.info().project.name === "desktop") await expect(stepCounter(page).locator("[data-step-title]")).toHaveText("Launch");
-});
-
-// Only the Timeline and How it works pin (Damian). Here the § label and the
-// current step's title pin beside the steps on desktop. Phones get no strip
-// (Damian: that stays the Timeline's).
-const stepCounter = (page) => page.locator("[data-step-counter]");
-const TITLES = ["Brief", "Design", "Build", "Launch"];
-
-test("the pinned step title follows the lit step", async ({ page, isMobile }) => {
-  test.skip(isMobile);
-  await page.goto("/services");
-  const c = stepCounter(page);
-  for (const p of [0.45, 1]) {
-    await stepsProgress(page, p);
-    await page.waitForTimeout(900);
-    const n = await litSteps(page).count();
-    expect(n).toBeGreaterThan(0);
-    await expect(c.locator("[data-step-title]")).toHaveText(TITLES[n - 1], { timeout: 2000 });
-    await expect(c.locator("[data-step-count]")).toHaveText(`0${n} / 04`);
-  }
-  await expect(c.locator("[data-step-title]")).toHaveText("Launch");
-});
-
-test("How it works pins its label and step title beside the steps, then leaves", async ({ page, isMobile }) => {
-  test.skip(isMobile);
-  await page.goto("/services");
-  const label = page.locator("#process .section-label");
-  const side = stepCounter(page);
-  const scrollTo = (where) =>
-    page.evaluate((where) => {
-      const r = document.getElementById("process").getBoundingClientRect();
-      const top = r.top + window.scrollY;
-      window.scrollTo(0, where === "mid" ? top + 300 : top + r.height - 100);
-    }, where);
-  await scrollTo("mid");
-  await expect.poll(async () => Math.round((await label.boundingBox()).y)).toBe(128);
-  const sideY = (await side.boundingBox()).y;
-  await page.evaluate(() => window.scrollBy(0, 200));
-  await page.waitForTimeout(300);
-  expect(Math.round((await side.boundingBox()).y)).toBe(Math.round(sideY));
-  await scrollTo("end");
-  await expect.poll(async () => (await label.boundingBox()).y).toBeLessThan(100);
-});
-
-test("on phones How it works pins nothing", async ({ page, isMobile }) => {
-  test.skip(!isMobile);
-  await page.goto("/services");
-  await stepsProgress(page, 0.5);
-  await expect(stepCounter(page)).toBeHidden();
+  await expect(page.locator("[data-step-counter]")).toHaveCount(0);
   const sticky = await page.locator("#process *").evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky").length);
   expect(sticky).toBe(0);
 });
 
+test("on phones the steps stack and the line runs vertically", async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto("/services");
+  const boxes = await steps(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (let i = 1; i < 4; i++) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].bottom - 1);
+  const line = await stepLine(page).evaluate((el) => {
+    return { w: el.offsetWidth, h: el.offsetHeight }; // layout size: the scale doesn't change it
+  });
+  expect(line.h).toBeGreaterThan(line.w * 10);
+  await bandAt(page, 0.1);
+  await expect.poll(() => drawnOf(page), { timeout: 4000 }).toBeGreaterThan(0.97);
+});
+
+test("before hydration the line starts undrawn (no flash of the finished line)", async ({ page }) => {
+  await page.route("**/_next/static/**/*.js", (r) => r.abort()); // the inline js class stays; the app never hydrates
+  await page.goto("/services#process");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("js"))).toBe(true);
+  expect(await drawnOf(page)).toBe(0);
+});
+
+test("reduced motion: the line is fully drawn and the steps are in place", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/services");
+  await page.locator("#process").scrollIntoViewIfNeeded();
+  expect(await drawnOf(page)).toBe(1);
+  await expect(steps(page)).toHaveCount(4);
+  for (const s of await steps(page).all()) await expect(s).toBeVisible();
+});
+
+test.describe("How it works without JS", () => {
+  test.use({ javaScriptEnabled: false });
+  test("shows the finished line and every step", async ({ page }) => {
+    await page.goto("/services");
+    await expect(stepLine(page)).toBeVisible();
+    expect(await drawnOf(page)).toBe(1);
+    for (const s of await steps(page).all()) await expect(s).toBeVisible();
+  });
+});
+
 test("no other section label pins", async ({ page, isMobile }) => {
   test.skip(isMobile);
-  for (const [path, ids] of [["/services", ["top", "what-i-do", "recent", "faq", "start"]], ["/", ["about"]]]) {
+  for (const [path, ids] of [["/services", ["top", "what-i-do", "process", "recent", "faq", "start"]], ["/", ["about"]]]) {
     await page.goto(path);
     for (const id of ids) {
-      const sticky = await page.locator(`#${id} *`).evaluateAll((els) => els.filter((el) => getComputedStyle(el).position === "sticky").length);
+      // (About's pin holds the hero's card, not a label: round 2 spec § 1.)
+      const sticky = await page
+        .locator(`#${id} *`)
+        .evaluateAll(
+          (els) => els.filter((el) => getComputedStyle(el).position === "sticky" && (el.matches(".section-label") || el.querySelector(".section-label"))).length
+        );
       expect(sticky, `#${id}`).toBe(0);
     }
   }
 });
 
-test.describe("How it works without JS", () => {
-  test.use({ javaScriptEnabled: false });
-  test("shows the finished line", async ({ page, isMobile }) => {
-    test.skip(isMobile);
-    await page.goto("/services");
-    await expect(stepCounter(page)).toHaveCount(1);
-    await expect(stepCounter(page)).toBeHidden();
-    await expect(page.locator("#process [data-trace-fallback]")).toBeVisible();
-    const pads = await page.locator("#process [data-dot]").evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-    expect(pads).toEqual(Array(4).fill("rgb(37, 99, 235)"));
-  });
-});
 
-// § 03 Recent work: full-width editorial rows (Damian), each a skeleton
-// browser frame beside its number, title, tag, blurb and "Visit the site"
-// link, swapping sides down the list. The text side always shows. Only the
-// screenshot decodes on hover, and only the screenshot and the link are
-// links; the link is the keyboard's stop (the screenshot's link is hidden
-// from it, as a duplicate).
+// § 03 Recent work: full-width editorial rows (Damian), each a browser frame
+// beside its number, title, tag, blurb and "Visit the site" link, swapping
+// sides down the list. V5 (Task 26): the screenshot is a plain image (no
+// decode) that zooms into the project's case study; the text link still
+// visits the live site. The text side always shows.
 const workCards = (page) => page.locator("#recent [data-card]");
 const rowLinks = (page) => page.locator("#recent [data-row-link]");
+const SLUGS = ["portfolio", "interact-district-3220", "spades-solutions", "aloys-travels", "danella-de-cruz"];
 
 test("recent work: five rows in order with the right links", async ({ page }) => {
   await page.goto("/services");
@@ -250,23 +228,59 @@ test("recent work: five rows in order with the right links", async ({ page }) =>
     await expect(links.nth(i)).toHaveAttribute("target", "_blank");
     await expect(links.nth(i)).toHaveAttribute("rel", /noopener/);
   }
-  await expect(links.first()).toHaveAttribute("aria-label", "This Portfolio, 2026 (portfolio home)");
-  // The screenshot links to the same place, hidden from keyboards and screen readers.
+  await expect(links.first()).toContainText("This Portfolio, 2026 (portfolio home)");
+  await expect(links.nth(3)).toContainText("Aloys Travels, 2026 (opens in a new tab)");
+  // Every shot links to its case study (the zoom), hidden from keyboards and
+  // screen readers as a duplicate of the text link.
   const shots = page.locator("#recent a[data-row-frame]");
-  expect(await shots.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual(HREFS);
+  expect(await shots.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual(SLUGS.map((s) => `/work/${s}`));
+  expect(await shots.evaluateAll((els) => els.map((el) => el.dataset.zoom))).toEqual(SLUGS);
   for (const a of await shots.all()) {
     await expect(a).toHaveAttribute("tabindex", "-1");
     await expect(a).toHaveAttribute("aria-hidden", "true");
+  }
+  // The shot is the case study's hero (or, in dev, the card's webp): a plain image.
+  for (const [i, s] of SLUGS.entries()) {
+    const src = await cards.nth(i).locator("img").getAttribute("src");
+    expect(src).toMatch(new RegExp(`/projects/${s}(/hero)?[^/]*\\.webp`));
   }
   // The rows themselves aren't links.
   expect(await cards.evaluateAll((els) => els.map((el) => el.tagName))).toEqual(Array(5).fill("ARTICLE"));
 });
 
-test("recent work: reduced motion shows the screenshots", async ({ page }) => {
+test("recent work: no decode anywhere (no data-decode, canvas or skeleton)", async ({ page }) => {
+  await page.goto("/services");
+  await expect(workCards(page)).toHaveCount(5);
+  await expect(page.locator("#recent [data-decode]")).toHaveCount(0);
+  await expect(page.locator("#recent canvas")).toHaveCount(0);
+  await expect(page.locator("#recent [data-skeleton]")).toHaveCount(0);
+  // Resting over a shot changes nothing.
+  const card = workCards(page).nth(3);
+  await card.scrollIntoViewIfNeeded();
+  const box = await card.locator("[data-shot-area]").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(600);
+  await expect(page.locator("#recent [data-decode]")).toHaveCount(0);
+});
+
+test("recent work: reduced motion shows every shot, unclipped", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/services");
   const ops = await workCards(page).locator("img").evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
   expect(ops).toEqual(["1", "1", "1", "1", "1"]);
+  const clips = await workCards(page).locator("[data-enter]").evaluateAll((els) => els.map((el) => getComputedStyle(el).clipPath));
+  expect(clips).toEqual(Array(5).fill("none"));
+});
+
+test("recent work: a shot lands through a mask wipe once it is in view", async ({ page }) => {
+  await page.goto("/services");
+  const wipe = workCards(page).nth(4).locator("[data-enter='mask']");
+  await expect(wipe).toHaveCount(1);
+  // Out of view: hidden under js (the start state).
+  expect(await wipe.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/^inset\(0px 0px 100%/);
+  await workCards(page).nth(4).scrollIntoViewIfNeeded();
+  await expect(wipe).toHaveAttribute("data-in", "", { timeout: 8000 });
+  await expect.poll(() => wipe.evaluate((el) => getComputedStyle(el).clipPath), { timeout: 4000 }).toBe("inset(0px)");
 });
 
 test.describe("recent work (desktop)", () => {
@@ -291,7 +305,7 @@ test.describe("recent work (desktop)", () => {
     }
   });
 
-  test("the text side shows without hover, and hover doesn't lift or shadow", async ({ page }) => {
+  test("the text side shows without hover", async ({ page }) => {
     await page.goto("/services");
     const row = workCards(page).nth(3);
     await row.scrollIntoViewIfNeeded();
@@ -299,56 +313,97 @@ test.describe("recent work (desktop)", () => {
     await expect(row.locator("[data-row-blurb]")).toBeVisible();
     await expect.poll(() => row.locator("[data-row-blurb]").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
     await expect(row.getByText("Travel site")).toBeVisible();
-    const frame = row.locator("[data-row-frame]");
-    const look = () => frame.evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el.firstElementChild).boxShadow].join(" | "));
-    const before = await look();
-    const box = await frame.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(row).toHaveAttribute("data-active", "true");
-    await page.waitForTimeout(700);
-    expect(await look()).toBe(before);
   });
 
-  test("only the screenshot decodes on hover, under a still pointer", async ({ page }) => {
+  test("each row's Visit link is the electric pill, as on the case studies", async ({ page }) => {
     await page.goto("/services");
-    const card = workCards(page).nth(3);
-    await card.scrollIntoViewIfNeeded();
-    // Over the text side: nothing.
-    const title = await card.locator("[data-row-title]").boundingBox();
-    await page.mouse.move(title.x + 10, title.y + title.height / 2);
-    await page.waitForTimeout(400);
-    await expect(card).toHaveAttribute("data-active", "false");
-    // Over the screenshot: it decodes, and only this row.
-    const frame = await card.locator("[data-shot-area]").boundingBox();
-    await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
-    await expect(card).toHaveAttribute("data-decode", "shot", { timeout: 2500 });
-    for (const i of [0, 1, 2, 4]) await expect(workCards(page).nth(i)).toHaveAttribute("data-active", "false");
-  });
-
-  test("the Visit link draws its underline and nudges its arrow on hover", async ({ page }) => {
-    await page.goto("/services");
+    await expect(page.locator("#recent [data-visit-live]")).toHaveCount(5);
     const link = rowLinks(page).nth(3);
-    await link.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, 5);
-    const look = () =>
-      link.evaluate((el) => [getComputedStyle(el).backgroundSize, getComputedStyle(el.querySelector("[data-arrow]")).translate].join(" | ")); // Tailwind 4 moves with `translate`
-    const rest = await look();
-    expect(rest).toMatch(/^0% 1px \| none$/);
-    await link.hover();
-    await expect.poll(look).toMatch(/^100% 1px \| (?!none)/);
-    // Hovering the link doesn't decode the screenshot.
-    await expect(workCards(page).nth(3)).toHaveAttribute("data-active", "false");
+    await expect(link).toHaveAttribute("data-visit-live", "");
+    await expect(link).toContainText("Visit live");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link.locator(".sr-only")).toHaveText(/opens in a new tab/);
+    expect(await link.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(37, 99, 235)");
+    // the portfolio's own row stays in this tab
+    await expect(rowLinks(page).first()).toContainText("See the portfolio");
+    await expect(rowLinks(page).first()).not.toHaveAttribute("target", /.*/);
   });
 
-  test("keyboard reaches every row's link in order, decoding its row, and Enter opens it", async ({ page }) => {
+  test("a shot is at most 55% of the viewport height at 1440x900", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/services");
-    // hydrated: the decode controller marks each card (house rule for key tests)
-    await page.locator('#recent [data-card="0"][data-decode]').waitFor({ state: "attached" });
+    for (let i = 0; i < 5; i++) {
+      const box = await workCards(page).nth(i).locator("[data-tilt-host]").boundingBox();
+      expect(box.height).toBeLessThanOrEqual(900 * 0.55);
+    }
+  });
+
+  test("hover tilts the frame toward the cursor (max 6deg) and lifts it, then settles back", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const tilt = row.locator("[data-tilt]");
+    const host = row.locator("[data-tilt-host]");
+    const tf = () => tilt.evaluate((el) => getComputedStyle(el).transform);
+    expect(await tf()).toBe("none");
+    const box = await host.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.15);
+    await expect.poll(tf).toMatch(/^matrix3d/);
+    // transform comes from the inline style: rotateY positive (right), rotateX positive (cursor above)
+    const inline = await tilt.evaluate((el) => el.style.transform);
+    const [rx, ry] = [/rotateX\((-?[\d.]+)deg\)/, /rotateY\((-?[\d.]+)deg\)/].map((r) => Number(inline.match(r)[1]));
+    expect(ry).toBeGreaterThan(0);
+    expect(rx).toBeGreaterThan(0);
+    expect(Math.max(Math.abs(rx), Math.abs(ry))).toBeLessThanOrEqual(6);
+    expect(inline).toMatch(/translate3d\(0(px)?, -8px, 0(px)?\)/); // a lift
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.85);
+    await expect.poll(async () => Number((await tilt.evaluate((el) => el.style.transform)).match(/rotateY\((-?[\d.]+)deg\)/)[1])).toBeLessThan(0);
+    await page.mouse.move(5, 5);
+    await expect.poll(tf).toBe("none");
+  });
+
+  test("a pointer that arrives and rests still tilts; pointerdown untilts at once", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const tilt = row.locator("[data-tilt]");
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(0, 0);
+    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.2); // one move: the enter
+    await expect.poll(() => tilt.evaluate((el) => getComputedStyle(el).transform)).toMatch(/^matrix3d/);
+    await page.mouse.down();
+    // no waiting: the computed transform is already untilted
+    expect(await tilt.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+    await page.mouse.up();
+  });
+
+  test("reduced motion: the frame never tilts", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.15);
+    await page.waitForTimeout(600);
+    expect(await row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  });
+
+  test("keyboard focus on a Visit pill lifts its frame without a tilt", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(2);
+    await row.scrollIntoViewIfNeeded();
+    await rowLinks(page).nth(1).focus();
+    await page.keyboard.press("Tab"); // focus-visible needs a key
+    await expect(rowLinks(page).nth(2)).toBeFocused();
+    await expect.poll(() => row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toMatch(/^matrix\(1, 0, 0, 1, 0, -8\)/);
+  });
+  test("keyboard reaches every row's link in order, and Enter opens it", async ({ page }) => {
+    await page.goto("/services");
     await page.locator("#recent a.link-line").first().focus();
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press("Tab");
       await expect(rowLinks(page).nth(i)).toBeFocused();
-      await expect(workCards(page).nth(i)).toHaveAttribute("data-active", "true");
     }
     await rowLinks(page).first().focus();
     await page.keyboard.press("Enter");
@@ -367,14 +422,308 @@ test("on phones each row is its frame, then its text", async ({ page, isMobile }
   }
 });
 
-test("on touch the centred card decodes", async ({ page, isMobile }) => {
+// The zoom (Task 25): a shot zooms into its case study with no curtain, and
+// Back returns to /services.
+test.describe("recent work zoom (desktop)", () => {
+  test.skip(({ isMobile }) => isMobile);
+
+  test("clicking a shot zooms into its case study (curtain idle), and Back returns to /services", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.addInitScript(() => {
+      window.__vt = 0;
+      window.__flights = [];
+      const start = Document.prototype.startViewTransition;
+      if (start)
+        Document.prototype.startViewTransition = function (...args) {
+          window.__vt++;
+          return start.apply(this, args);
+        };
+      // Each zoom flight (components/transition/zoomFlight.js): its overlay joins the body.
+      const watch = () =>
+        new MutationObserver((ms) => {
+          for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.classList.contains("zoom-flight")) window.__flights.push(n.dataset.zoomFlight);
+        }).observe(document.body, { childList: true });
+      if (document.body) watch();
+      else document.addEventListener("DOMContentLoaded", watch);
+    });
+    await page.goto("/services");
+    await expect(page.locator(".morph-loader")).toHaveCount(0, { timeout: 15_000 });
+    await page.waitForFunction(() => document.documentElement.dataset.transitions === "ready", null, { timeout: 20_000 });
+    await expect(page.locator("[data-curtain]")).toHaveAttribute("data-curtain", "idle", { timeout: 10_000 });
+    const card = workCards(page).nth(3);
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1500); // its wipe has finished
+    const y = await page.evaluate(() => scrollY);
+    await page.evaluate(() => {
+      const c = document.querySelector("[data-curtain]");
+      window.__curtain = [c.dataset.curtain];
+      window.__marker = 1;
+      new MutationObserver(() => {
+        if (window.__curtain.at(-1) !== c.dataset.curtain) window.__curtain.push(c.dataset.curtain);
+      }).observe(c, { attributes: true, attributeFilter: ["data-curtain"] });
+    });
+    await card.locator("[data-shot-area]").click();
+    await expect(page).toHaveURL(/\/work\/aloys-travels$/, { timeout: 15_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Aloys Travels", exact: true })).toHaveCount(1);
+    await page.waitForTimeout(900);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    expect(await page.evaluate(() => window.__marker)).toBe(1); // a client-side change
+    expect(await page.evaluate(() => window.__flights)).toEqual(["aloys-travels"]);
+    expect(await page.evaluate(() => window.__vt)).toBe(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/services$/);
+    await expect(workCards(page).nth(3)).toBeInViewport();
+    expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(4);
+    expect(await page.evaluate(() => window.__curtain)).toEqual(["idle"]);
+    // Back zoomed too: the case study's hero flew back into the row's shot.
+    expect(await page.evaluate(() => window.__flights)).toEqual(["aloys-travels", "aloys-travels"]);
+    expect(errors).toEqual([]);
+  });
+});
+
+// Headings use the cursor wipe (Task 26): WipeLines, not SplitLines.
+test("section headings use the cursor wipe", async ({ page }) => {
+  await page.goto("/services");
+  await expect(page.locator("#top h1 [data-wipe]")).toHaveCount(1);
+  for (const id of ["what-i-do", "recent", "faq"]) await expect(page.locator(`#${id} h2[data-wipe]`)).toHaveCount(1);
+});
+
+// § 01 (revisions R11): seven compact raised cards in a 3-column grid under two
+// mono group headings. The cards rise in 110 ms apart; their text comes with
+// them (no per-card wipe or decode).
+const offers = (page) => page.locator("#what-i-do [data-offer]");
+
+test("seven offer cards in two groups (4 + 3) under their headings", async ({ page }) => {
+  await page.goto("/services");
+  const groups = page.locator("#what-i-do [data-offer-group]");
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0).locator("h3")).toContainText("BUILD");
+  await expect(groups.nth(0).locator("h3")).toContainText("01–04");
+  await expect(groups.nth(1).locator("h3")).toContainText("SEARCH & AI");
+  await expect(groups.nth(1).locator("h3")).toContainText("05–07");
+  await expect(groups.nth(0).locator("[data-offer]")).toHaveCount(4);
+  await expect(groups.nth(1).locator("[data-offer]")).toHaveCount(3);
+  await expect(offers(page)).toHaveCount(SERVICES_LIST.length);
+});
+
+test("the offer cards rise in a stagger, 110 ms apart, with no per-card wipe or decode", async ({ page }) => {
+  await page.goto("/services");
+  await expect(offers(page)).toHaveCount(SERVICES_LIST.length);
+  const rise = page.locator("#what-i-do [data-enter='rise'][data-offer]");
+  await expect(rise).toHaveCount(SERVICES_LIST.length);
+  const delays = await rise.evaluateAll((els) => els.map((el) => el.style.getPropertyValue("--in-delay")));
+  expect(delays).toEqual(["0ms", "110ms", "220ms", "0ms", "0ms", "110ms", "220ms"]);
+  await expect(page.locator("#what-i-do [data-offer] [data-decode], #what-i-do [data-offer] [data-wipe], #what-i-do [data-enter='mask']")).toHaveCount(0);
+  const last = rise.nth(SERVICES_LIST.length - 1);
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-in", "", { timeout: 8000 });
+});
+
+test("the prices and copy still match lib/services.js", async ({ page }) => {
+  await page.goto("/services");
+  for (const [i, s] of SERVICES_LIST.entries()) {
+    const card = offers(page).nth(i);
+    await expect(card).toContainText(s.n);
+    await expect(card).toContainText(s.title);
+    await expect(card).toContainText(s.desc);
+    for (const it of s.includes) await expect(card).toContainText(it);
+    await expect(card).toContainText(s.fromLKR);
+    await expect(card).toContainText(s.fromUSD);
+    await expect(card).toContainText(s.turnaround);
+  }
+});
+
+test("desktop: three cards share a row, each under 60% of the viewport", async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.goto("/services");
+  const vh = page.viewportSize().height;
+  const boxes = await offers(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (const i of [1, 2]) expect(Math.abs(boxes[i].top - boxes[0].top)).toBeLessThanOrEqual(1);
+  expect(boxes[3].top).toBeGreaterThan(boxes[0].bottom - 1); // the fourth wraps to a second row
+  expect(Math.abs(boxes[5].top - boxes[4].top)).toBeLessThanOrEqual(1); // SEARCH & AI starts a fresh row of three
+  expect(Math.abs(boxes[6].top - boxes[4].top)).toBeLessThanOrEqual(1);
+  for (const b of boxes) expect(b.height).toBeLessThan(0.6 * vh);
+});
+
+test("phones: one card at a time, each under 75% of the viewport", async ({ page, isMobile }) => {
   test.skip(!isMobile);
   await page.goto("/services");
-  const card = workCards(page).nth(1);
-  await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.mouse.wheel(0, 1); // a scroll event to re-pick
-  await expect(card).toHaveAttribute("data-active", "true", { timeout: 2000 });
-  await expect(workCards(page).first()).toHaveAttribute("data-active", "false");
+  const vh = page.viewportSize().height;
+  const boxes = await offers(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThan(boxes[i - 1].bottom - 1);
+  for (const b of boxes) expect(b.height).toBeLessThan(0.75 * vh);
+});
+
+test.describe("offer card hover (desktop)", () => {
+  test.skip(({ isMobile }) => isMobile);
+  const probe = (card) =>
+    card.evaluate((el) => {
+      const cs = getComputedStyle(el.querySelector("[data-offer-body]"));
+      // Tailwind lifts with the `translate` property, which `transform` doesn't report.
+      return { transform: `${cs.transform}|${cs.translate}`, lift: parseFloat(cs.translate.split(" ")[1] || "0") || 0, border: cs.borderTopColor };
+    });
+
+  test("hover lifts the card and gives it an electric edge", async ({ page }) => {
+    await page.goto("/services");
+    const card = offers(page).nth(1);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute("data-in", "", { timeout: 8000 });
+    await page.waitForTimeout(1300);
+    const rest = await probe(card);
+    await card.hover();
+    await page.waitForTimeout(500);
+    const over = await probe(card);
+    expect(over.transform).not.toBe(rest.transform);
+    expect(over.lift).toBeLessThan(-1);
+    expect(over.border).not.toBe(rest.border);
+    const electric = await page.evaluate(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue("--c-electric").trim().split(/\s+/).join(", ")})`);
+    expect(over.border).toBe(electric);
+  });
+
+  test("reduced motion: the card does not lift on hover", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const card = offers(page).nth(1);
+    await card.scrollIntoViewIfNeeded();
+    await card.hover();
+    await page.waitForTimeout(500);
+    expect((await probe(card)).lift).toBe(0);
+  });
+});
+
+test("offer cards without JS are all in place", async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto("http://localhost:4224/services");
+  for (const c of await offers(page).all()) await expect(c).toBeVisible();
+  await ctx.close();
+});
+
+// FAQ (Task 26): details[data-faq] opens with a smooth height change while the
+// answer decodes over 400 ms. Native details/summary underneath.
+// 440 wraps "on-page" (answer 1) at its hyphen; 360 and 610 wrap "two-way" (answer 2)
+const WIDTHS = [320, 360, 390, 440, 610, 768, 1440];
+test.describe("FAQ open", () => {
+  const faq = (page, i) => page.locator("#faq details[data-faq]").nth(i);
+  const watchHeight = (item) =>
+    item.evaluate((el) => {
+      window.__h = [];
+      const t0 = performance.now();
+      const tick = () => {
+        window.__h.push(Math.round(el.getBoundingClientRect().height));
+        if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+  test("the height grows over more than one frame, and the answer settles to the source", async ({ page }) => {
+    await page.goto("/services");
+    await expect(page.locator("#faq details[data-faq]")).toHaveCount(FAQS_LIST.length);
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await watchHeight(item);
+    await item.locator("summary").click();
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a, { timeout: 3000 });
+    await page.waitForTimeout(1000);
+    const hs = await page.evaluate(() => window.__h);
+    const final = hs.at(-1);
+    expect(final).toBeGreaterThan(hs[0] + 40);
+    // frames strictly between the closed and the open height: a real animation
+    expect(hs.filter((h) => h > hs[0] + 2 && h < final - 2).length).toBeGreaterThan(1);
+    expect(await item.getAttribute("open")).not.toBeNull();
+  });
+
+  // Q7 (reverses ruling 56): body copy never decodes. The answer rises in.
+  test("the answer never decodes: no noise overlay, the text stays real, and it rises and fades in", async ({ page }) => {
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.evaluate((el) => {
+      window.__noise = 0;
+      window.__ops = [];
+      const p = el.querySelector("p");
+      const tick = () => {
+        if (el.querySelector("[data-noise]") || p.hasAttribute("data-decoding") || p.textContent !== p.textContent.trim()) window.__noise++;
+        window.__ops.push(Number(getComputedStyle(p).opacity));
+        if (window.__ops.length < 90) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await item.locator("summary").click();
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => window.__noise)).toBe(0);
+    const ops = await page.evaluate(() => window.__ops);
+    expect(ops.some((o) => o > 0.02 && o < 0.98), "opacity passes through intermediate values").toBe(true);
+    expect(ops.at(-1)).toBe(1);
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
+    expect(await item.locator("p").evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
+  });
+
+  test("fallback: a click mid-close reopens it", async ({ page }) => {
+    await page.addInitScript(() => {
+      const s = CSS.supports.bind(CSS);
+      CSS.supports = (...a) => (/interpolate-size|details-content/.test(a.join(" ")) ? false : s(...a));
+    });
+    await page.goto("/services");
+    await page.addStyleTag({ content: "[data-faq]::details-content { transition: none !important; block-size: auto !important; }" });
+    const item = faq(page, 1);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await item.locator("summary").click();
+    await expect(item).toHaveAttribute("open", "");
+    await page.waitForTimeout(700);
+    const full = (await item.boundingBox()).height;
+    await item.locator("summary").click(); // closing
+    await page.waitForTimeout(120);
+    await item.locator("summary").click(); // mid-close: reopen
+    await page.waitForTimeout(900);
+    await expect(item).toHaveAttribute("open", "");
+    expect(Math.abs((await item.boundingBox()).height - full)).toBeLessThanOrEqual(2);
+  });
+
+  test("measured-height fallback (no interpolate-size) also grows over frames, and closes", async ({ page }) => {
+    await page.addInitScript(() => {
+      const s = CSS.supports.bind(CSS);
+      CSS.supports = (...a) => (/interpolate-size|details-content/.test(a.join(" ")) ? false : s(...a));
+    });
+    await page.goto("/services");
+    // a browser without the support never matches the stylesheet's @supports block either
+    await page.addStyleTag({ content: "[data-faq]::details-content { transition: none !important; block-size: auto !important; }" });
+    const item = faq(page, 1);
+    await item.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1200);
+    await watchHeight(item);
+    await item.locator("summary").click();
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[1].a, { timeout: 3000 });
+    await page.waitForTimeout(1000);
+    const hs = await page.evaluate(() => window.__h);
+    const final = hs.at(-1);
+    expect(final).toBeGreaterThan(hs[0] + 40);
+    expect(hs.filter((h) => h > hs[0] + 2 && h < final - 2).length).toBeGreaterThan(1);
+    await item.locator("summary").click();
+    await expect.poll(() => item.getAttribute("open"), { timeout: 3000 }).toBeNull();
+  });
+
+  test("reduced motion: opens at once, no rise", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/services");
+    const item = faq(page, 0);
+    await item.scrollIntoViewIfNeeded();
+    await item.evaluate((el) => {
+      window.__seen = [];
+      new MutationObserver(() => window.__seen.push(el.querySelectorAll("[data-noise]").length)).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    const h0 = (await item.boundingBox()).height;
+    await item.locator("summary").click();
+    await expect(item).toHaveAttribute("open", "");
+    const h1 = (await item.boundingBox()).height;
+    expect(h1).toBeGreaterThan(h0 + 40);
+    await page.waitForTimeout(600);
+    expect((await page.evaluate(() => window.__seen)).every((n) => n === 0)).toBe(true);
+    await expect(item.locator("p")).toHaveText(FAQS_LIST[0].a);
+  });
 });
 
 // § 05 Start a project: the growing electric card, like Contact.
@@ -502,4 +851,68 @@ test("FAQ questions are named by their text alone", async ({ page, isMobile }) =
   const toggles = nodes.filter((n) => n.role?.value === "DisclosureTriangle").map((n) => n.name?.value);
   expect(toggles).toHaveLength(7);
   for (const name of toggles) expect(name).toMatch(/\?$/);
+});
+
+// An instant jump that leaves a price card's top above the viewport (its body
+// still showing) must still raise it: the mask block's own clip-path hides its
+// top edge from the observer (lib/inView.js). On desktop this passed on the old
+// code too, so it is a regression guard there; mobile is the reproducing case.
+test("the last offer card rises after an instant jump past its top", async ({ page }) => {
+  await page.goto("/services");
+  await page.waitForTimeout(2500);
+  const last = offers(page).nth(SERVICES_LIST.length - 1);
+  await expect(last).not.toHaveAttribute("data-in", "");
+  await last.evaluate((el) => window.scrollTo(0, scrollY + el.getBoundingClientRect().top + 30));
+  await expect(last).toHaveAttribute("data-in", "", { timeout: 1500 });
+});
+
+// Revisions R9: the overlap guard. No two rows' boxes, no row's text and shot,
+// and no row and the neighbouring section may intersect at any scroll step.
+for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]]) {
+  test(`recent work: nothing overlaps while scrolling at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/services");
+    await expect(workCards(page)).toHaveCount(5);
+    const [top, height] = await page.evaluate(() => {
+      const r = document.querySelector("#recent");
+      return [r.getBoundingClientRect().top + scrollY, r.offsetHeight];
+    });
+    const hits = new Set();
+    for (let y = top - h; y < top + height + 200; y += 110) {
+      await page.evaluate((y) => scrollTo(0, y), y);
+      const found = await page.evaluate(() => {
+        const ov = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const rec = document.querySelector("#recent");
+        const rows = [...rec.querySelectorAll("[data-card]")];
+        const out = [];
+        const rects = rows.map((r) => r.getBoundingClientRect());
+        for (let i = 0; i < rows.length; i++) {
+          for (let j = i + 1; j < rows.length; j++) if (ov(rects[i], rects[j])) out.push(`row${i}~row${j}`);
+          for (const nb of [rec.previousElementSibling, rec.nextElementSibling]) {
+            if (nb && ov(rects[i], nb.getBoundingClientRect())) out.push(`row${i}~${nb.id || nb.tagName}`);
+          }
+          const f = rows[i].querySelector("[data-tilt-host]").getBoundingClientRect();
+          const t = rows[i].querySelector("[data-row-title]").getBoundingClientRect();
+          const l = rows[i].querySelector("[data-row-link]").getBoundingClientRect();
+          if (ov(f, t) || ov(f, l)) out.push(`row${i} shot~text`);
+        }
+        return out;
+      });
+      found.forEach((f) => hits.add(f));
+    }
+    expect([...hits]).toEqual([]);
+  });
+}
+
+test.describe("recent work on touch", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("the frame stays still", async ({ page }) => {
+    await page.goto("/services");
+    const row = workCards(page).nth(1);
+    await row.scrollIntoViewIfNeeded();
+    const box = await row.locator("[data-tilt-host]").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.2);
+    await page.waitForTimeout(500);
+    expect(await row.locator("[data-tilt]").evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  });
 });

@@ -1,4 +1,4 @@
-import { N, TARGETS, LOAD, blobPath, stepCount, decodeText, splitParts, loadKind, SEEN_KEY } from "@/lib/loader";
+import { N, TARGETS, LOAD, blobPath, stepCount, blobLabel, loadKind, SEEN_KEY } from "@/lib/loader";
 
 const DT = 1 / 60;
 
@@ -81,23 +81,15 @@ test("blobPath: a constant command count, and it closes", () => {
   }
 });
 
-test("decodeText keeps spaces, then resolves left to right", () => {
-  const rand = () => 0;
-  const zero = decodeText("DAMIAN DE CRUZ", 0, rand);
-  expect(zero).toHaveLength(14);
-  expect(zero[6]).toBe(" ");
-  expect(zero[9]).toBe(" ");
-  expect(zero).not.toBe("DAMIAN DE CRUZ");
-  expect(decodeText("DAMIAN DE CRUZ", 1, rand)).toBe("DAMIAN DE CRUZ");
-  expect(decodeText("DAMIAN DE CRUZ", 0.5, rand).slice(0, 7)).toBe("DAMIAN ");
-});
-
-test("splitParts cuts a decoded text back into its parts", () => {
-  expect(splitParts("DAMIAN DE CRUZ", ["DAMIAN", "DE CRUZ"])).toEqual(["DAMIAN", "DE CRUZ"]);
-  const coords = ["N 6.9271°", "/", "E 79.8612°"];
-  expect(splitParts("N 6.9271° / E 79.8612°", coords)).toEqual(coords);
-  // Mid-decode, the noise stays with its part.
-  expect(splitParts("DAMIAN X# @RU*", ["DAMIAN", "DE CRUZ"])).toEqual(["DAMIAN", "X# @RU*"]);
+test("blobLabel: three digits, 001 to 100, clamped, never 000", () => {
+  expect(blobLabel(74)).toBe("074");
+  expect(blobLabel(100)).toBe("100");
+  expect(blobLabel(7.6)).toBe("008");
+  expect(blobLabel(0)).toBe("001");
+  expect(blobLabel(0.2)).toBe("001");
+  expect(blobLabel(-5)).toBe("001");
+  expect(blobLabel(250)).toBe("100");
+  for (let n = 0; n <= 100; n += 0.5) expect(blobLabel(n)).toMatch(/^(?!000)[0-9]{3}$/);
 });
 
 test("loadKind: the full loader first in a session, then short", () => {

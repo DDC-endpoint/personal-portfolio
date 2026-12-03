@@ -42,8 +42,8 @@ export default function PortfolioPage() {
       <Nav />
       <main className="relative">
         <Portfolio />
-        <Footer />
       </main>
+      <Footer />
     </>
   );
 }

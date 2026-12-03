@@ -3,9 +3,12 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import { Fragment, useRef } from "react";
 import Reveal from "./Reveal";
 import EagerReveal from "./EagerReveal";
-import SplitLines from "./SplitLines";
+import WipeLines from "./WipeLines";
+import FaqItem from "./services/FaqItem";
+import { delayFor } from "@/lib/portfolio";
 import { DecodeLabel, ScrambleText } from "./Scramble";
 import HowItWorks from "./services/HowItWorks";
+import OfferCard from "./services/OfferCard";
 import RecentWork from "./services/RecentWork";
 import StartCard from "./services/StartCard";
 import { EMAIL, WHATSAPP_LINK } from "@/lib/site";
@@ -35,6 +38,13 @@ function CTAButtons() {
     </div>
   );
 }
+
+// The seven offers in their two groups (revisions R11): BUILD 01–04, then
+// SEARCH & AI 05–07. Copy and prices stay in lib/services.js.
+const OFFER_GROUPS = [
+  { label: "BUILD", range: "01–04", items: SERVICES.slice(0, 4) },
+  { label: "SEARCH & AI", range: "05–07", items: SERVICES.slice(4) },
+];
 
 export default function Services() {
   const introRef = useRef(null);
@@ -85,11 +95,11 @@ export default function Services() {
                   </Fragment>
                 ))}
               </EagerReveal>{" "}
-              <SplitLines as="span" delay={0.1} className="block font-display text-5xl md:text-8xl leading-[0.92] tracking-tight text-ink">
+              <WipeLines as="span" delay={0.1} className="block font-display text-5xl md:text-8xl leading-[0.92] tracking-tight text-ink">
                 {SERVICES_HERO.heading[0]}
                 <span className="italic text-electric">{SERVICES_HERO.heading[1]}</span>
                 {SERVICES_HERO.heading[2]}
-              </SplitLines>
+              </WipeLines>
             </h1>
             <EagerReveal replay={false}>
               <p className="mt-8 max-w-xl text-lg md:text-xl leading-relaxed text-ink-soft">
@@ -112,43 +122,25 @@ export default function Services() {
             <DecodeLabel className="section-label">§ 01 — What I do</DecodeLabel>
           </div>
           <div className="col-span-12 md:col-span-9 md:col-start-4">
-            <SplitLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
+            <WipeLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
               Seven ways I can <span className="italic text-electric">help</span>.
-            </SplitLines>
+            </WipeLines>
           </div>
         </div>
 
-        <div>
-          {SERVICES.map((s, i) => (
-            <Reveal key={s.n} delay={i * 0.05}>
-              <div className="grid grid-cols-12 gap-6 items-start border-t border-rule py-10 md:py-12 first:border-t-0">
-                <div className="col-span-12 md:col-span-1">
-                  <span className="font-mono text-[11px] tracking-[0.2em] text-ink-soft">({s.n})</span>
-                </div>
-                <div className="col-span-12 md:col-span-5">
-                  <h3 className="font-display text-3xl md:text-4xl leading-tight text-ink">{s.title}</h3>
-                  <p className="mt-4 max-w-md text-base md:text-lg leading-relaxed text-ink-soft">{s.desc}</p>
-                </div>
-                <div className="col-span-12 md:col-span-3 flex flex-col gap-2">
-                  {s.includes.map((it) => (
-                    <div key={it} className="flex items-baseline gap-2 text-sm md:text-base text-ink-soft">
-                      <span className="text-electric">—</span>
-                      <span>{it}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="col-span-12 md:col-span-3 md:text-right">
-                  <div className="font-display text-2xl md:text-3xl text-ink">{s.fromLKR}</div>
-                  <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint mt-1">
-                    to start · intl from {s.fromUSD}
-                  </div>
-                  <div className="mt-3 inline-flex md:justify-end items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-soft">
-                    <span className="w-1.5 h-1.5 rounded-full bg-electric" />
-                    {s.turnaround}
-                  </div>
-                </div>
+        <div className="flex flex-col gap-12 md:gap-14">
+          {OFFER_GROUPS.map((g) => (
+            <div key={g.label} data-offer-group="">
+              <h3 className="mb-5 flex items-baseline gap-3 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-soft">
+                <DecodeLabel as="span" className="text-ink">{g.label}</DecodeLabel>
+                <span className="text-ink-faint">{g.range}</span>
+              </h3>
+              <div className="grid gap-4 md:grid-cols-3 md:gap-5">
+                {g.items.map((s, i) => (
+                  <OfferCard key={s.n} s={s} delay={delayFor(i % 3)} />
+                ))}
               </div>
-            </Reveal>
+            </div>
           ))}
         </div>
 
@@ -168,9 +160,9 @@ export default function Services() {
             <DecodeLabel className="section-label">§ 03 — Recent work</DecodeLabel>
           </div>
           <div className="col-span-12 md:col-span-9 md:col-start-4">
-            <SplitLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
+            <WipeLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
               A few things I&rsquo;ve <span className="italic text-electric">shipped</span>.
-            </SplitLines>
+            </WipeLines>
             <Reveal delay={0.1}>
               <a
                 href="/portfolio"
@@ -195,9 +187,9 @@ export default function Services() {
             <DecodeLabel className="section-label">§ 04 — FAQ</DecodeLabel>
           </div>
           <div className="col-span-12 md:col-span-9 md:col-start-4">
-            <SplitLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
+            <WipeLines as="h2" className="font-display text-4xl md:text-6xl leading-tight tracking-tight text-ink">
               Good questions, <span className="italic text-electric">answered</span>.
-            </SplitLines>
+            </WipeLines>
           </div>
         </div>
 
@@ -205,15 +197,7 @@ export default function Services() {
           <div className="col-span-12 md:col-span-9 md:col-start-4">
             {FAQS.map((f, i) => (
               <Reveal key={i} delay={i * 0.04}>
-                <details className="group border-t border-rule py-6 first:border-t-0">
-                  <summary data-hover className="flex items-center justify-between gap-6 cursor-pointer list-none font-display text-xl md:text-2xl text-ink [&::-webkit-details-marker]:hidden">
-                    <h3 className="font-normal">{f.q}</h3>
-                    <span aria-hidden="true" className="font-mono text-electric text-2xl leading-none transition-transform duration-300 group-open:rotate-45">
-                      +
-                    </span>
-                  </summary>
-                  <p className="mt-4 max-w-2xl text-base md:text-lg text-ink-soft leading-relaxed">{f.a}</p>
-                </details>
+                <FaqItem q={f.q} a={f.a} />
               </Reveal>
             ))}
           </div>

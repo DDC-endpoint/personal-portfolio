@@ -1,5 +1,6 @@
 "use client";
-import Image from "next/image";
+import Photo from "../Photo";
+import { PHOTO_MIN, PHOTO_SIZES } from "@/lib/photos";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FRAMES } from "@/lib/lens";
@@ -8,13 +9,15 @@ import { lockScroll, unlockScroll } from "@/lib/scrollLock";
 import { ScrambleText } from "../Scramble";
 
 // § 07 full-screen viewer (Damian): it expands from the photo's spot in the
-// grid, steps with the arrow keys or a swipe, and closes with Esc or a click
-// anywhere but its buttons, shrinking back into the current frame's tile.
-// If that tile is off-screen (the visitor stepped past where they started),
-// the viewer fades out instead, and the page stays put (Damian, Phase 5 gate).
+// Lens (the viewfinder, or a tile of the static strip), steps with the arrow
+// keys or a swipe, and closes with Esc or a click anywhere but its buttons,
+// shrinking back into the current frame's photo. If that photo isn't on the
+// screen (the visitor stepped past the frame the viewfinder shows, or past
+// the strip's visible tiles), the viewer fades out instead, and the page
+// stays put (Damian, Phase 5 gate).
 // A modal dialog: focus moves to Close and Tab stays inside. The page under
 // it is locked the way the mobile menu locks it (Nav): lockScroll() (which
-// keeps the page from shifting as the scrollbar goes) and <main> inert, plus
+// keeps the page from shifting as the scrollbar goes) and <main> and the footer inert, plus
 // data-lenis-prevent so the smooth scroll ignores it. The
 // backdrop is frosted page colour, so it follows the theme (Damian).
 
@@ -45,12 +48,13 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
   // Lock the page while open; focus Close.
   useEffect(() => {
     lockScroll();
-    const mainEl = document.querySelector("main");
-    mainEl?.setAttribute("inert", "");
+    // <main> and the footer (the page's contentinfo, outside <main>).
+    const locked = [document.querySelector("main"), document.querySelector("body > footer")];
+    for (const el of locked) el?.setAttribute("inert", "");
     closeBtn.current?.focus();
     return () => {
       unlockScroll();
-      mainEl?.removeAttribute("inert");
+      for (const el of locked) el?.removeAttribute("inert");
     };
   }, []);
 
@@ -70,10 +74,11 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
     if (closing.current) return;
     closing.current = true;
     const i = current.current;
-    const tile = tilePhoto(i);
-    if (reducedMotion() || !tile) return onClose(i);
-    const rect = tile.getBoundingClientRect();
-    if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+    if (reducedMotion()) return onClose(i);
+    const rect = tilePhoto(i)?.getBoundingClientRect();
+    // Off the screen (above or below it, or off the side of the static
+    // strip), or not on the page at all: it fades out where it is.
+    if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
       const fade = root.current.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OPEN_MS, easing: ease, fill: "forwards" });
       fade.finished.then(() => onClose(i), () => onClose(i));
       return;
@@ -147,18 +152,18 @@ export default function Viewer({ index, originRect, onClose, onStep }) {
         data-viewer-photo
         className="relative aspect-3/4 h-[min(82vh,calc(92vw*4/3))] origin-top-left will-change-transform"
       >
-        <Image
+        <Photo
           key={f.n}
           src={f.src}
           alt={`${f.caption}, ${f.month}`}
           draggable={false}
-          fill
-          sizes="(min-aspect-ratio: 2/3) 62vh, 92vw"
+          sizes={PHOTO_SIZES.viewer}
+          min={PHOTO_MIN.viewer}
           className="object-contain"
         />
       </div>
 
-      {/* Two lines, like the grid's tiles (Damian): the frame and month small
+      {/* Two lines, like the Lens's captions (Damian): the frame and month small
           and faint, then the photo's name. */}
       <p
         data-viewer-caption

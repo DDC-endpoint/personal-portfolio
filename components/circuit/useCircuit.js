@@ -9,8 +9,8 @@ import { litCount, circuitPoints, traceAt, reachableEnd } from "@/lib/timeline";
 // 45° between pads, with a glowing head at its tip. Used by the Timeline and
 // by /services "How it works".
 //
-// One sprung motion value (`drawn`) drives it all: the list carries it as the
-// --d custom property, which reveals the lit trace in CSS, and the head is
+// One sprung motion value (`drawn`) drives it all: the lit trace's <svg> carries
+// it as the --d custom property, which reveals it in CSS, and the head is
 // the one element JS moves. The trace's bends need the pads' measured
 // positions ([data-milestone] → [data-dot]), so it draws after the first
 // measure, made after fonts settle and again (debounced) whenever the list

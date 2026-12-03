@@ -1,19 +1,18 @@
 import Nav from "@/components/Nav";
 import Hero from "@/components/Hero";
 import About from "@/components/About";
-import Leadership from "@/components/Leadership";
 import Skills from "@/components/Skills";
-import Projects from "@/components/Projects";
+import SelectedWork from "@/components/work/SelectedWork";
 import Timeline from "@/components/Timeline";
-import Resume from "@/components/Resume";
 import Lens from "@/components/Lens";
-import Contact from "@/components/Contact";
 import Footer from "@/components/Footer";
 import ClientEnhancements from "@/components/ClientEnhancements";
 import ScrollProgress from "@/components/ScrollProgress";
 import { ldJson } from "@/lib/jsonld";
 import { homeGraph } from "@/lib/structuredData";
 import { SHARE } from "@/lib/shareImages";
+import { HERO_PHOTO } from "@/lib/heroPhoto";
+import { preload } from "react-dom";
 
 export const metadata = {
   alternates: { canonical: "/" },
@@ -28,6 +27,9 @@ export const metadata = {
 };
 
 export default function Home() {
+  // The hero's photo is the LCP element: fetch it from <head>, first, with
+  // the <img>'s own srcset and sizes so the browser reuses the response.
+  preload(HERO_PHOTO.src, { as: "image", imageSrcSet: HERO_PHOTO.srcSet, imageSizes: HERO_PHOTO.sizes, fetchPriority: "high" });
   return (
     <>
       <ClientEnhancements />
@@ -36,15 +38,12 @@ export default function Home() {
       <main className="relative">
         <Hero />
         <About />
-        <Leadership />
+        <SelectedWork />
         <Skills />
-        <Projects />
         <Timeline />
-        <Resume />
         <Lens />
-        <Contact />
-        <Footer />
       </main>
+      <Footer />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(homeGraph()) }} />
     </>
   );

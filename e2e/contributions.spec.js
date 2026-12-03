@@ -31,15 +31,16 @@ test.describe("motion", () => {
     await page.goto("/");
     await hydrated(page);
     await expect(card(page)).toHaveAttribute("data-shown", "false");
-    await expect(page.locator('[data-day="0"]')).toHaveCSS("opacity", "0");
+    // The wave runs per week column (the column carries the opacity).
+    await expect(page.locator('[data-week="0"]')).toHaveCSS("opacity", "0");
     await toCard(page);
     await expect(card(page)).toHaveAttribute("data-shown", "true");
     // Mid-reveal the first week is further in than the last.
     await page.waitForTimeout(400);
-    const [first, last] = await page.evaluate((n) => [0, n - 1].map((i) => Number(getComputedStyle(document.querySelector(`[data-day="${i}"]`)).opacity)), DAYS);
+    const [first, last] = await page.evaluate(() => { const w = document.querySelectorAll("[data-week]"); return [0, w.length - 1].map((i) => Number(getComputedStyle(w[i]).opacity)); });
     expect(first).toBeGreaterThan(last);
     await expect.poll(() => shownTotal(page), { timeout: 4000 }).toBe(TOTAL);
-    await expect(page.locator(`[data-day="${DAYS - 1}"]`)).toHaveCSS("opacity", "1");
+    await expect(page.locator("[data-week]").last()).toHaveCSS("opacity", "1");
     // The screen-reader copy always holds the total.
     await expect(card(page).locator(".sr-only").first()).toHaveText(TOTAL);
   });
@@ -102,6 +103,7 @@ test.describe("reduced motion", () => {
     await page.goto("/");
     await expect(card(page)).toHaveAttribute("data-shown", "true");
     expect(await shownTotal(page)).toBe(TOTAL);
-    await expect(page.locator('[data-day="0"]')).toHaveCSS("opacity", "1");
+    await expect(page.locator('[data-week="0"]')).toHaveCSS("opacity", "1");
+    await expect(page.locator('[data-week="0"]')).toHaveCSS("scale", "none");
   });
 });

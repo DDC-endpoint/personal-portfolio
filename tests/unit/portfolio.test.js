@@ -1,5 +1,6 @@
 import { delayFor, filterProjects } from "@/lib/portfolio";
-import { portfolioGraph, ID, SITE } from "@/lib/structuredData";
+import { portfolioGraph, ID } from "@/lib/structuredData";
+import { SITE } from "@/lib/site";
 import { PAGES } from "@/lib/pageTransition";
 
 test("the entrance stagger: 110 ms a column, capped at 3", () => {
@@ -12,10 +13,10 @@ test("filterProjects for each chip", () => {
   expect(titles("client")).toEqual(["Interact District 3220", "Aloys Travels", "Danella De Cruz", "Spades Solutions"]);
   expect(titles("concept")).toEqual(["Kahatagaha Graphite"]);
   expect(titles("personal")).toEqual(["This Portfolio", "Personal Dashboard", "ai-studio"]);
-  expect(titles("upcoming")).toEqual(["ai-studio"]);
+  expect(titles("upcoming")).toEqual([]);
 });
 
-test("portfolioGraph: a CollectionPage whose ItemList is the seven live sites", () => {
+test("portfolioGraph: a CollectionPage whose ItemList is the eight live sites", () => {
   const [page] = portfolioGraph()["@graph"];
   expect(page).toMatchObject({
     "@type": "CollectionPage",
@@ -26,11 +27,11 @@ test("portfolioGraph: a CollectionPage whose ItemList is the seven live sites", 
   });
   const list = page.mainEntity;
   expect(list["@type"]).toBe("ItemList");
-  expect(list.numberOfItems).toBe(7);
+  expect(list.numberOfItems).toBe(8);
   const items = list.itemListElement;
-  expect(items.map((i) => i.position)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(items.map((i) => i.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   expect(items.map((i) => i.item.name)).toEqual([
-    "Interact District 3220", "Aloys Travels", "Danella De Cruz", "Spades Solutions", "Kahatagaha Graphite", "This Portfolio", "Personal Dashboard",
+    "Interact District 3220", "Aloys Travels", "Danella De Cruz", "Spades Solutions", "Kahatagaha Graphite", "This Portfolio", "Personal Dashboard", "ai-studio",
   ]);
   for (const { item } of items) {
     expect(item["@type"]).toBe("CreativeWork");

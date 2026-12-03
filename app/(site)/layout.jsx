@@ -3,7 +3,11 @@ import Script from "next/script";
 import "./globals.css";
 import MotionProvider from "@/components/MotionProvider";
 import PageTransitions from "@/components/transition/PageTransitions";
-import { SiteCursor } from "@/components/ClientEnhancements";
+import { ZoomLanding } from "@/components/transition/ZoomLink";
+import { SiteCursor, SiteMist } from "@/components/ClientEnhancements";
+import NearImages from "@/components/NearImages";
+import TierProvider from "@/components/three/TierProvider";
+import Stage from "@/components/three/Stage";
 import { ldJson } from "@/lib/jsonld";
 import { siteGraph } from "@/lib/structuredData";
 import { SHARE } from "@/lib/shareImages";
@@ -53,10 +57,12 @@ export const metadata = {
 // Runs before first paint so the saved/system theme is applied with no flash.
 // Also stamps `js` on <html> — CSS uses it to hide JS-dependent chrome (the
 // first-load curtain) from no-JS visitors before anything ever renders — and
+// `curtain-covers`, the intro curtain's state mirrored onto <html> from the
+// first paint (components/transition/curtain.js → setCurtainState), and
 // `ddc-seen` once this tab has had its full loader (lib/loader.js), so a
 // reload's first paint is the short loader. Then the first load's count
 // starts rising (lib/loader.js → firstPaintCount), before any other script.
-const themeScript = `(function(){document.documentElement.classList.add('js');try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}try{if(sessionStorage.getItem('ddc-loaded'))document.documentElement.classList.add('ddc-seen');}catch(e){}})();(${firstPaintCount})(${LOAD.hold});`;
+const themeScript = `(function(){document.documentElement.classList.add('js','curtain-covers');try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}try{if(sessionStorage.getItem('ddc-loaded'))document.documentElement.classList.add('ddc-seen');}catch(e){}})();(${firstPaintCount})(${LOAD.hold});`;
 
 export default function RootLayout({ children }) {
   return (
@@ -82,11 +88,21 @@ export default function RootLayout({ children }) {
         <div className="grain" aria-hidden />
         <div className="top-fade" aria-hidden />
         <MotionProvider>
-          {children}
-          {/* The page transition's curtain (and the first-load loader): persists
-              across client-side page changes, so it can cover one page and reveal the next. */}
-          <PageTransitions />
-          <SiteCursor />
+          {/* The device tier (lib/deviceTier.js): which visitors get the 3D stage. */}
+          <TierProvider>
+            {/* Before the page: a Back across a card's zoom lands the page
+                where it was left before the page's own layout effects run. */}
+            <ZoomLanding />
+            {children}
+            {/* The page transition's curtain (and the first-load loader): persists
+                across client-side page changes, so it can cover one page and reveal the next. */}
+            <PageTransitions />
+            {/* The one WebGL canvas every scene draws in, fixed over the page. */}
+            <Stage />
+            <SiteMist />
+            <NearImages />
+            <SiteCursor />
+          </TierProvider>
         </MotionProvider>
         {/* The site's structured data: the WebSite, Damian and his business
             (lib/structuredData.js). Pages add their own nodes by @id. */}

@@ -21,6 +21,18 @@ import { TIMING, EXTENT, panelCount, delayOf, edgeLight, sampleMove, clearAt } f
 
 const STEP = 1 / 120; // the sample grid, seconds
 
+// The curtain's state, on its root (data-curtain) and mirrored onto <html> as
+// `curtain-covers` while it's opaque over the page (intro or covered). The
+// mirror lets the page's LCP image skip its mask wipe's start clip under the
+// cover (globals.css, "curtain-covers"). A class on <html>, not a :has() on
+// it: a root :has() made every per-frame style write below re-check it
+// (/services at 4x CPU fell from 60 to 52.5 fps, perf-2026-12 "Round 2"). The
+// first paint's class comes from the theme script (app/(site)/layout.jsx).
+export function setCurtainState(root, s) {
+  root.dataset.curtain = s;
+  document.documentElement.classList.toggle("curtain-covers", s === "intro" || s === "covered");
+}
+
 export function createCurtain(root) {
   const all = [...root.querySelectorAll("[data-panel]")].map((el) => ({
     el,
@@ -37,7 +49,7 @@ export function createCurtain(root) {
   let riderAnim = null;
   let moving = null; // the running move: { to, dur, t0 (document time, ms) }
 
-  const setState = (s) => (root.dataset.curtain = s);
+  const setState = (s) => setCurtainState(root, s);
 
   // Five panels from md, three below (the outer two sit out). Measured once
   // per move and on resize, never per frame: a layout read while the next

@@ -110,14 +110,25 @@ test.describe("snippet hygiene and alt text", () => {
 
   test("decorative text can't become a snippet", async ({ page }) => {
     await page.goto("/");
-    // the scrambled curtain, the skeletons' decorative text, the year counter
+    // the scrambled curtain, the arc shelf's "01 / 06" counter, the year counter
     await expect(page.locator(".morph-loader")).toHaveAttribute("data-nosnippet", "");
-    await expect(page.locator('[data-card="0"] [data-nosnippet]')).toHaveCount(1);
+    await expect(page.locator("#work [data-arc-counter]")).toHaveAttribute("data-nosnippet", "");
     for (const c of await page.locator("[data-counter]").all()) await expect(c).toHaveAttribute("data-nosnippet", "");
-    // /portfolio's upcoming cards: "loading…"
+    // /portfolio's upcoming cards: every "loading…" in a build loop sits in
+    // a nosnippet (none while every project is live, V5; this guards the
+    // next upcoming card).
     await page.goto("/portfolio");
-    const loading = page.locator("[data-build] [data-nosnippet]", { hasText: "loading…" });
-    await expect(loading).toHaveCount(1);
+    const loading = await page.locator("[data-build]").evaluateAll((builds) =>
+      builds.flatMap((b) => {
+        const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        const out = [];
+        for (let n; (n = walk.nextNode()); ) {
+          if (n.textContent.includes("loading…")) out.push({ text: n.textContent.trim(), nosnippet: !!n.parentElement.closest("[data-nosnippet]") });
+        }
+        return out;
+      })
+    );
+    expect(loading.filter((l) => l.nosnippet)).toEqual(loading);
   });
 
   test("the name in the H1 is spelt as the entity", async ({ page }) => {
@@ -128,25 +139,22 @@ test.describe("snippet hygiene and alt text", () => {
 
 test.describe("footer and privacy", () => {
   for (const path of ["/", "/services", "/privacy"]) {
-    test(`${path}: footer B with the trading name, no page links`, async ({ page, isMobile }) => {
+    test(`${path}: the footer card has the © line and the version`, async ({ page }) => {
       await page.goto(path);
       const footer = page.locator("footer");
-      await expect(footer).toContainText("© 2026 Damian De Cruz");
-      await expect(footer).toContainText("Trading as DDC Web Services");
-      await expect(footer).toContainText("Made by hand, in Colombo.");
-      await expect(footer).toContainText("v:04 / Always evolving");
-      // The nav carries the pages (Damian, Phase 6 gate).
-      await expect(footer.locator("a")).toHaveCount(0);
-      // centred on phones; the three columns read left, centre, right on desktop
-      const aligns = await footer.locator("[data-footer-col]").evaluateAll((els) => els.map((el) => getComputedStyle(el).textAlign));
-      expect(aligns).toEqual(isMobile ? ["center", "center", "center"] : ["left", "center", "right"]);
+      await expect(footer).toContainText("© 2026");
+      await expect(footer).toContainText("v:05");
+      await expect(footer.locator("nav[aria-label='Footer'] a")).toHaveCount(4);
     });
   }
 
   test("the privacy page", async ({ page, request }) => {
     const res = await page.goto("/privacy");
     expect(res.status()).toBe(200);
-    await expect(page.locator("h1")).toHaveText("Privacy");
+    // WipeLines: an sr-only copy plus the aria-hidden visual layer, so the
+    // heading is checked by its accessible name, not its textContent.
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
+    await expect(page.locator('main h1 > [aria-hidden="true"]')).toHaveText("Privacy");
     await expect(page).toHaveTitle("Privacy | Damian De Cruz");
     expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe("https://damiandc.com/privacy");
     const text = await page.locator("main").textContent();
@@ -182,7 +190,7 @@ test.describe("share images", () => {
 
 test("the lab's title says Lab once", async ({ page, isMobile }) => {
   test.skip(isMobile);
-  await page.goto("http://lab.localhost:3000/");
+  await page.goto("http://lab.localhost:4224/");
   await expect(page).toHaveTitle("Lab — Damian De Cruz");
 });
 
@@ -194,13 +202,13 @@ test.describe("robots and sitemap per host", () => {
 
   // Through the browser: Node can't resolve lab.localhost, Chromium can.
   test("lab host: its own robots.txt, no sitemap", async ({ page }) => {
-    const robots = await page.goto("http://lab.localhost:3000/robots.txt");
+    const robots = await page.goto("http://lab.localhost:4224/robots.txt");
     expect(robots.status()).toBe(200);
     expect(robots.headers()["content-type"]).toContain("text/plain");
     const body = await robots.text();
     expect(body).toMatch(/User-Agent: \*/i);
     expect(body).not.toMatch(/sitemap|disallow/i);
-    expect((await page.goto("http://lab.localhost:3000/sitemap.xml")).status()).toBe(404);
+    expect((await page.goto("http://lab.localhost:4224/sitemap.xml")).status()).toBe(404);
   });
 
   test("main host: the main site's robots.txt and sitemap", async ({ request }) => {
@@ -241,7 +249,7 @@ test("no JS: the Home name isn't left below its line mask", async ({ browser }) 
   const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto("/");
-  const clipped = await page.locator("h1 > div > span").evaluateAll((els) =>
+  const clipped = await page.locator("h1 [data-hero-line]").evaluateAll((els) =>
     els.filter((el) => el.getBoundingClientRect().top >= el.parentElement.getBoundingClientRect().bottom - 1).map((el) => el.textContent)
   );
   expect(clipped).toEqual([]);

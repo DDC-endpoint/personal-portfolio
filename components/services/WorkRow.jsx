@@ -1,66 +1,66 @@
 "use client";
-import { useId, useRef } from "react";
+import { useId } from "react";
 import BrowserFrame from "../projects/BrowserFrame";
-import { SKELETONS } from "../projects/skeletons";
-import { useCardDecode } from "../projects/useCardDecode";
+import Enter from "../case/Enter";
+import VisitLive from "../case/VisitLive";
+import TiltFrame from "./TiltFrame";
+import ZoomLink, { ZoomShot } from "../transition/ZoomLink";
+import { shotsFor } from "@/lib/caseStudies";
+import { SIZES } from "@/lib/shots";
+import Shot from "../Shot";
 
 // One /services "Recent work" row (Damian's pick of three mock-ups,
-// spike/recent-work-mock.html → A): the project's browser frame, holding its
-// skeleton, screenshot and decode canvas as on the Projects cards, beside its
-// big italic number, title, tag, year, blurb and "Visit the site" link. Rows
-// swap sides down the list; phones stack the frame over the text.
-// Only two parts are interactive (Damian): the screenshot, which decodes
-// while the pointer is over it (the parent picks the active row), and the
-// link, which draws its underline and nudges its arrow. Both go to the site;
-// the screenshot's link is a duplicate, so it's hidden from keyboards and
-// screen readers, and the text link is the keyboard's stop (focusing it
-// decodes the row). Nothing lifts or casts a moving shadow. The text side
-// always shows. Reduced motion and no JS: the screenshot shows outright.
+// spike/recent-work-mock.html → A): the project's browser frame holding its
+// screenshot, beside its big italic number, title, tag, year, blurb and the
+// VisitLive pill. Rows swap sides down the list; phones stack the frame over
+// the text.
+// V5 (docs/v5/design.md § 10, Task 26): the screenshot is a plain image (no
+// skeleton, no decode), uncovered by a mask wipe as it enters, and it is a
+// ZoomLink to the project's case study /work/<slug>: only the image flies
+// (ZoomShot), as on /portfolio's cards. The text link
+// still visits the live site. The screenshot's link is a duplicate of it, so
+// it is hidden from keyboards and screen readers, and the text link is the
+// keyboard's stop. The frame tilts toward the cursor and lifts (TiltFrame;
+// still with reduced motion and on touch). The text side always shows. Reduced motion and no JS: the screenshot shows outright.
 
-export default function WorkRow({ project: p, index, active, onFocusCard, linkNote }) {
-  const rootRef = useRef(null);
-  const canvasRef = useRef(null);
-  const imgRef = useRef(null);
+export default function WorkRow({ project: p, index, linkNote }) {
   const blurbId = useId();
-  const Skeleton = SKELETONS[p.skeleton];
   const flip = index % 2 === 1;
-  const external = p.self ? {} : { target: "_blank", rel: "noopener noreferrer" };
-
-  useCardDecode({ active, rootRef, canvasRef, imgRef, hasShot: true });
 
   return (
     <article
-      ref={rootRef}
       data-card={index}
-      data-active={active ? "true" : "false"}
-      className="grid grid-cols-1 items-center gap-y-8 border-t border-rule py-14 first:border-t-0 first:pt-0 md:grid-cols-12 md:gap-x-14 md:py-12"
+      className="group/row grid grid-cols-1 items-center gap-y-8 border-t border-rule py-14 first:border-t-0 first:pt-0 md:grid-cols-12 md:gap-x-14 md:py-12"
     >
-      <a
-        href={p.href}
-        {...external}
+      <ZoomLink
+        slug={p.slug}
+        href={`/work/${p.slug}`}
         tabIndex={-1}
         aria-hidden="true"
         data-row-frame
         className={`block md:col-span-6 ${flip ? "md:order-2 md:col-start-7" : ""}`}
       >
+        <TiltFrame end={flip}>
         <BrowserFrame domain={p.domain}>
-          {/* the skeletons hold decorative text (the ASCII mini portrait) */}
-          <div data-nosnippet="" className="contents">
-            <Skeleton />
-          </div>
-          <img
-            ref={imgRef}
-            src={p.shot}
-            alt={`${p.title} website, home page`}
-            width={1440}
-            height={900}
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 h-full w-full object-cover object-top opacity-0 data-[on=true]:opacity-100 motion-reduce:opacity-100 nojs:opacity-100"
-          />
-          <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full font-mono motion-reduce:hidden" />
+          <Enter kind="mask" zoom={p.slug} className="absolute inset-0">
+            {/* The <img> (filling the image's box) is the zoom's shot. */}
+            <ZoomShot slug={p.slug}>
+              <Shot
+                src={shotsFor(p.slug).hero}
+                sizes={SIZES.row}
+                pictureClassName="block h-full w-full"
+                alt={`${p.title} website, home page`}
+                width={1440}
+                height={900}
+                loading="lazy" data-near=""
+                decoding="async"
+                className="h-full w-full object-cover object-top"
+              />
+            </ZoomShot>
+          </Enter>
         </BrowserFrame>
-      </a>
+        </TiltFrame>
+      </ZoomLink>
 
       <div className={`md:col-span-5 ${flip ? "md:col-start-1 md:row-start-1" : "md:col-start-8"}`}>
         <div data-row-n className="font-display text-6xl md:text-7xl italic leading-none text-electric">
@@ -80,25 +80,16 @@ export default function WorkRow({ project: p, index, active, onFocusCard, linkNo
         <p id={blurbId} data-row-blurb className="mt-4 max-w-md text-base md:text-lg leading-relaxed text-ink-soft">
           {p.blurb}
         </p>
-        <a
+        <VisitLive
           href={p.href}
-          {...external}
+          newTab={!p.self}
+          label={p.self ? "See the portfolio" : "Visit live"}
+          arrow={p.self ? "→" : "↗"}
+          srText={` ${p.title}, ${p.year} ${linkNote ?? (p.self ? "(back to top)" : "(opens in a new tab)")}`}
           data-row-link
-          data-hover
-          aria-label={`${p.title}, ${p.year} ${linkNote ?? (p.self ? "(back to top)" : "(opens in a new tab)")}`}
           aria-describedby={blurbId}
-          onFocus={() => onFocusCard?.(index)}
-          className="group/link mt-6 inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-electric link-line rounded-sm outline-offset-4 focus-visible:outline-2 focus-visible:outline-electric"
-        >
-          {p.self ? "See the portfolio" : "Visit the site"}
-          <span
-            data-arrow
-            aria-hidden="true"
-            className={`transition-transform duration-500 ${p.self ? "group-hover/link:translate-x-1" : "group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5"}`}
-          >
-            {p.self ? "→" : "↗"}
-          </span>
-        </a>
+          className="mt-6"
+        />
       </div>
     </article>
   );
