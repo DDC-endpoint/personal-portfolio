@@ -70,8 +70,9 @@ test("/privacy: no 3D scene, and the one WebGL context is the tier probe's", asy
   await sweep(page);
   await page.waitForTimeout(800);
   // No Stage (StageCanvas puts data-stage on R3F's wrapper) and no canvas but the mist's in the page.
+  // The theme switch's static (components/crtSwitch.js) is a hidden 2D canvas, prepared on idle: not counted.
   await expect(page.locator("[data-stage]")).toHaveCount(0);
-  await expect(page.locator("canvas")).toHaveCount(1);
+  await expect(page.locator("canvas:not(.crt-noise)")).toHaveCount(1);
   // The tier check makes one context on a canvas it never attaches (kept by
   // ruling); nothing draws WebGL into the page.
   const gl = await page.evaluate(() => window.__gl);
