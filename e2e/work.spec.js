@@ -65,10 +65,11 @@ test("the sitemap lists the eight case studies", async ({ request }) => {
   expect(urls.sort()).toEqual(SLUGS.map((s) => `https://damiandc.com/work/${s}`).sort());
 });
 
-test("ai-studio has no mosaic and no phone frame", async ({ page }) => {
+// ai-studio sits behind a login; its shots were taken by hand (lib/caseStudies.js).
+test("ai-studio has the phone frame and a four-page mosaic", async ({ page }) => {
   await page.goto("/work/ai-studio");
-  await expect(page.locator("[data-mosaic]")).toHaveCount(0);
-  await expect(page.locator("[data-phone-frame]")).toHaveCount(0);
+  await expect(page.locator("[data-phone-frame]")).toHaveCount(1);
+  await expect(page.locator("[data-mosaic] img")).toHaveCount(4);
 });
 
 test("aloys-travels has the phone frame and a six-page mosaic", async ({ page }) => {
@@ -77,13 +78,13 @@ test("aloys-travels has the phone frame and a six-page mosaic", async ({ page })
   await expect(page.locator("[data-mosaic] img")).toHaveCount(6);
 });
 
-test("the full-width shot is a page capture, not the hero; ai-studio has none", async ({ page }) => {
-  await page.goto("/work/aloys-travels");
-  const wide = await page.locator("[data-wide-shot] img").getAttribute("src");
-  expect(wide).toMatch(/\/projects\/aloys-travels\/page-2\.webp/);
-  expect(wide).not.toMatch(/\/hero\.webp|\/aloys-travels\.webp/);
-  await page.goto("/work/ai-studio");
-  await expect(page.locator("[data-wide-shot]")).toHaveCount(0);
+test("the full-width shot is a page capture, not the hero", async ({ page }) => {
+  for (const slug of ["aloys-travels", "ai-studio"]) {
+    await page.goto(`/work/${slug}`);
+    const wide = await page.locator("[data-wide-shot] img").getAttribute("src");
+    expect(wide).toContain(`/projects/${slug}/page-2.webp`);
+    expect(wide).not.toMatch(new RegExp(`/hero\\.webp|/${slug}\\.webp`));
+  }
 });
 
 // Revisions R8: no text over images. At every width the h1 box clears every

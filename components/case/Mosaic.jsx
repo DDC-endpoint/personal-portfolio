@@ -61,8 +61,13 @@ export default function Mosaic({ shots, sizes = {}, domain, title }) {
       if (visible) window.removeEventListener("scroll", paint);
       bind(next);
     });
+    // Watch the reveal wipe round the mosaic, not the frame: a closed wipe's
+    // clip-path hides the frame from the observer until the wipe has opened,
+    // so the drift would start late and the grid would snap into place on
+    // the first pass (an element's own clip-path doesn't clip its own
+    // intersection; lib/eagerNear.js does the same).
     const io = new IntersectionObserver(([e]) => (e.isIntersecting ? start() : stop()), { rootMargin: "100px 0px" });
-    io.observe(frame);
+    io.observe(frame.closest('[data-enter="mask"]') ?? frame);
     window.addEventListener("resize", paint);
     return () => {
       io.disconnect();
