@@ -7,7 +7,7 @@ Personal portfolio + landing page, plus a freelance **`/services`** page. Built 
 - **Aesthetic:** Editorial / Swiss-modern — light, minimalist, professional, with a full **dark mode** (navy palette) toggled from the nav and persisted to `localStorage` (no-flash inline script sets it before first paint).
 - **Palette:** Ivory (`#F6F6F1`) + deep ink blue (`#0B1F3A`) + electric blue (`#2563EB`) + sky tint. All colours are CSS-variable-backed tokens, so the whole site re-themes by flipping one class.
 - **Typography:** Instrument Serif (display, italic accents) + Manrope (body) + JetBrains Mono (labels). All via `next/font/google`.
-- **Motion:** A 3D wireframe headset and visor over the hoodie cut-out in the hero, a cursor trail, a 3D arc shelf for Selected Work, a DOM camera viewfinder for the Lens (one photo at a time, shutter blink, halftone develop, pinned for 10 frames), section labels and mono buttons that decode, scroll reveals, a custom cursor, a curtain between pages, Lenis smooth scroll. The 3D has two tiers: `full` (WebGL) and `lite` (no canvas, DOM fallbacks). Reduced motion gets the finished state.
+- **Motion:** A 3D wireframe headset over the hoodie cut-out in the hero, a cursor trail, a 3D arc shelf for Selected Work, a DOM camera viewfinder for the Lens (one photo at a time, shutter blink, halftone develop, pinned for 10 frames), section labels and mono buttons that decode, scroll reveals, a custom cursor, a curtain between pages, Lenis smooth scroll. The 3D has two tiers: `full` (WebGL) and `lite` (no canvas, DOM fallbacks). Reduced motion gets the finished state.
 - **Lighthouse:** Accessibility / Best Practices / SEO all **100**; Performance **100 on desktop** for both pages (verified on a production build).
 
 ## Run locally
@@ -69,11 +69,11 @@ One nginx server block proxies **`damiandc.com`, `www.damiandc.com`, and `lab.da
 
 **Subdomain routing (`proxy.js`):** the lab lives at the `/lab` path in the app, and `proxy.js` (the Next.js proxy/middleware file) maps the `lab.damiandc.com` host onto it — `/` → `/lab`, clean slugs → `/lab/<slug>`, and `/lab/*` served as-is for internal links. On the main host, `damiandc.com/lab` returns the styled 404 so the lab lives **only** on the subdomain (no redirect — nothing was ever shared under `/lab`). In dev, use `lab.localhost:4224` to exercise the subdomain path; plain `localhost:4224/lab` still works too. The routing depends on nginx passing the real host (`proxy_set_header Host $host;`) — see Deploy.
 
-## V5 (in progress on branch `v5`)
+## V5 (live since 2026-12-03, PR #14)
 
-V5 replaces most of the V3 home page and ships as one launch. The plan and build status are in `docs/v5/README.md`.
+V5 replaced most of the V3 home page in one launch. The design, plan and record are in `docs/v5/` (start at `docs/v5/README.md`).
 
-- **Hero:** a 3D wireframe headset and visor over a hoodie cut-out photo, with a HUD and a cursor trail. The ASCII portrait and its lens are removed.
+- **Hero:** a 3D wireframe headset over a hoodie cut-out photo, with a HUD and a cursor trail. The ASCII portrait and its lens are removed.
 - **Selected Work:** a 3D arc shelf, with a case study per project at `/work/<slug>`.
 - **Timeline:** includes the leadership roles. There are no separate Leadership or Résumé sections.
 - **Photography:** a camera viewfinder (DOM, no 3D): one photo at a time, a shutter blink, then the halftone develop, pinned for 10 frames. The 3D is only in the hero and the Selected Work arc.

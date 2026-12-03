@@ -2,7 +2,7 @@
 
 This folder is the living record of V5 of damiandc.com. **Starting cold? Read this file first, then [`design.md`](design.md), then [`plan.md`](plan.md).**
 
-## Where we are (2026-12-02)
+## Where we are (2026-12-03): V5 is live
 
 | Track | State |
 |---|---|
@@ -12,10 +12,10 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | Build | **Done: Tasks 1–29 (plus 23b) and the final whole-branch review, 2026-12-01.** |
 | Revisions | **Round 1 built:** R1–R11 and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01.md`](revisions-2026-12-01.md), [`plan-revisions.md`](plan-revisions.md)). **Round 2 built:** Q1–Q9 plus the added Q4b, and its whole-branch review, 2026-12-01 ([`revisions-2026-12-01-round2.md`](revisions-2026-12-01-round2.md), [`plan-round2.md`](plan-round2.md)). See "Where it stopped" below. |
 | Post-round-2 fixes | **Built 2026-12-02** (Damian's direct requests, not a plan): see "Where it stopped". |
-| Perf pass | **Built and measured 2026-12-02/03** (baseline, PROVE, rounds 2 and 3; the record is [`perf-2026-12.md`](perf-2026-12.md)). A final PROVE was started and stopped by Damian, who is inspecting by hand. See "Where it stopped (2026-12-03)". |
-| Launch | After the perf pass. |
+| Perf pass | **Closed 2026-12-03** (baseline, PROVE, rounds 2 and 3, the final pass and the Redmi re-check; the record is [`perf-2026-12.md`](perf-2026-12.md)). The phone theme switch's restyle and the phone deck zooms are accepted known limits. |
+| Launch | **Merged to `main` by PR #14 (2026-12-03) and deployed.** Next 16.5.0, dependencies updated, `npm audit` 0. `v5` is fast-forwarded to `main` again, and the "keep `v5` level with `main`" rule is back on. |
 
-`v5` was pushed on 2026-11-30, through Task 21's fix round 1 (Damian's go-ahead). Check `git log origin/v5..v5` for anything newer. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
+V5 reached `main` by PR #14 (2026-12-03). New work branches off `v5` (level with `main`) and reaches `main` by PR. Never push without Damian's go-ahead, and never push to `main` (it auto-deploys).
 
 ## Build progress (resume here after a context clear)
 
@@ -61,12 +61,13 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-03, evening): everything is built and tested; next is the launch PR.**
+**Where it stopped (2026-12-03, evening): V5 launched (PR #14, merged and deployed 2026-12-03).**
 - The combined test pass ran (full record: [`perf-2026-12.md`](perf-2026-12.md) → "Final pass" and "Redmi re-check"). Lighthouse desktop 95-99 on every page; scrolling 59-60 desktop 4×, 56-60 on the Redmi; the CRT theme switch and the zooms faster than PROVE.
 - Fixed from it: Lens frame 06's asset hash (`f6dd3cb`), the Lens photos re-encoded and preloaded only near (`c1af652`), `data-near` under mask wipes (`78f1a65`), the zoom shot decoded off the main thread (`6441a67`).
 - **Accepted known limits (Damian):** the phone theme switch's restyle, and the phone deck zooms (Back → deck waits 611-679 ms; deck → case study 51-53 fps).
 - Done: `npm run contributions` (`425aa9e`), Next 16.5.0 + `npm audit fix` (`26a96b4`, 0 vulnerabilities), the other deps (`cd05956`, all minor/patch). Full e2e on them: 866 passed; the 6 that failed under load all pass on re-run (timing flakes).
-- **Next:** the launch PR `v5` → `main`: the e2e comparison with `main`, the visual check (`docs/v3/perf-probes/visual-check.mjs` main vs v5), the sitemap dates, Damian's go-ahead to push, and the PR description recording the SpecClaw exemption (personal portfolio, not BISTEC work).
+- The launch: sitemap dates set to 2026-12-03 (`8dff206`); the whole diff against `main` scanned (no personal data or secrets; all 617 new images free of EXIF/XMP/IPTC); the visual check of live `main` against the `v5` production build (0 page errors on `v5`). PR #14 recorded the SpecClaw exemption (personal portfolio, not BISTEC work) and Damian merged it on 2026-12-03.
+- **Open after launch:** the 9 `CONFIRM (Damian)` copy notes in `lib/caseStudies.js` (facts read off the clients' sites); the "Portfolio" project's shots still show the V3 site and could be retaken from V5. After the merge, fast-forward `v5` to `main` and push both.
 
 **Where it stopped before that (2026-12-03, later): Damian's build-then-test batch is built; nothing in it is measured yet.**
 - Damian's rule from here: build what he asks, then test everything once at the end (memory `feedback_build_then_test`).

@@ -207,7 +207,7 @@ Modelled on Lando Norris's hero; the frame-by-frame analysis is in `research.md`
   - **The wireframe (always shown):** thin edge lines in faint navy-grey ink, about 25% opacity. Edges, not a triangle wireframe, so it reads as clean lines. Colour is saved for the reveal (Damian).
   - **The "in-game" headset (shown only inside the trail):** a real product look. Matte black with soft studio shading, RGB rings on the ear cups, and a small DDC logo on each cup, playing the part of Lando's livery (Damian).
   - **The ring colour stays on brand** (Damian): electric blue with a white-hot core. No other colours and no rainbow cycle.
-- **Holographic visor (Damian, 2026-11-30):** a slim one-piece visor across both eyes, like an AR or game-HUD visor, on the same model as the headset.
+- **Holographic visor (Damian, 2026-11-30; removed by Damian 2026-12-03, `6567a77`):** a slim one-piece visor across both eyes, like an AR or game-HUD visor, on the same model as the headset. The headset has no visor now, in the model, both layers and the still.
   - **At rest** it's faint wireframe lines, like the headset.
   - **Inside the trail** it turns holographic: clear blue-tinted glass with a soft sheen and glowing electric edges, and nothing printed on it.
   - **Your eyes stay clearly visible** through it. Keep the tint light, about 15–20%.
