@@ -51,7 +51,7 @@ On 2026-10-31 the GitHub account was renamed from `EnderGuardian25` to **`DDC-en
 
 - Dev: `npm run dev` (http://localhost:4224; the dev port is pinned to 4224 since 2026-12-02, and Playwright uses it too). Use `lab.localhost:4224` to exercise the lab subdomain locally. Production (PM2, nginx) stays on 3000.
 - Tests: `npm test` (Vitest, `tests/unit/`), `npm run e2e` (Playwright against `next dev`, `e2e/`).
-- § 03's GitHub contribution card reads a committed snapshot, `lib/contributions.json`; the site never calls GitHub. Refresh it with `npm run contributions` (needs `GITHUB_TOKEN` or a `gh` login; the token is never written) and commit the JSON before a PR to `main`.
+- § 03's GitHub contribution card reads a committed snapshot, `lib/contributions.json`; the site never calls GitHub. Since 2026-12-03 it refreshes itself: `.github/workflows/contributions.yml` runs daily at 00:00 Sri Lanka time, commits the JSON to `main` when it changed, fast-forwards `v5` when `v5` has nothing `main` lacks, and dispatches the deploy. While `v5` is ahead of `main`, merge `main` into `v5` before its PR, and don't hand-edit the JSON on `v5`. `npm run contributions` still refreshes it locally (needs `GITHUB_TOKEN` or a `gh` login; the token is never written).
 - Never run `npm run build` while `next dev` is running — they share `.next` and clobber each other.
 - The lab is served at **lab.damiandc.com** via `proxy.js`; `damiandc.com/lab` returns a 404 by design. Don't "fix" that 404.
 

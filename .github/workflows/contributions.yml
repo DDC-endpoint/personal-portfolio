@@ -1,0 +1,59 @@
+# Refreshes § 03's contribution calendar every day: runs
+# scripts/fetch-contributions.mjs, commits lib/contributions.json to main when
+# it changed, fast-forwards v5 to it when v5 has nothing main lacks, and starts
+# a deploy.
+#
+# The calendar holds what the public GitHub profile shows, so the workflow's
+# own token is enough (no secret). A push made with that token doesn't start
+# other workflows, so the deploy is dispatched explicitly: workflow_dispatch
+# is the exception to that rule. The deploy runs the usual check first.
+name: Refresh contributions
+
+on:
+  schedule:
+    - cron: "30 18 * * *" # 00:00 in Sri Lanka (UTC+5:30), when the day is over
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: contributions
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The script uses only Node's built-ins, so no npm ci.
+      - run: node scripts/fetch-contributions.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit, push and deploy if it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet lib/contributions.json; then
+            echo "No change"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh contributions ($(date -u +%F))" lib/contributions.json
+          git push origin HEAD:main
+          # Keep v5 level with main, unless v5 has work main doesn't (then
+          # merge main into v5 before its next PR).
+          if git merge-base --is-ancestor origin/v5 HEAD; then
+            git push origin HEAD:v5
+          else
+            echo "::notice::v5 has commits not on main; merge main into v5 before its next PR"
+          fi
+          gh workflow run deploy.yml --ref main

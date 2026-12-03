@@ -29,7 +29,7 @@ Most site-wide content lives in **`lib/site.js`** (single source of truth) — y
 - **Projects:** edit `lib/projects.js` (data for Selected Work, `/portfolio` and Recent Work) and `lib/caseStudies.js` (each `/work/<slug>` page). Screenshots come from `npm run capture-projects`.
 - **Timeline:** edit `ENTRIES` in `lib/timeline.js` (the leadership roles are entries with a "Leadership" badge).
 - **Skills:** edit `groups` in `components/Skills.jsx`.
-- **GitHub contributions (§ 03, the card under the terminal):** a snapshot of the last year of contributions in `lib/contributions.json`. Refresh it before a deploy with `npm run contributions` (uses `GITHUB_TOKEN`, else the `gh` CLI's login; the token is never written to the repo), then commit the JSON. The numbers are `lib/contribCalendar.js`, the card `components/skills/Contributions.jsx`.
+- **GitHub contributions (§ 03, the card under the terminal):** a snapshot of the last year of contributions in `lib/contributions.json`. A daily workflow (`.github/workflows/contributions.yml`, 00:00 Sri Lanka time) refreshes it, commits it to `main` when it changed and deploys. To refresh by hand: `npm run contributions` (uses `GITHUB_TOKEN`, else the `gh` CLI's login; the token is never written to the repo). The numbers are `lib/contribCalendar.js`, the card `components/skills/Contributions.jsx`.
 - **Photography (Lens):** drop originals in `assets/photography-originals/`, run `npm run optimize-photos`, then add entries to `FRAMES` in `lib/lens.js`.
 - **Contact / socials:** edit `EMAIL`, `WHATSAPP`, and `SOCIALS` in `lib/site.js`.
 

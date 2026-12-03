@@ -205,7 +205,7 @@ export default function Contributions() {
                   transitionDuration: `${CAL.DUR}ms`,
                   transitionDelay: `${weekDelay(w, DATA.weeks)}ms`,
                 }}
-                className="grid grid-rows-[repeat(7,auto)] gap-[3px] transition-[opacity,scale] ease-[cubic-bezier(0.33,1,0.68,1)] md:gap-1 js:motion-safe:group-data-[shown=false]/cal:scale-50 js:motion-safe:group-data-[shown=false]/cal:opacity-0"
+                className="grid grid-rows-[repeat(7,auto)] content-start gap-[3px] transition-[opacity,scale] ease-[cubic-bezier(0.33,1,0.68,1)] md:gap-1 js:motion-safe:group-data-[shown=false]/cal:scale-50 js:motion-safe:group-data-[shown=false]/cal:opacity-0"
               >
                 {days.map((d) => (
                   <span
