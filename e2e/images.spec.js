@@ -157,9 +157,31 @@ test("the Lens photos are sized AVIF/WebP copies, not /_next/image", async ({ pa
 // Below-fold images start loading a viewport early (lib/eagerNear.js).
 test("a lazy shot far below the fold turns eager once it is within a viewport", async ({ page }) => {
   await page.goto("/services");
+  // Once the page is up (NearImages watching): scrolled there before, the
+  // browser's own lazy load can finish the shot first, and a loaded shot is
+  // never switched.
+  await curtainIdle(page);
   const rows = page.locator("[data-row-frame] img");
   const last = rows.last();
   await expect(last).toHaveAttribute("loading", "lazy");
   await last.evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
   await expect(last).toHaveAttribute("loading", "eager");
+});
+
+// A shot inside a closed mask wipe (<Enter kind="mask">) is clipped to
+// nothing, so it never intersects: eagerNear watches the wipe itself
+// instead, and the shot loads before the wipe opens (2026-12-03).
+test("a shot under a closed mask wipe turns eager a viewport early and loads before the wipe opens", async ({ page }) => {
+  await page.goto("/work/aloys-travels");
+  await curtainIdle(page);
+  const card = page.locator("[data-more-projects] li").first();
+  const wipe = card.locator('[data-enter="mask"]');
+  const img = card.locator("img");
+  await expect(img).toHaveAttribute("loading", "lazy");
+  // Half a viewport below the screen: within eagerNear's margin, not in view.
+  await card.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight * 1.5, behavior: "instant" }));
+  await expect(img).toHaveAttribute("loading", "eager");
+  await expect.poll(() => img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  expect(await wipe.getAttribute("data-in")).toBeNull();
+  expect(await card.evaluate((el) => el.getBoundingClientRect().top > window.innerHeight)).toBe(true);
 });
