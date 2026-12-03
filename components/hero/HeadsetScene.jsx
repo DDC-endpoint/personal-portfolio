@@ -8,7 +8,6 @@ import { ARRIVAL, ease, timing } from "@/lib/heroArrival";
 import { FINE_HOVER } from "@/lib/motion";
 import { SCAN, fitFor, sceneFlags, scanAt, stageRect } from "@/lib/headsetFit";
 import { parkHeadset, takeHeadset, tokenRgb } from "./headsetMaterials";
-import { helmetState, loadHelmet } from "./helmetState";
 import useTrailMask from "./useTrailMask";
 
 // The hero's 3D headset (docs/v5/design.md § 6.1), drawn by the one Stage
@@ -43,23 +42,10 @@ import useTrailMask from "./useTrailMask";
 // restarts whenever the stage comes back on screen. When the draw has
 // finished, the stage gets data-headset="drawn", and once the in-game layer
 // has been readied on idle, data-headset-warm.
-//
-// The helmet easter egg (docs/v5/helmet.md): the HUD's toggle
-// (components/hero/HelmetToggle.jsx) sets helmetState.on, and this scene
-// suits the helmet up or down in place of the headset (components/hero/
-// helmet.js: the model, its materials and the suit-up's poses, loaded on
-// the first press, or built on idle after the toggle's first hover or
-// focus). It's attached to the headset's build, so it's kept and freed
-// with it. The suit-up runs in this render loop and asks for frames only
-// while it moves. The stage's data-helmet says where it is: "off", "on" or
-// "suiting" (none until the helmet is built).
 const MODEL = "/models/headset.glb";
 const FOV = 20;
 const DIST = 0.5 / Math.tan((FOV / 2) * (Math.PI / 180));
 const DRAW_MS = timing(ARRIVAL.draw).duration;
-// The in-game layers' shown state as a fresh build leaves it: the trail
-// empty, the headset on, no helmet.
-const GAME_REST = "false|true|false";
 
 // The ghost's route frame: the headset's bounds on screen, in stage px.
 const corner = new Vector3();
@@ -83,7 +69,6 @@ export default function HeadsetScene({ stageRef, exit }) {
   const gltf = useLoader(GLTFLoader, MODEL);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
-  const getState = useThree((s) => s.get);
   const [flags] = useState(() => sceneFlags(window.location.search, process.env.NODE_ENV !== "production"));
   // The GPU-side build (buffers, the PMREM bake) happens in a commit, never
   // in render: a render React throws away would leak it. A layout effect, so
@@ -92,88 +77,15 @@ export default function HeadsetScene({ stageRef, exit }) {
   // (headsetMaterials.js → takeHeadset), so a return to Home doesn't rebuild,
   // rebake or recompile it.
   const [headset, setHeadset] = useState(null);
-  // The helmet, once built (it lives on the headset's build: attach). The
-  // suit-up's timeline: p (0 headset, 1 helmet), its speed v, the target,
-  // the last step's time, the pose drawn and what it shows.
-  const [helmet, setHelmet] = useState(null);
-  const helmetRef = useRef(null);
-  const suit = useRef({ p: 0, v: 0, target: 0, last: 0, posed: -1, vis: { headset: true, helmet: false }, label: null });
   // The trail's mask, ours to free (the headset frees only its own). Off in
   // the still's capture mode, and held full by the dev-only ?trail=1.
   const trail = useTrailMask({ stageRef, enabled: !flags.trail && !flags.still });
   useLayoutEffect(() => {
     const built = takeHeadset(gltf.scene, gl, { invalidate, trail: flags.trail });
-    clock.current.game = GAME_REST;
-    clock.current.base3d = null;
-    // A kept helmet comes back with it, already in the visit's state.
-    const kept = built.attached();
-    helmetRef.current = kept;
-    setHelmet(kept);
-    const on = helmetState.get().on ? 1 : 0;
-    Object.assign(suit.current, { p: on, v: 0, target: on, posed: -1, vis: { headset: true, helmet: false }, label: null });
+    clock.current.game = false;
     setHeadset(built);
-    helmetState.set({ live: true });
-    return () => {
-      helmetState.set({ live: false });
-      helmetRef.current = null;
-      parkHeadset(built, gltf.scene, gl);
-    };
+    return () => parkHeadset(built, gltf.scene, gl);
   }, [gltf, gl, invalidate, flags]);
-
-  // The helmet's toggle: follow its state, and build the helmet on the first
-  // press (or on idle after the first hover or focus).
-  useEffect(() => {
-    if (!headset) return;
-    let alive = true;
-    let idle = null;
-    const build = (mod) => {
-      idle = null;
-      if (!alive || helmetRef.current) return;
-      const { camera, scene } = getState();
-      // The camera's place in the head's frame, for the helmet's outlines.
-      headset.root.updateWorldMatrix(true, false);
-      const view = headset.root.worldToLocal(camera.getWorldPosition(new Vector3()));
-      const h = headset.attached() ?? mod.buildHelmet(headset, gl, { view });
-      headset.attach(h);
-      h.prewarm(camera, scene);
-      helmetRef.current = h;
-      setHelmet(h);
-      invalidate();
-    };
-    const sync = () => {
-      const st = helmetState.get();
-      const s = suit.current;
-      const target = st.on ? 1 : 0;
-      if (target !== s.target) {
-        s.target = target;
-        s.last = performance.now();
-        invalidate();
-      }
-      if (helmetRef.current || !(st.on || st.warm)) return;
-      loadHelmet().then((mod) => {
-        if (!alive || helmetRef.current) return;
-        if (helmetState.get().on) {
-          idle?.();
-          return build(mod);
-        }
-        if (idle) return;
-        if (window.requestIdleCallback) {
-          const id = window.requestIdleCallback(() => build(mod), { timeout: 2000 });
-          idle = () => window.cancelIdleCallback(id);
-        } else {
-          const id = setTimeout(() => build(mod), 200);
-          idle = () => clearTimeout(id);
-        }
-      }, () => {});
-    };
-    sync();
-    const off = helmetState.subscribe(sync);
-    return () => {
-      alive = false;
-      off();
-      idle?.();
-    };
-  }, [headset, gl, invalidate, getState]);
   // The trail's texture arrives from an effect (useTrailMask), after the
   // first render: it's wired in without rebuilding the headset.
   useLayoutEffect(() => {
@@ -193,7 +105,7 @@ export default function HeadsetScene({ stageRef, exit }) {
     return () => mq.removeEventListener("change", sync);
   }, [invalidate]);
   // The draw and scan clocks (performance.now() ms), read each frame.
-  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: GAME_REST, base3d: null, box: { x: 0, y: 0, w: 0, h: 0 } });
+  const clock = useRef({ drawFrom: null, base: 0, scanFrom: null, onScreen: true, wake: 0, idle: null, game: false, base3d: null, box: { x: 0, y: 0, w: 0, h: 0 } });
 
   // Re-fit when the window crosses the phone line.
   useEffect(() => {
@@ -278,7 +190,6 @@ export default function HeadsetScene({ stageRef, exit }) {
     return () => {
       delete stage?.dataset.headset;
       delete stage?.dataset.headsetWarm;
-      delete stage?.dataset.helmet;
     };
   }, [stageRef]);
 
@@ -337,35 +248,13 @@ export default function HeadsetScene({ stageRef, exit }) {
     // The scroll's exit (components/hero/useHeroExit.js) draws the headset
     // back down: its share is 1 at rest. The Stage redraws on scroll.
     u.uDraw.value = c.base * (exit?.current.draw ?? 1);
-
-    // The helmet's suit-up: one step of its timeline, and the pose for it
-    // (which also drops and fades the headset). Frames only while it moves.
-    const h = helmetRef.current;
-    const s = suit.current;
-    if (h) {
-      if (s.p !== s.target || s.v !== 0) {
-        if (h.step(s, s.target, (now - s.last) / 1000)) invalidate();
-        s.last = now;
-      }
-      if (s.p !== s.posed) {
-        s.vis = h.pose(s.p);
-        s.posed = s.p;
-      }
-      const label = s.p !== s.target || s.v !== 0 ? "suiting" : s.p === 1 ? "on" : "off";
-      if (label !== s.label) stage.dataset.helmet = s.label = label;
-    }
-    const { headset: withHeadset, helmet: withHelmet } = s.vis;
-
     // Drawn away, it draws nothing at all: not even the occluder's depth,
     // which would cut the headset's shape out of the scenes drawn after it
-    // (headsetMaterials.js → showBase). The same goes for whichever of the
-    // headset and the helmet the suit-up has taken off.
+    // (headsetMaterials.js → showBase).
     const base = (exit?.current.draw ?? 1) > 0;
-    const shown = `${base}|${withHeadset}|${withHelmet}`;
-    if (shown !== c.base3d) {
-      c.base3d = shown;
-      headset.showBase(base && withHeadset);
-      h?.showBase(base && withHelmet);
+    if (base !== c.base3d) {
+      c.base3d = base;
+      headset.showBase(base);
       stage.dataset.headsetBase = base ? "on" : "off";
     }
 
@@ -381,14 +270,11 @@ export default function HeadsetScene({ stageRef, exit }) {
     // and the in-game layer must not ride along.
     if (trail.texture) {
       const ghostOk = flags.ghost && autoGhost.current && stage.hasAttribute("data-headset-warm");
-      // The ghost laps whichever is on the head.
-      const ghostBox = ghostOk ? headsetBox(h && s.p >= 0.5 ? h : headset, state.camera, rect.width, rect.height, c.box) : null;
+      const ghostBox = ghostOk ? headsetBox(headset, state.camera, rect.width, rect.height, c.box) : null;
       const lit = trail.step(now, { onScreen: c.onScreen && !away, ghostOk, ghostBox }) && (exit?.current.draw ?? 1) > 0;
-      const game = `${lit}|${withHeadset}|${withHelmet}`;
-      if (game !== c.game) {
-        c.game = game;
-        headset.showGame(lit && withHeadset);
-        h?.showGame(lit && withHelmet);
+      if (lit !== c.game) {
+        c.game = lit;
+        headset.showGame(lit);
       }
     }
 
@@ -409,7 +295,6 @@ export default function HeadsetScene({ stageRef, exit }) {
       <directionalLight position={[-1.5, 2, 2.5]} intensity={1.2} />
       <group position={fit.position} rotation={fit.rotation} scale={fit.scale}>
         {headset && <primitive object={headset.root} />}
-        {helmet && <primitive object={helmet.root} />}
       </group>
     </>
   );

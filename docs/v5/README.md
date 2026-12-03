@@ -67,8 +67,9 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
   - `5eca4e7`: the theme switch is a **CRT channel change** (an overlay squeezes to a line, blue static, the theme flips while covered, it opens back up). No view transition.
   - `5b3d608`, `8610a0b`: Lens/gallery photos are build-time sized AVIF/WebP (`npm run optimize-photo-sizes`, `public/photography/sized/`, `lib/photos.*`, `components/Photo.jsx`); the next Lens frame preloads; below-fold images go eager about one viewport early (`lib/eagerNear.js`).
   - `84affbd`: the card ↔ case-study zoom is a compositor flight (`components/transition/zoomFlight.js`, `lib/zoom.js`). Nothing calls `startViewTransition` any more.
-  - `00278a1`, `e4f70f6`: the **helmet easter egg** (spec [`helmet.md`](helmet.md)): a HUD toggle next to the XP bar suits up an original silver-and-blue armoured helmet over the headset; loaded on first press only.
-- **Next:** one combined test pass when Damian says: full e2e, the perf re-measure (adapt `theme-trace.mjs`/`theme-matrix.mjs` and `zoom-trace.mjs`, which still hook `startViewTransition`), the visual check, and his look at the helmet. Then `npm run contributions`, the Next upgrade, the launch PR (record the SpecClaw exemption in its description).
+  - `6567a77`: the headset has **no holographic visor** (Damian, 2026-12-03), in the model (`npm run build-headset`), both layers and the still (`npm run headset-still`).
+  - A helmet easter egg (a HUD toggle that suited up an armoured helmet over the headset) was built and then **scrapped by Damian (2026-12-03)**: its code and spec are reverted. Don't bring it back unasked.
+- **Next:** one combined test pass when Damian says: full e2e, the perf re-measure (adapt `theme-trace.mjs`/`theme-matrix.mjs` and `zoom-trace.mjs`, which still hook `startViewTransition`), and the visual check. Then `npm run contributions`, the Next upgrade, the launch PR (record the SpecClaw exemption in its description).
 
 **Where it stopped before that (2026-12-03, about 00:30): the perf pass is built; Damian is inspecting it by hand.**
 - Everything is on `v5`, unpushed, through `a18530f`. The full record (baseline, PROVE, rounds 2 and 3, Damian's calls) is [`perf-2026-12.md`](perf-2026-12.md). Last full e2e: **854 passed, 0 failed**; `npm test` 399 passed.
