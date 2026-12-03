@@ -280,7 +280,10 @@ test("recent work: a shot lands through a mask wipe once it is in view", async (
   expect(await wipe.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/^inset\(0px 0px 100%/);
   await workCards(page).nth(4).scrollIntoViewIfNeeded();
   await expect(wipe).toHaveAttribute("data-in", "", { timeout: 8000 });
-  await expect.poll(() => wipe.evaluate((el) => getComputedStyle(el).clipPath), { timeout: 4000 }).toBe("inset(0px)");
+  // Opened, the wipe lets go of its clip (Enter.jsx → data-done), so nothing
+  // that hangs outside the box is cut.
+  await expect(wipe).toHaveAttribute("data-done", "", { timeout: 4000 });
+  expect(await wipe.evaluate((el) => getComputedStyle(el).clipPath)).toBe("none");
 });
 
 test.describe("recent work (desktop)", () => {

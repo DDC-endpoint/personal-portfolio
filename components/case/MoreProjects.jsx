@@ -49,7 +49,7 @@ export default function MoreProjects({ slug }) {
                     </ZoomShot>
                   </div>
                   <div className="mt-4 flex items-baseline justify-between gap-4">
-                    <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-ink">{q.title}</h3>
+                    <h3 className="font-display text-[clamp(30px,3vw,46px)] leading-[0.95] text-ink transition-colors duration-300 group-hover:text-electric group-focus-visible:text-electric">{q.title}</h3>
                     <span aria-hidden="true" className={`${MONO} text-ink-soft`}>
                       {q.year} +
                     </span>
