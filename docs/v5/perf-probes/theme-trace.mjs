@@ -26,6 +26,7 @@ if (PHONE) {
   page = ctx.pages().find((p) => p.url().startsWith("http://localhost")) || (await ctx.newPage());
   await page.bringToFront();
   cdp = await ctx.newCDPSession(page);
+  await cdp.send("Page.enable"); // the phone's Chrome ignores new-document scripts without it
   for (const s of inits) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: s });
   await page.goto("about:blank").catch(() => {});
 } else {

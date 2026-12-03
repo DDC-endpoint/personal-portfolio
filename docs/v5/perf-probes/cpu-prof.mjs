@@ -13,6 +13,7 @@ const browser = PHONE ? await chromium.connectOverCDP("http://localhost:9222") :
 let page, cdp, ctx;
 if (PHONE) { ctx = browser.contexts()[0]; page = ctx.pages().find((p) => p.url().startsWith("http://localhost")) || (await ctx.newPage()); await page.bringToFront(); cdp = await ctx.newCDPSession(page); await page.goto("about:blank").catch(() => {}); }
 else { ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } }); page = await ctx.newPage(); cdp = await ctx.newCDPSession(page); }
+if (PHONE && process.env.INIT) await cdp.send("Page.enable"); // the phone's Chrome ignores new-document scripts without it
 for (const f of (process.env.INIT || "").split(",").filter(Boolean)) { const s = readFileSync(f, "utf8"); if (PHONE) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: s }); else await ctx.addInitScript(s); }
 const tap = (x, y) => cdp.send("Input.synthesizeTapGesture", { x: Math.round(x), y: Math.round(y), gestureSourceType: "touch" });
 const path = action === "lens" || action === "deck-zoom" || PHONE ? "/" : "/?tier=full";

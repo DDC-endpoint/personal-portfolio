@@ -12,6 +12,7 @@ const ctx = browser.contexts()[0];
 const page = ctx.pages().find((p) => p.url().startsWith("http://localhost")) || (await ctx.newPage());
 await page.bringToFront();
 const cdp = await ctx.newCDPSession(page);
+if (process.env.INIT) await cdp.send("Page.enable"); // the phone's Chrome ignores new-document scripts without it
 for (const f of (process.env.INIT || "").split(",").filter(Boolean)) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: readFileSync(f, "utf8") });
 await page.goto("about:blank").catch(() => {});
 await page.goto(base + path, { waitUntil: "load", timeout: 90000 });

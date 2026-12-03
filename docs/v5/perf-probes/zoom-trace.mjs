@@ -54,7 +54,7 @@ for (let k = 0; k < N; k++) {
     page = ctx.pages().find((p) => p.url().startsWith("http://localhost")) || (await ctx.newPage());
     await page.bringToFront();
     cdp = await ctx.newCDPSession(page);
-    if (!page.__inits) { page.__inits = true; for (const s of inits) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: s }); }
+    if (!page.__inits) { page.__inits = true; await cdp.send("Page.enable"); /* the phone's Chrome ignores new-document scripts without it */ for (const s of inits) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: s }); }
     await page.goto("about:blank").catch(() => {});
   } else {
     ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
