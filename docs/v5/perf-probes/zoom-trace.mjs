@@ -3,9 +3,15 @@
 //              deck (phone: tap the deck card -> case study, traced)
 //              arc-in (desktop: the traced arc card -> case study)
 //   CPU=4, INIT=a.js,b.js, N=1
+// Since 84affbd the zoom is a compositor flight (components/transition/zoomFlight.js),
+// not a view transition: the vt-* marks come from flight-marks.mjs → zoomHook
+// (vt-call = the overlay launches, vt-update = the URL changes, vt-update-end =
+// the next page's commit hides the landing shot, vt-ready = the flight moves,
+// fly-end = its animation ends, vt-end = the overlay goes and the real shot shows).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { summarise } from "./trace-sum.mjs";
+import { zoomHook, ZOOM_MARKS } from "./flight-marks.mjs";
 
 import { chromium } from "@playwright/test";
 
@@ -15,12 +21,7 @@ const PHONE = device === "phone";
 const CPU = +(process.env.CPU || 4);
 const N = +(process.env.N || 1);
 const WIN = +(process.env.WIN || 2000);
-const hook = `(() => { const o = Document.prototype.startViewTransition; if (!o) return; Document.prototype.startViewTransition = function (arg) {
-  performance.mark("vt-call");
-  let a = arg;
-  if (typeof arg === "function") a = () => { performance.mark("vt-update"); const r = arg(); Promise.resolve(r).finally(() => performance.mark("vt-update-end")); return r; };
-  else if (arg && typeof arg.update === "function") { const u = arg.update; a = { ...arg, update: () => { performance.mark("vt-update"); const r = u(); Promise.resolve(r).finally(() => performance.mark("vt-update-end")); return r; } }; }
-  const vt = o.call(this, a); vt.ready.then(() => performance.mark("vt-ready"), () => {}); vt.finished.finally(() => performance.mark("vt-end")); return vt; }; })();`;
+const hook = zoomHook;
 const inits = [hook, ...(process.env.INIT || "").split(",").filter(Boolean).map((f) => readFileSync(f, "utf8"))];
 
 const browser = PHONE ? await chromium.connectOverCDP("http://localhost:9222") : await chromium.launch({ channel: "chromium", args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"] });
@@ -34,15 +35,17 @@ async function traced(page, label, act) {
   const done = new Promise((r) => bs.once("Tracing.tracingComplete", r));
   await bs.send("Tracing.start", { traceConfig: { includedCategories: CATS, excludedCategories: ["*"] }, transferMode: "ReportEvents" });
   await page.waitForTimeout(300);
-  await page.evaluate(() => { for (const n of ["vt-call", "vt-update", "vt-update-end", "vt-ready", "vt-end"]) performance.clearMarks(n); performance.mark("flick-start"); });
+  await page.evaluate((ns) => { for (const n of ns) performance.clearMarks(n); performance.mark("flick-start"); }, ZOOM_MARKS);
   await act();
   await page.waitForTimeout(WIN);
+  // A slow landing can end after WIN: trace on until vt-end (at most 6 s more).
+  await page.waitForFunction(() => performance.getEntriesByName("vt-end").length > 0, null, { timeout: 6000, polling: 100 }).then(() => page.waitForTimeout(100), () => console.log("   (no vt-end)"));
   await bs.send("Tracing.end");
   await done;
   bs.off("Tracing.dataCollected", on);
   console.log("==", label);
   if (process.env.RAW) writeFileSync(`${process.env.RAW}-${results.length}.json`, JSON.stringify(chunks));
-  results.push({ label, ...summarise(chunks, { window: WIN }) });
+  results.push({ label, ...summarise(chunks, { window: WIN, extra: ["fly-start", "fly-end"] }) });
 }
 for (let k = 0; k < N; k++) {
   let page, cdp, ctx;

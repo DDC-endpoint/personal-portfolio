@@ -1,11 +1,16 @@
-// Trace attribution of one theme switch (CRT flick): a devtools.timeline trace
-// from the input to the view transition's end, summarised per main-thread
-// task. usage: node theme-trace.mjs <base> <desktop|phone> <path> <spotExpr> [outJson]
+// Trace attribution of one theme switch (the CRT channel change): a
+// devtools.timeline trace from the input to the switch-on's end, summarised per
+// main-thread task. usage: node theme-trace.mjs <base> <desktop|phone> <path> <spotExpr> [outJson]
 //   CPU=4 (desktop throttle), INIT=a.js,b.js (init scripts), N=2 (flicks per load)
+// Since 5eca4e7 the switch is a WAAPI overlay (components/crtSwitch.js), not a
+// view transition: the vt-* marks come from flight-marks.mjs → crtHook
+// (vt-call = switch-off starts, vt-ready = its first animated frame, vt-update =
+// the theme flips under the static, crt-on = switch-on starts, vt-end = it ends).
 
 import { readFileSync, writeFileSync } from "node:fs";
 
 import { chromium } from "@playwright/test";
+import { crtHook, CRT_MARKS } from "./flight-marks.mjs";
 
 const [base0, device = "desktop", path = "/?tier=full", spot = "0", outJson] = process.argv.slice(2);
 const base = base0.replace(/\/$/, "");
@@ -36,11 +41,7 @@ await page.waitForTimeout(1200);
 const y = await page.evaluate(spot);
 await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
 await page.waitForTimeout(2500);
-await page.evaluate(() => {
-  const o = document.startViewTransition?.bind(document);
-  if (!o || document.__vtHooked) return; document.__vtHooked = true;
-  document.startViewTransition = (cb) => { performance.mark("vt-call"); const vt = o(() => { performance.mark("vt-update"); const r = typeof cb === "function" ? cb() : cb?.update?.(); performance.mark("vt-update-end"); return r; }); vt.ready.then(() => performance.mark("vt-ready"), () => {}); vt.finished.finally(() => performance.mark("vt-end")); return vt; };
-});
+await page.evaluate(crtHook);
 if (!PHONE) {
   const b = await page.locator('button[aria-label^="Switch to"]').first().boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
@@ -78,10 +79,13 @@ for (let k = 0; k < N; k++) {
     transferMode: "ReportEvents",
   });
   await page.waitForTimeout(300);
-  await page.evaluate(() => performance.mark("flick-start"));
+  await page.evaluate((ns) => { for (const n of ns) performance.clearMarks(n); performance.mark("flick-start"); }, CRT_MARKS);
   if (PHONE) await tap(b.x + b.width / 2, b.y + b.height / 2);
   else await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await page.waitForTimeout(1500);
+  // The switch-on waits for the new theme's frames, so a slow flick can end
+  // after 1.5 s: trace on until vt-end (at most 6 s more).
+  await page.waitForFunction(() => performance.getEntriesByName("vt-end").length > 0, null, { timeout: 6000, polling: 100 }).then(() => page.waitForTimeout(100), () => console.log("   (no vt-end)"));
   await bs.send("Tracing.end");
   await done;
   bs.off("Tracing.dataCollected", onData);
@@ -99,7 +103,7 @@ else await browser.close().catch(() => {});
 function summarise(ev) {
   const mk = (n) => ev.filter((e) => e.name === n && (e.cat || "").includes("user_timing")).map((e) => e.ts).at(-1);
   const t0 = mk("flick-start");
-  const marks = Object.fromEntries(["vt-call", "vt-update", "vt-update-end", "vt-ready", "vt-end"].map((n) => [n, mk(n) ? +((mk(n) - t0) / 1000).toFixed(1) : null]));
+  const marks = Object.fromEntries(["vt-call", "vt-update", "vt-update-end", "vt-ready", "crt-on", "vt-end"].map((n) => [n, mk(n) ? +((mk(n) - t0) / 1000).toFixed(1) : null]));
   const end = mk("vt-end") ?? t0 + 1400e3;
   // the renderer main thread: the thread of the user-timing marks
   const pid = ev.find((e) => e.name === "flick-start")?.pid;

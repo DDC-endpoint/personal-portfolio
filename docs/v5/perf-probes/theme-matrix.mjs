@@ -12,8 +12,9 @@
 //     masked region is named (elementFromPoint) and its mean colour compared
 //     (a canvas left in the old theme would still show there);
 //   - scroll position, sticky pins and the section's data-* state before and
-//     after; html.crt-switch gone, no view-transition animation left, the
-//     .dark class right; console errors.
+//     after; the CRT overlay hidden and html[data-theme-freeze] gone ("crt"),
+//     no animation left on the overlay ("vt"), the .dark class right; console
+//     errors.
 //
 // usage: node theme-matrix.mjs <base-url> <desktop|phone> <outdir> [place,...]
 //   desktop: Playwright Chromium, 1366 × 768, CPU throttled (CPU=4) for the flick only
@@ -24,6 +25,7 @@
 //   ADB, SERIAL  thermal reads on the phone (as phone-sections.mjs)
 // Run from the repo root so @playwright/test and sharp resolve.
 import { chromium } from "@playwright/test";
+import { crtHook, CRT_MARKS } from "./flight-marks.mjs";
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -130,8 +132,10 @@ const state = (page, sec) => page.evaluate((sec) => {
   const sticky = [...document.querySelectorAll("main *, footer *")].filter((e) => getComputedStyle(e).position === "sticky").map((e) => Math.round(e.getBoundingClientRect().top)).slice(0, 12);
   return {
     y: Math.round(scrollY), dark: document.documentElement.classList.contains("dark"),
-    crt: document.documentElement.classList.contains("crt-switch"),
-    vt: document.getAnimations().filter((a) => a.effect?.pseudoElement?.startsWith("::view-transition")).length,
+    // Since 5eca4e7 (no view transition): "crt" = the overlay still showing or
+    // the colour fades still frozen; "vt" = animations still on the overlay.
+    crt: !!document.querySelector(".crt:not([hidden])") || document.documentElement.hasAttribute("data-theme-freeze"),
+    vt: document.getAnimations().filter((a) => a.effect?.target?.closest?.(".crt")).length,
     secTop: el ? Math.round(el.getBoundingClientRect().top) : null, secData: data(el),
     work: data(document.querySelector("#work")), lens: data(document.querySelector("#lens")), vf: document.querySelector("#lens [data-viewfinder]")?.dataset.shown ?? null,
     sticky, h: innerHeight,
@@ -141,19 +145,19 @@ const state = (page, sec) => page.evaluate((sec) => {
 const shot = (page) => page.screenshot({ animations: "allow" });
 
 // ---------- the flick ----------
-// The flick is timed from the input to the view transition's end (marks from
-// a wrapper round document.startViewTransition: vt-ready when its animation
-// starts, vt-end when it's finished). Over that window: the fps (desktop: 60 Hz-eq
+// The flick is timed from the input to the switch-on's end (marks from
+// flight-marks.mjs → crtHook, on the CRT overlay's Web Animations since
+// 5eca4e7: vt-ready when the switch-off's animation starts, vt-end when the
+// switch-on's has finished). Over that window: the fps (desktop: 60 Hz-eq
 // of rAF frames; phone: presented frames per second), the longest gap between
 // frames (the input → first frame included), the latency to the first frame
 // of the animation, and the animation's own fps (vt-ready → vt-end). Busy time
 // is the main thread's TaskDuration over the whole 1.4 s after the input.
-const hookVT = (page) => page.evaluate(() => {
-  if (document.__vtHooked) return; document.__vtHooked = true;
-  const o = document.startViewTransition?.bind(document);
-  if (!o) return;
-  document.startViewTransition = (cb) => { performance.mark("vt-call"); const vt = o(cb); vt.ready.then(() => performance.mark("vt-ready"), () => {}); vt.finished.finally(() => performance.mark("vt-end")); return vt; };
-});
+const hookVT = (page) => page.evaluate(crtHook);
+// The switch-on waits for the new theme's frames, so a slow flick can end
+// after the 1.4 s window: frames are kept until vt-end (at most 6 s more).
+// The busy time stays the 1.4 s after the input.
+const waitEnd = (page) => page.waitForFunction(() => performance.getEntriesByName("vt-end").length > 0, null, { timeout: 6000, polling: 100 }).then(() => page.waitForTimeout(100), () => {});
 function flickStats(fr, m) {
   // fr: frame times (ms, one clock with m); m: {start, ready, end}
   const end = m.end ?? m.start + 1400;
@@ -171,7 +175,7 @@ async function flick(page, cdp) {
   await cdp.send("Performance.enable").catch(() => {});
   const task = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "TaskDuration")?.value ?? 0;
   await hookVT(page);
-  await page.evaluate(() => { for (const n of ["flick-start", "vt-call", "vt-ready", "vt-end"]) performance.clearMarks(n); });
+  await page.evaluate((ns) => { for (const n of ["flick-start", ...ns]) performance.clearMarks(n); }, CRT_MARKS);
   if (!PHONE) {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
     await page.waitForTimeout(600);
@@ -184,6 +188,7 @@ async function flick(page, cdp) {
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await page.waitForTimeout(1400);
     const t1 = await task();
+    await waitEnd(page);
     const { fr, m } = await page.evaluate(() => { window.__frOn = false; const m = {}; for (const [k, n] of [["start", "flick-start"], ["ready", "vt-ready"], ["end", "vt-end"]]) { const e = performance.getEntriesByName(n).at(-1); if (e) m[k] = e.startTime; } return { fr: window.__fr, m }; });
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     return { ...flickStats(fr, m), busy: Math.round((t1 - t0) * 1000) };
@@ -207,6 +212,7 @@ async function flick(page, cdp) {
   if (direct) await btn.evaluate((e) => e.click()); else await tap(b.x + b.width / 2, b.y + b.height / 2);
   await page.waitForTimeout(1400);
   const t1 = await task();
+  await waitEnd(page);
   await bs.send("Tracing.end");
   await done;
   await bs.detach().catch(() => {});

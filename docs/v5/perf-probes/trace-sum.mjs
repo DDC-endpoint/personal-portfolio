@@ -1,7 +1,7 @@
 export function summarise(ev, opts = {}) {
   const mk = (n) => ev.filter((e) => e.name === n && (e.cat || "").includes("user_timing")).map((e) => e.ts).at(-1);
   const t0 = mk(opts.start || "flick-start");
-  const marks = Object.fromEntries(["vt-call", "vt-update", "vt-update-end", "vt-ready", "vt-end"].map((n) => [n, mk(n) ? +((mk(n) - t0) / 1000).toFixed(1) : null]));
+  const marks = Object.fromEntries(["vt-call", "vt-update", "vt-update-end", "vt-ready", ...(opts.extra || []), "vt-end"].map((n) => [n, mk(n) ? +((mk(n) - t0) / 1000).toFixed(1) : null]));
   const end = (opts.end ? mk(opts.end) : mk("vt-end")) ?? t0 + (opts.window || 1400) * 1e3;
   // the renderer main thread: the thread of the user-timing marks
   const pid = ev.find((e) => e.name === (opts.start || "flick-start"))?.pid;
