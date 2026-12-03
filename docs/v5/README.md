@@ -61,7 +61,14 @@ This folder is the living record of V5 of damiandc.com. **Starting cold? Read th
 | 29 | Visual check and copy review pack | `f411d16`..`8528942` (the scroll-in reveal fix, `80a1c19`, sits inside) |
 | Final review | Whole-branch review (opus) and one fix wave | `7764270`..`d954d2f` |
 
-**Where it stopped (2026-12-03, later): Damian's build-then-test batch is built; nothing in it is measured yet.**
+**Where it stopped (2026-12-03, evening): everything is built and tested; next is the launch PR.**
+- The combined test pass ran (full record: [`perf-2026-12.md`](perf-2026-12.md) → "Final pass" and "Redmi re-check"). Lighthouse desktop 95-99 on every page; scrolling 59-60 desktop 4×, 56-60 on the Redmi; the CRT theme switch and the zooms faster than PROVE.
+- Fixed from it: Lens frame 06's asset hash (`f6dd3cb`), the Lens photos re-encoded and preloaded only near (`c1af652`), `data-near` under mask wipes (`78f1a65`), the zoom shot decoded off the main thread (`6441a67`).
+- **Accepted known limits (Damian):** the phone theme switch's restyle, and the phone deck zooms (Back → deck waits 611-679 ms; deck → case study 51-53 fps).
+- Done: `npm run contributions` (`425aa9e`), Next 16.5.0 + `npm audit fix` (`26a96b4`, 0 vulnerabilities), the other deps (`cd05956`, all minor/patch). Full e2e on them: 866 passed; the 6 that failed under load all pass on re-run (timing flakes).
+- **Next:** the launch PR `v5` → `main`: the e2e comparison with `main`, the visual check (`docs/v3/perf-probes/visual-check.mjs` main vs v5), the sitemap dates, Damian's go-ahead to push, and the PR description recording the SpecClaw exemption (personal portfolio, not BISTEC work).
+
+**Where it stopped before that (2026-12-03, later): Damian's build-then-test batch is built; nothing in it is measured yet.**
 - Damian's rule from here: build what he asks, then test everything once at the end (memory `feedback_build_then_test`).
 - Built on `v5`, unpushed, each with `npm test` and its touched e2e only:
   - `5eca4e7`: the theme switch is a **CRT channel change** (an overlay squeezes to a line, blue static, the theme flips while covered, it opens back up). No view transition.
