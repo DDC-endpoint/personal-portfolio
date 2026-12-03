@@ -5,15 +5,15 @@
 import { PROJECTS, caseStudyProjects } from "@/lib/projects";
 
 const PAGES = [
-  { path: "", updated: "2026-11-15" },
-  { path: "/portfolio", updated: "2026-11-15" },
-  { path: "/services", updated: "2026-11-15" },
-  { path: "/privacy", updated: "2026-10-27" },
+  { path: "", updated: "2026-12-03" },
+  { path: "/portfolio", updated: "2026-12-03" },
+  { path: "/services", updated: "2026-12-03" },
+  { path: "/privacy", updated: "2026-12-03" },
 ];
 
 export default function sitemap() {
   // The case studies (/work/<slug>), one per live project.
-  const studies = caseStudyProjects(PROJECTS).map((p) => ({ path: `/work/${p.slug}`, updated: "2026-11-30" }));
+  const studies = caseStudyProjects(PROJECTS).map((p) => ({ path: `/work/${p.slug}`, updated: "2026-12-03" }));
   return [...PAGES, ...studies].map(({ path, updated }) => ({
     url: `https://damiandc.com${path}`,
     lastModified: updated,
